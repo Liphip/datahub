@@ -772,4 +772,6 @@ export interface DeadLetter {
   payload: string;
   error: string;
   createdAt: string;
+  requeuedAt?: string | null;
+  requeueable: boolean;
 }

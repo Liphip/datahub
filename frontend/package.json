@@ -49,5 +49,8 @@
   },
   "engines": {
     "node": ">=22.12"
+  },
+  "overrides": {
+    "dompurify": "3.5.2"
   }
 }

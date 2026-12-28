@@ -24,6 +24,9 @@ Main components: Quarkus 3.39, Kotlin 2.4, PostgreSQL 18 with TimescaleDB 2.30 (
 docker compose -f docker/docker-compose.dev.yml up -d
 ```
 
+The first start also builds `dataturntable/module-runtime:dev`, the image user modules run in
+(pandas, numpy and scikit-learn). Its container `module-runtime` exits right away; that is expected.
+
 The backend does not start without the JWT keys (`DATATURNTABLE_JWT_*_KEY_LOCATION` have no
 default). The generated keys are for local use only; `FORCE=1` regenerates them and invalidates
 issued tokens.

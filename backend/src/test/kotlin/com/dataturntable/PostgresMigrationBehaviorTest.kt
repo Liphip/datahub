@@ -6,6 +6,7 @@ import io.quarkus.test.junit.QuarkusTest
 import io.quarkus.test.junit.TestProfile
 import io.restassured.RestAssured.given
 import io.restassured.http.ContentType
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 import java.util.UUID
 
@@ -56,6 +57,31 @@ class PostgresMigrationBehaviorTest {
             .queryParam("end", "2100-01-01T00:00:00Z")
             .get("/api/v1/data/$tenantId/query").then().statusCode(200)
             .body("data.size()", org.hamcrest.CoreMatchers.equalTo(1))
+    }
+
+    @Test
+    fun `a module query compares texts with timestamps and returns JSON columns as values`() {
+        val tenantId = java.util.UUID.randomUUID()
+        val config = """{"table":"q"}"""
+        listOf("2026-01-01T00:00:00Z", "2026-02-01T00:00:00Z").forEach {
+            pipelineData.execute(com.dataturntable.module.ModuleVersion().apply { this.config = config }, com.dataturntable.module.ModuleType.DB_SAVE,
+                mapOf("ts" to java.time.Instant.parse(it), "device" to "a", "tags" to mapOf("room" to 1)), tenantId)
+        }
+        val rows = pipelineData.query(tenantId, mapOf("table" to "q", "orderBy" to "ts",
+            "filters" to mapOf("device" to "a", "ts" to mapOf("gte" to "2026-01-15T00:00:00Z"))))
+        assertEquals(1, rows.size)
+        assertEquals(mapOf("room" to 1), rows.single()["tags"])
+        // What a JSON record really looks like: the timestamp is a text.
+        pipelineData.execute(com.dataturntable.module.ModuleVersion().apply { this.config = config }, com.dataturntable.module.ModuleType.DB_SAVE,
+            mapOf("ts" to "2026-03-01T00:00:00Z", "device" to "a", "tags" to listOf(1, 2)), tenantId)
+        assertEquals(listOf(1, 2), pipelineData.query(tenantId, mapOf("table" to "q", "orderBy" to "ts", "limit" to 1)).single()["tags"])
+
+        val upsert = """{"table":"u","mode":"upsert","keyColumns":["device"]}"""
+        listOf(1, 2).forEach {
+            pipelineData.execute(com.dataturntable.module.ModuleVersion().apply { this.config = upsert }, com.dataturntable.module.ModuleType.DB_SAVE,
+                mapOf("device" to "a", "v" to it), tenantId)
+        }
+        assertEquals(listOf(2L), pipelineData.query(tenantId, mapOf("table" to "u", "orderBy" to "v")).map { it["v"] })
     }
 
     @Test

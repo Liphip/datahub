@@ -32,7 +32,8 @@ import java.util.concurrent.TimeUnit
 class PipelineConsumerDlqTestProfile : QuarkusTestProfile {
     override fun getConfigOverrides(): Map<String, String> = mapOf(
         "dataturntable.runtime.background-enabled" to "true",
-        "mp.messaging.incoming.pipeline-input.enabled" to "true"
+        "mp.messaging.incoming.pipeline-input.enabled" to "true",
+        "mp.messaging.incoming.pipeline-dead-letters.enabled" to "true",
     )
 }
 
@@ -85,5 +86,27 @@ class PipelineConsumerDlqIT {
         }
 
         assertTrue(found, "Expected a consumer_dead_letters record for the malformed message after $attempt send attempt(s)")
+    }
+
+    @Test
+    fun `records on the dead-letter topic are listed once, with the reason of the executor`() {
+        val bootstrap = System.getProperty("KAFKA_BOOTSTRAP_SERVERS")
+        val topic = "dataturntable.pipelines.input.dlq"
+        val marker = "given-up-${java.util.UUID.randomUUID()}"
+        KafkaProducer<String, String>(Properties().apply {
+            this["bootstrap.servers"] = bootstrap
+            this["key.serializer"] = StringSerializer::class.java.name
+            this["value.serializer"] = StringSerializer::class.java.name
+        }).use { producer ->
+            producer.send(ProducerRecord(topic, "k", """{"marker":"$marker"}""").apply { headers().add("dead-letter-reason", "database down".toByteArray()) }).get(30, TimeUnit.SECONDS)
+        }
+        val deadline = System.currentTimeMillis() + 60_000
+        var rows = emptyList<ConsumerDeadLetter>()
+        while (rows.isEmpty() && System.currentTimeMillis() < deadline) {
+            Thread.sleep(500)
+            rows = em.createQuery("SELECT d FROM ConsumerDeadLetter d WHERE d.payload LIKE :m", ConsumerDeadLetter::class.java).setParameter("m", "%$marker%").resultList
+        }
+        org.junit.jupiter.api.Assertions.assertEquals(listOf("database down"), rows.map { it.error })
+        org.junit.jupiter.api.Assertions.assertEquals("pipeline-input.dlq", rows.single().channel)
     }
 }

@@ -16,6 +16,7 @@ import jakarta.persistence.PersistenceContext
 import jakarta.ws.rs.*
 import jakarta.ws.rs.core.MediaType
 import jakarta.ws.rs.core.Response
+import org.eclipse.microprofile.config.inject.ConfigProperty
 import org.eclipse.microprofile.jwt.JsonWebToken
 import java.util.UUID
 
@@ -28,6 +29,8 @@ class ExecutionResource {
     @Inject lateinit var executions: ExecutionService
     @Inject lateinit var executionBackendConfig: ExecutionBackendConfig
     @Inject lateinit var audit: AuditService
+    @ConfigProperty(name = "dataturntable.docker.module.base-image", defaultValue = "python:3.14.7-slim-trixie")
+    lateinit var moduleImage: String
     @PersistenceContext lateinit var em: EntityManager
 
     @POST
@@ -39,7 +42,7 @@ class ExecutionResource {
         val version = em.find(ModuleVersion::class.java, moduleVersionId) ?: return Response.status(404).entity(mapOf("error" to "Module version not found")).build()
         if (version.module?.tenant?.id != tenantId) return Response.status(403).entity(mapOf("error" to "Module version does not belong to tenant")).build()
         val execution = try {
-            executions.submit(tenantId, moduleVersionId, ExecutionEnvironment("python:3.11-slim", backend = executionBackendConfig.backend), request["correlationId"]?.toString())
+            executions.submit(tenantId, moduleVersionId, ExecutionEnvironment(moduleImage, backend = executionBackendConfig.backend), request["correlationId"]?.toString())
         } catch (e: ExecutionQuotaExceededException) {
             return Response.status(429).entity(mapOf("error" to "Execution quota exceeded", "scope" to e.scope, "limit" to e.limit, "active" to e.active)).build()
         }

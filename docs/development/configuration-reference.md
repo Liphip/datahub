@@ -103,7 +103,7 @@ development only; set explicit credentials in every other deployment.
 
 | Key / variable | Default | Meaning |
 |---|---|---|
-| `dataturntable.docker.module.base-image` | `python:3.14.7-slim-trixie` | Base image for module containers |
+| `dataturntable.docker.module.base-image` | `python:3.14.7-slim-trixie` | Image user modules run in (`DATATURNTABLE_DOCKER_MODULE_BASE_IMAGE`). The default has only the standard library; `docker/module-runtime.Dockerfile` adds pandas, numpy and scikit-learn (MOD-06) and is what the Compose stack uses |
 | `dataturntable.docker.module.network` | `dataturntable` | Docker network for modules that are granted network access |
 | `dataturntable.docker.dependency-install.network` | `bridge` | Network of the short-lived container that installs module requirements (MOD-05). It must reach the package index; the module's own container stays without one |
 | `dataturntable.docker.dependency-install.index-url` | — | Alternative package index (pip `--index-url`), e.g. an internal mirror |

@@ -20,7 +20,8 @@ class DockerExecutionBackend : ExecutionBackend {
         val type = version.module?.moduleType
             ?: return ExecutionResult(request.executionId, ExecutionStatus.FAILED, errorMessage = "Module type not found")
         return try {
-            val output = docker.executeModule(version, request.input, "execution", request.executionId.toString(), request.moduleType, request.connectorMetadata, request.limits)
+            val output = docker.executeModule(version, request.input, "execution", request.executionId.toString(), request.moduleType, request.connectorMetadata, request.limits,
+                tenantId = version.module?.tenant?.id)
             ExecutionResult(request.executionId, ExecutionStatus.SUCCESS, output = output.result, stdout = output.stdout, stderr = output.stderr, exitCode = output.exitCode)
         } catch (e: ModuleExecutionException) {
             ExecutionResult(request.executionId, if (e.message?.contains("timed out", true) == true) ExecutionStatus.TIMED_OUT else ExecutionStatus.FAILED, stdout = e.stdout, stderr = e.stderr, errorMessage = e.message, exitCode = e.exitCode)

@@ -152,6 +152,26 @@ mp:
             serializer: org.apache.kafka.common.serialization.StringSerializer
           value:
             serializer: org.apache.kafka.common.serialization.StringSerializer
+      # Shows the dead-letter topic in the UI, from where records are requeued (PIP-13).
+      pipeline-dead-letters:
+        connector: smallrye-kafka
+        topic: dataturntable.pipelines.input.dlq
+        bootstrap:
+          servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+        group:
+          id: dataturntable-dead-letters
+        key:
+          deserializer: org.apache.kafka.common.serialization.StringDeserializer
+        value:
+          deserializer: org.apache.kafka.common.serialization.StringDeserializer
+        auto:
+          offset:
+            reset: earliest
+        commit-strategy: throttled
+        # Waits for the database for as long as it takes.
+        throttled:
+          unprocessed-record-max-age:
+            ms: 0
   jwt:
     verify:
       publickey:
@@ -309,6 +329,8 @@ dataturntable:
       incoming:
         pipeline-input:
           enabled: false
+        pipeline-dead-letters:
+          enabled: false
 
 "%control-api":
   dataturntable:
@@ -318,6 +340,8 @@ dataturntable:
     messaging:
       incoming:
         pipeline-input:
+          enabled: false
+        pipeline-dead-letters:
           enabled: false
 
 "%public-api":
@@ -329,6 +353,8 @@ dataturntable:
       incoming:
         pipeline-input:
           enabled: false
+        pipeline-dead-letters:
+          enabled: false
 
 "%ingest-edge":
   dataturntable:
@@ -338,6 +364,8 @@ dataturntable:
     messaging:
       incoming:
         pipeline-input:
+          enabled: false
+        pipeline-dead-letters:
           enabled: false
 
 "%pipeline-executor":

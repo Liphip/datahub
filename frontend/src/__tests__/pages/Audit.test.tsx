@@ -16,7 +16,10 @@ vi.mock('../../services/api', () => ({
     verifyAuditChain: vi.fn(async () => ({ intact: false, checked: 4, unchained: 0, brokenAtSeq: 5, problem: 'record content does not match its hash' })),
     getAuditNotes: vi.fn(async () => [{ id: 'n1', note: 'Approved in change 4711', createdAt: '2026-01-01T11:00:00Z' }]),
     addAuditNote: vi.fn(async (_id: string, note: string) => ({ id: 'n2', note, createdAt: '2026-01-01T12:00:00Z' })),
-    getDeadLetters: vi.fn(async () => [{ id: 'd1', channel: 'pipeline-input', payload: 'not-a-json', error: 'Unparseable', createdAt: '2026-01-01T10:00:00Z' }]),
+    getDeadLetters: vi.fn(async () => [{ id: 'd1', channel: 'pipeline-input', payload: 'not-a-json', error: 'Unparseable', createdAt: '2026-01-01T10:00:00Z', requeueable: true }]),
+    getPipelines: vi.fn(async () => [{ id: 'p1', name: 'Meters' }]),
+    requeueDeadLetter: vi.fn(async () => { throw { response: { data: { error: 'The chosen pipeline belongs to another tenant' } } } }),
+    deleteDeadLetter: vi.fn(async () => undefined),
   },
 }))
 
@@ -68,6 +71,16 @@ describe('Audit page', () => {
 
     fireEvent.click(screen.getByRole('tab', { name: 'Dead letters' }))
     expect(await screen.findByText('not-a-json')).toBeInTheDocument()
-    expect(api.getDeadLetters).toHaveBeenCalled()
+    await screen.findByRole('option', { name: 'Meters' })
+    fireEvent.change(screen.getByLabelText('Requeue to'), { target: { value: 'p1' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Requeue' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('belongs to another tenant')
+    expect(api.requeueDeadLetter).toHaveBeenCalledWith('d1', 'p1')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    expect(api.deleteDeadLetter).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Delete for good?' }))
+    await waitFor(() => expect(api.getDeadLetters).toHaveBeenCalledTimes(2))
+    expect(api.deleteDeadLetter).toHaveBeenCalledWith('d1')
   })
 })

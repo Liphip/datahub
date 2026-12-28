@@ -30,6 +30,7 @@ class PostgresTestProfile : QuarkusTestProfile {
         "quarkus.kafka.devservices.enabled" to "false",
         "mp.messaging.outgoing.pipeline-commands.connector" to "smallrye-in-memory",
         "mp.messaging.incoming.pipeline-input.enabled" to "false",
+        "mp.messaging.incoming.pipeline-dead-letters.enabled" to "false",
         "dataturntable.runtime.background-enabled" to "false",
     ) + (System.getenv("DATATURNTABLE_IT_DB_URL")?.let { url ->
         mapOf(

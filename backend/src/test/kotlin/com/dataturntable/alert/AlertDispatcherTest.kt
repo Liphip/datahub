@@ -113,6 +113,19 @@ class AlertDispatcherTest {
     }
 
     @Test
+    fun channelsCannotReachBlockedNetworks() {
+        listOf(
+            AlertChannelType.WEBHOOK to """{"url":"http://169.254.169.254/latest"}""",
+            AlertChannelType.REST to """{"baseUrl":"http://10.1.2.3"}""",
+            AlertChannelType.SLACK to """{"webhookUrl":"http://192.168.1.1/x"}""",
+        ).forEach { (type, config) ->
+            val f = fixture(type, config)
+            dispatch(f)
+            assertTrue(history(f).single().lastError!!.contains("allowed-networks"), history(f).single().lastError)
+        }
+    }
+
+    @Test
     fun repeatWithinCooldownIsSuppressed() {
         val f = fixture(AlertChannelType.WEBHOOK, """{"url":"http://127.0.0.1:${server.address.port}/hook"}""")
 

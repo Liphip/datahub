@@ -600,7 +600,8 @@ class PipelineConsumer {
                         pipelineId,
                         runId,
                         execType,
-                        node.connector?.meta
+                        node.connector?.meta,
+                        tenantId = pipeline.tenant?.id,
                     )
                 }
 

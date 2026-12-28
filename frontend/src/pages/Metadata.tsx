@@ -4,13 +4,11 @@ import { useAuthStore } from '../stores/auth';
 import api from '../services/api';
 import { parseCsv } from '../lib/csv';
 import type { MetadataObjectDetail, MetadataObjectSummary, MetadataPeriod, MetadataTemplate, MetadataType, SaveMetadataMapping } from '../types';
+import { errorMessage } from '../lib/errorMessage';
 
 const PAGE_SIZE = 50;
 
 /** Extracts the backend's `{error}` message from a failed request. */
-const errorMessage = (err: unknown, fallback: string) =>
-  (err as { response?: { data?: { error?: string } } })?.response?.data?.error || fallback;
-
 /** Formats a validity period; open bounds are shown as "always" / "open". */
 function Period({ period }: { period: MetadataPeriod }) {
   const { t } = useTranslation();

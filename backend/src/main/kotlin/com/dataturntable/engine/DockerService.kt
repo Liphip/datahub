@@ -74,6 +74,25 @@ class DockerService {
 
     private companion object {
         const val MODELS_READ_PREFIX = "__MODELS_READ__:"
+        const val QUERY_PREFIX = "__QUERY__:"
+        const val MAX_QUERIES_PER_EXECUTION = 100
+    }
+
+    /**
+     * Answers `query_fn` calls of one execution. The module has neither network nor credentials:
+     * it writes the query to stdout and reads one answer line from stdin.
+     */
+    private inner class ModuleQueries(private val tenantId: UUID?) {
+        private var asked = 0
+
+        fun answer(request: String): String = objectMapper.writeValueAsString(try {
+            require(tenantId != null) { "query_fn is not available in this execution" }
+            require(++asked <= MAX_QUERIES_PER_EXECUTION) { "More than $MAX_QUERIES_PER_EXECUTION queries in one execution" }
+            @Suppress("UNCHECKED_CAST")
+            mapOf("rows" to pipelineData.query(tenantId, objectMapper.readValue(request, Map::class.java) as Map<String, Any?>))
+        } catch (e: Exception) {
+            mapOf("error" to (e.message ?: e.javaClass.simpleName))
+        })
     }
 
     private val LOG = Logger.getLogger(DockerService::class.java)
@@ -86,6 +105,9 @@ class DockerService {
 
     @Inject
     lateinit var warmPool: WarmContainerPool
+
+    @Inject
+    lateinit var pipelineData: com.dataturntable.service.PipelineDataService
 
     @Inject
     lateinit var modelArtifactService: ModelArtifactService
@@ -129,8 +151,11 @@ class DockerService {
         /** Non-sensitive connector metadata (name, type, topic, etc.) for informational use in module. No credentials. */
         connectorMeta: Map<String, Any?>? = null,
         /** Per-request limits bypass the reusable pool so no job inherits another job's policy. */
-        limits: ExecutionLimits? = null
+        limits: ExecutionLimits? = null,
+        /** Tenant whose tables `query_fn` reads; null: queries are refused. */
+        tenantId: UUID? = null,
     ): ModuleExecutionOutput {
+        val queries = ModuleQueries(tenantId)
         val code         = moduleVersion.code ?: throw IllegalStateException("Module code is empty")
         val requirements = moduleVersion.requirements ?: ""
         val scriptB64    = buildModuleScript(code, moduleType)
@@ -141,7 +166,7 @@ class DockerService {
         if (warm != null) {
             LOG.debugf("Warm container hit: %s (module: %s)", warm.name, moduleVersion.module?.name)
             return try {
-                val output = runJobInWarmContainer(warm, scriptB64, envMap)
+                val output = runJobInWarmContainer(warm, scriptB64, envMap, queries)
                 warmPool.release(warm, true)
                 val parsedResult = finishResult(parseResultPayload(output.stdout), moduleType, moduleVersion, runId, output.stdout)
                 ModuleExecutionOutput(parsedResult, output.stdout, output.stderr, output.exitCode, output.durationMs)
@@ -166,6 +191,7 @@ class DockerService {
                 requirements = requirements,
                 envMap = envMap,
                 limits = limits ?: configuredLimits(),
+                queries = queries,
             )
             cleanupContainer(containerName)
 
@@ -199,15 +225,23 @@ class DockerService {
         container: WarmContainer,
         scriptB64: String,
         envMap: Map<String, String>,
+        queries: ModuleQueries,
     ): RawContainerResult {
         val job = mapOf("code" to scriptB64, "env" to envMap, "timeout" to timeoutSeconds)
         container.writer.println(objectMapper.writeValueAsString(job))
 
         val startedAt = System.currentTimeMillis()
 
+        // Before the result the runner may pass on queries of the module, each answered by one line.
         val resultLine = try {
-            io.submit<String?> { container.reader.readLine() }
-                .get(timeoutSeconds.toLong() + 30, TimeUnit.SECONDS)
+            io.submit<String?> {
+                var line = container.reader.readLine()
+                while (line != null && line.startsWith(QUERY_PREFIX)) {
+                    container.writer.println(queries.answer(line.removePrefix(QUERY_PREFIX)))
+                    line = container.reader.readLine()
+                }
+                line
+            }.get(timeoutSeconds.toLong() + 30, TimeUnit.SECONDS)
         } catch (e: TimeoutException) {
             container.destroy()
             throw ModuleExecutionException("Module execution timed out after $timeoutSeconds seconds")
@@ -257,7 +291,7 @@ class DockerService {
         // Module version config (JSON), passed to the module class constructor.
         moduleConfig?.takeIf { it.isNotBlank() }?.let { map["MODULE_CONFIG"] = it }
         // MOD-15/18: the current version of every named model this module has saved, preloaded
-        // once before the container starts (there is no live channel back to a running module).
+        // once before the container starts (only `query_fn` has a channel back to the platform).
         if (moduleType == ModuleType.PROCESSING) {
             moduleVersion?.module?.id?.let { moduleId ->
                 val preloaded = modelArtifactService.preload(moduleId)
@@ -347,10 +381,11 @@ class DockerService {
         requirements: String,
         envMap: Map<String, String>,
         limits: ExecutionLimits,
+        queries: ModuleQueries,
     ): RawContainerResult {
         val dockerArgs = mutableListOf(
             "docker", "run",
-            "--rm",
+            "-i", "--rm",
             "--name", containerName
         )
 
@@ -362,31 +397,12 @@ class DockerService {
 
         dockerArgs.addAll(sandboxArguments(limits))
 
-        dockerArgs.addAll(listOf(
-            "-e", envArg("MODULE_CODE", scriptB64),
-        ))
-        envMap.forEach { (key, value) -> dockerArgs.addAll(listOf("-e", envArg(key, value))) }
-        
-        // Bootstrap: exec the module script. Its requirements are already on PYTHONPATH.
-        val bootstrap = """
-import os, base64
-exec(base64.b64decode(os.environ['MODULE_CODE']).decode())
-""".trimIndent()
-
-        // Pass bootstrap via env var (-e must come before image name in docker run)
-        dockerArgs.addAll(listOf(
-            "-e", "__DT_BOOT__=${Base64.getEncoder().encodeToString(bootstrap.toByteArray())}",
-        ))
-
-        dockerArgs.addAll(listOf(
-            baseImage,
-            "python3", "-c",
-            "import base64,os; exec(base64.b64decode(os.environ['__DT_BOOT__']).decode())",
-        ))
+        dockerArgs.addAll(listOf(baseImage, "python3", "-c", WarmContainerPool.decodeAndRun(MODULE_BOOTSTRAP)))
         
         return try {
             val processBuilder = ProcessBuilder(dockerArgs)
             val process = processBuilder.start()
+            val stdin = process.outputStream.bufferedWriter()
 
             val stdoutBuilder = StringBuilder()
             val stderrBuilder = StringBuilder()
@@ -398,7 +414,10 @@ exec(base64.b64decode(os.environ['MODULE_CODE']).decode())
                 val thread = Thread {
                     var line: String? = reader.readLine()
                     while (line != null) {
-                        appendBoundedOutput(sink, line, limits.maxOutputBytes)
+                        if (sink === stdoutBuilder && line.startsWith(QUERY_PREFIX)) {
+                            val answer = queries.answer(line.removePrefix(QUERY_PREFIX))
+                            runCatching { stdin.write(answer); stdin.newLine(); stdin.flush() }
+                        } else appendBoundedOutput(sink, line, limits.maxOutputBytes)
                         line = reader.readLine()
                     }
                 }
@@ -412,6 +431,14 @@ exec(base64.b64decode(os.environ['MODULE_CODE']).decode())
             val stderrThread = startCollector(stderrReader, stderrBuilder)
 
             val startedAt = System.currentTimeMillis()
+            // The job travels over stdin: an argument or environment entry may not exceed 128 KB on Linux.
+            // From its own thread, because a module that never reads must still run into the timeout.
+            io.submit {
+                runCatching {
+                    stdin.write(objectMapper.writeValueAsString(mapOf("code" to scriptB64, "env" to envMap)))
+                    stdin.newLine(); stdin.flush()
+                }
+            }
             val finished = process.waitFor(limits.timeoutSeconds.toLong(), TimeUnit.SECONDS)
 
             if (!finished) {
@@ -494,6 +521,23 @@ exec(base64.b64decode(os.environ['MODULE_CODE']).decode())
         //   Modules never make network calls — all I/O is the platform's responsibility.
         val helperCode = """
             |import json, os, inspect
+            |import sys as _dt_sys
+            |
+            |# The platform's inputs. Small ones are in os.environ as well; an environment entry of
+            |# more than 128 KB would keep the module from starting processes of its own.
+            |_dt_env = globals().get('_DT_ENV') or os.environ
+            |
+            |def _dt_plain(value):
+            |    # json.dumps fallback for the types modules work with (MOD-08).
+            |    if hasattr(value, 'to_json') and hasattr(value, 'columns'):
+            |        return json.loads(value.to_json(orient='records', date_format='iso'))
+            |    if hasattr(value, 'to_json') and hasattr(value, 'index'):
+            |        return json.loads(value.to_json(date_format='iso'))
+            |    if hasattr(value, 'tolist'):
+            |        return value.tolist()
+            |    if hasattr(value, 'isoformat'):
+            |        return value.isoformat()
+            |    raise TypeError(f'Object of type {type(value).__name__} cannot be returned from a module')
             |
             |_DT_ALERTS = []
             |
@@ -504,8 +548,17 @@ exec(base64.b64decode(os.environ['MODULE_CODE']).decode())
             |                       'title': title, 'channel': channel, 'cooldownSeconds': cooldown_seconds})
             |
             |def query_fn(query):
-            |    # Query platform stored data. Returns empty dict in current runtime.
-            |    return {}
+            |    # Rows of a table of this tenant as a list of dicts, e.g.
+            |    # {'table': 'readings', 'filters': {'device': 'a', 'ts': {'gte': '2026-01-01'}}, 'orderBy': 'ts', 'limit': 100}
+            |    _dt_sys.__stdout__.write('\n__QUERY__:' + json.dumps(query, default=_dt_plain) + '\n')
+            |    _dt_sys.__stdout__.flush()
+            |    line = _dt_sys.__stdin__.readline()
+            |    if not line:
+            |        raise RuntimeError('query_fn is not available in this execution')
+            |    answer = json.loads(line)
+            |    if 'error' in answer:
+            |        raise RuntimeError('query_fn: ' + answer['error'])
+            |    return answer['rows']
             |
             |import base64, pickle
             |_DT_SAVED_MODELS = {}
@@ -513,7 +566,7 @@ exec(base64.b64decode(os.environ['MODULE_CODE']).decode())
             |
             |def _model_artifacts():
             |    try:
-            |        return json.loads(os.environ.get('MODEL_ARTIFACTS', '{}'))
+            |        return json.loads(_dt_env.get('MODEL_ARTIFACTS', '{}'))
             |    except Exception:
             |        return {}
             |
@@ -539,7 +592,7 @@ exec(base64.b64decode(os.environ['MODULE_CODE']).decode())
             |    model = pickle.loads(base64.b64decode(encoded))
             |    # MOD-16: remember which version this run used; reported to the platform at the end.
             |    try:
-            |        _version = json.loads(os.environ.get('MODEL_ARTIFACT_VERSIONS', '{}')).get(name)
+            |        _version = json.loads(_dt_env.get('MODEL_ARTIFACT_VERSIONS', '{}')).get(name)
             |    except Exception:
             |        _version = None
             |    if _version is not None:
@@ -549,27 +602,27 @@ exec(base64.b64decode(os.environ['MODULE_CODE']).decode())
             |def _connector_meta():
             |    # Non-sensitive connector metadata (type, name, topic, etc.) for informational use only.
             |    try:
-            |        return json.loads(os.environ.get('CONNECTOR_META', '{}'))
+            |        return json.loads(_dt_env.get('CONNECTOR_META', '{}'))
             |    except Exception:
             |        return {}
             |
             |def _module_config():
             |    # Module version config (JSON object) set in the module editor.
             |    try:
-            |        cfg = json.loads(os.environ.get('MODULE_CONFIG', '{}'))
+            |        cfg = json.loads(_dt_env.get('MODULE_CONFIG', '{}'))
             |        return cfg if isinstance(cfg, dict) else {}
             |    except Exception:
             |        return {}
             |
             |def _load_input():
             |    try:
-            |        return json.loads(os.environ.get('INPUT_DATA', '{}'))
+            |        return json.loads(_dt_env.get('INPUT_DATA', '{}'))
             |    except Exception:
             |        return {}
             |
             |def _load_inputs_list():
             |    try:
-            |        raw = os.environ.get('INPUT_DATA', '[]')
+            |        raw = _dt_env.get('INPUT_DATA', '[]')
             |        parsed = json.loads(raw)
             |        return parsed if isinstance(parsed, list) else [parsed]
             |    except Exception:
@@ -628,7 +681,7 @@ exec(base64.b64decode(os.environ['MODULE_CODE']).decode())
                 |fn = _resolve('ImportModule', 'parse')
                 |result = _call(fn, input_data, connector_meta) if fn else input_data
                 |_dt_sys.stdout.flush()
-                |print('__RESULT__:' + json.dumps(result))
+                |print('__RESULT__:' + json.dumps(result, default=_dt_plain))
             """.trimMargin()
 
             ModuleType.PROCESSING -> """
@@ -650,7 +703,7 @@ exec(base64.b64decode(os.environ['MODULE_CODE']).decode())
                 |_dt_sys.stdout.flush()
                 |if _DT_LOADED_MODELS:
                 |    print('__MODELS_READ__:' + json.dumps(_DT_LOADED_MODELS))
-                |print('__RESULT__:' + json.dumps(result))
+                |print('__RESULT__:' + json.dumps(result, default=_dt_plain))
             """.trimMargin()
 
             ModuleType.MERGE -> """
@@ -662,7 +715,7 @@ exec(base64.b64decode(os.environ['MODULE_CODE']).decode())
                 |fn = _resolve('MergeModule', 'merge')
                 |result = _call(fn, inputs) if fn else inputs[0] if inputs else {}
                 |_dt_sys.stdout.flush()
-                |print('__RESULT__:' + json.dumps(result))
+                |print('__RESULT__:' + json.dumps(result, default=_dt_plain))
             """.trimMargin()
 
             ModuleType.ALERT -> """
@@ -689,7 +742,7 @@ exec(base64.b64decode(os.environ['MODULE_CODE']).decode())
                 |fn = _resolve('ExportModule', 'shape')
                 |result = _call(fn, input_data, connector_meta) if fn else input_data
                 |_dt_sys.stdout.flush()
-                |print('__RESULT__:' + json.dumps(result))
+                |print('__RESULT__:' + json.dumps(result, default=_dt_plain))
             """.trimMargin()
 
             ModuleType.DB_LOAD -> """
@@ -704,7 +757,7 @@ exec(base64.b64decode(os.environ['MODULE_CODE']).decode())
                 |metadata = _call(meta_fn) if meta_fn else {}
                 |result = _call(load_fn, query, {"metadata": metadata, "connector_meta": _connector_meta()}) if load_fn else []
                 |_dt_sys.stdout.flush()
-                |print('__RESULT__:' + json.dumps(result))
+                |print('__RESULT__:' + json.dumps(result, default=_dt_plain))
             """.trimMargin()
 
             ModuleType.DB_SAVE -> """
@@ -719,7 +772,7 @@ exec(base64.b64decode(os.environ['MODULE_CODE']).decode())
                 |metadata = _call(meta_fn) if meta_fn else {}
                 |result = _call(prepare_fn, input_data, {"metadata": metadata, "connector_meta": _connector_meta()}) if prepare_fn else input_data
                 |_dt_sys.stdout.flush()
-                |print('__RESULT__:' + json.dumps(result))
+                |print('__RESULT__:' + json.dumps(result, default=_dt_plain))
             """.trimMargin()
         }
 

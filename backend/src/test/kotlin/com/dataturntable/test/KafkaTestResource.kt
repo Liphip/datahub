@@ -18,8 +18,8 @@ class KafkaTestResource : QuarkusTestResourceLifecycleManager {
             // Ensure the reactive incoming pipeline-input is enabled for the test
             "mp.messaging.incoming.pipeline-input.enabled" to "true",
             "mp.messaging.incoming.pipeline-input.bootstrap.servers" to bootstrap,
-            "mp.messaging.outgoing.pipeline-commands.bootstrap.servers" to bootstrap,
-            "mp.messaging.outgoing.pipeline-output.bootstrap.servers" to bootstrap
+            "mp.messaging.incoming.pipeline-dead-letters.bootstrap.servers" to bootstrap,
+            "mp.messaging.outgoing.pipeline-commands.bootstrap.servers" to bootstrap
         )
     }
 

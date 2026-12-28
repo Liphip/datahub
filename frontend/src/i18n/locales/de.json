@@ -1098,7 +1098,7 @@
     "exportCsv": "CSV exportieren",
     "exportJson": "JSON exportieren",
     "noPermission": "Für das Audit-Protokoll wird die Berechtigung audit:read benötigt.",
-    "deadLettersIntro": "Nachrichten, die die Executor nicht verarbeiten konnten: nicht lesbar oder an eine nicht mehr vorhandene Pipeline adressiert. Die Inhalte sind geschwärzt; sie dienen der Diagnose und können hier nicht erneut eingereiht werden.",
+    "deadLettersIntro": "Datensätze, die nicht verarbeitet werden konnten: nicht lesbar, an eine nicht mehr vorhandene Pipeline adressiert oder nach wiederholten Infrastrukturfehlern aufgegeben. Der Inhalt wird geschwärzt angezeigt; beim erneuten Einreihen wird der ursprüngliche Datensatz gesendet.",
     "deadLettersNone": "Keine Dead Letters.",
     "channel": "Kanal",
     "error": "Fehler",
@@ -1141,6 +1141,14 @@
     "retry": "Erneut schreiben",
     "discard": "Löschen",
     "confirmDiscard": "Endgültig löschen?",
+    "failed": "Die Anfrage ist fehlgeschlagen."
+  },
+  "deadLetter": {
+    "target": "Erneut einreihen in",
+    "original": "Ursprüngliche Pipeline",
+    "requeue": "Erneut einreihen",
+    "requeued": "Erneut eingereiht {{time}}",
+    "confirmDelete": "Endgültig löschen?",
     "failed": "Die Anfrage ist fehlgeschlagen."
   }
 }

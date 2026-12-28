@@ -291,7 +291,7 @@ The graph is stored in `pipelines.graph_definition`. IMPORT and EXPORT nodes ref
 | Topic | Purpose |
 | ----- | ------- |
 | `dataturntable.pipelines.input` | Ingestion → pipeline executor; keyed by pipeline (plus the optional `X-Partition-Key`, e.g. a device id) so that partitions scale processing while each key keeps its order (PIP-12) |
-| `dataturntable.pipelines.input.dlq` | Records the executors could not process after retrying infrastructure failures (PIP-13) |
+| `dataturntable.pipelines.input.dlq` | Records the executors could not process after retrying infrastructure failures; copied into the dead letters in the UI, from where they are requeued or deleted (PIP-13) |
 | `dataturntable.lake.commits` | Data-file metadata from lake writers to the table committer (§8.4) |
 
 ### 4.6 Error Handling
@@ -389,7 +389,7 @@ UPDATED — a new version is picked up by the next execution; old versions stay 
 | Inputs | `INPUT_DATA`, `MODULE_CONFIG`, `CONNECTOR_META` (non-sensitive) |
 | Output | One `__RESULT__:<json>` line; all other stdout/stderr is the user's run log |
 
-*Implementation note:* modules with pip requirements currently get bridge network access to reach PyPI, and the base image is plain `python:3.14.x-slim`.
+*Implementation note:* the image with the pre-installed libraries is `docker/module-runtime.Dockerfile`; the Compose stack builds and uses it. Without configuration the backend uses the plain Python image. The job (code, input, configuration) is passed over stdin, so its size is not limited by the operating system's 128 KB limit for arguments.
 
 ### 5.4 System API Injected into Modules
 
@@ -400,7 +400,12 @@ def alert_fn(severity='warning', message='', payload=None, title=None,
     and dispatched by the platform (see §9)."""
 
 def query_fn(query: dict) -> list[dict]:
-    """Tenant-scoped read query against platform tables (hot tier)."""
+    """Rows of one hot-tier table of the pipeline's own tenant, e.g.
+    {"table": "readings", "columns": ["ts", "value"],
+     "filters": {"device": "a", "ts": {"gte": "2026-01-01T00:00:00Z"}},
+     "orderBy": "ts", "orderDirection": "ASC", "limit": 1000}
+    Filter operators: equality, gt, gte, lt, lte. At most 10,000 rows per query (default
+    1,000) and 100 queries per execution. A refused or failed query raises RuntimeError."""
 
 def save_model_fn(name: str, model) -> None:
     """Persist a fitted model as a new version under `name`, scoped to the tenant and the
@@ -412,7 +417,9 @@ def load_model_fn(name: str, version: int | None = None):
     module in this tenant. Returns None if none has been saved yet."""
 ```
 
-*Implementation note:* `query_fn` currently returns an empty result. `save_model_fn`/`load_model_fn`
+*Implementation note:* `query_fn` needs neither network nor credentials in the container: the module
+writes the query to its stdout, the platform runs it under the tenant's database role and answers on
+stdin. It works on the Docker backend; the Kubernetes backend refuses it. `save_model_fn`/`load_model_fn`
 are implemented (MOD-15, MOD-17); `load_model_fn(name, version=...)` with an explicit version
 raises inside the module — only the version preloaded at the start of the execution is available
 (MOD-16).

@@ -64,6 +64,9 @@ class AlertDispatcher {
     lateinit var secretReferenceResolver: AlertChannelSecretReferenceResolver
 
     @Inject
+    lateinit var destinationPolicy: com.dataturntable.connectors.DestinationPolicy
+
+    @Inject
     lateinit var redactor: SensitiveDataRedactor
 
     /** Delivery attempts before an alert is marked FAILED (about 13 h with the default backoff). */
@@ -96,6 +99,12 @@ class AlertDispatcher {
         sendJson(url, config["method"]?.toString(), config["authToken"]?.toString(), buildAlertPayload(alert), alert.id?.toString())
     }
 
+    /** Alert channels are configured by tenants, so they obey the same destination rules as connectors (NFR-S9). */
+    private fun post(request: HttpRequest): HttpResponse<String> {
+        destinationPolicy.check(request.uri().host ?: throw IllegalArgumentException("Alert URL has no host"))
+        return httpClient.send(request, HttpResponse.BodyHandlers.ofString())
+    }
+
     /** Sends a JSON body with POST (default), PUT or PATCH; optional Bearer token. Non-2xx fails the delivery. */
     private fun sendJson(url: String, method: String?, authToken: String?, body: Any, idempotencyKey: String?) {
         val json = HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(body))
@@ -111,7 +120,7 @@ class AlertDispatcher {
             "PATCH" -> builder.method("PATCH", json)
             else -> throw IllegalArgumentException("Unsupported HTTP method: $verb")
         }
-        val response = httpClient.send(builder.build(), HttpResponse.BodyHandlers.ofString())
+        val response = post(builder.build())
         if (response.statusCode() !in 200..299) {
             throw RuntimeException("$url returned status ${response.statusCode()}: ${response.body().take(300)}")
         }
@@ -191,8 +200,7 @@ class AlertDispatcher {
             .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(payload)))
             .build()
         
-        val response = httpClient.send(request, HttpResponse.BodyHandlers.ofString())
-        
+        val response = post(request)
         if (response.statusCode() !in 200..299) {
             throw RuntimeException("Slack webhook returned status ${response.statusCode()}: ${response.body()}")
         }

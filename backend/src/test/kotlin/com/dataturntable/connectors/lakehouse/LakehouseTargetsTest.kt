@@ -61,7 +61,12 @@ class LakehouseTargetsTest {
 
     @BeforeAll
     fun start() {
-        listOf(storage, catalog, postgres, trino).parallelStream().forEach { it.start() }
+        // Own threads: those of the common pool may still carry the class loader of an earlier Quarkus test.
+        val failures = java.util.concurrent.ConcurrentLinkedQueue<Throwable>()
+        listOf(storage, catalog, postgres, trino).map { container ->
+            Thread { runCatching { container.start() }.onFailure { failures += it } }.apply { contextClassLoader = GenericContainer::class.java.classLoader; start() }
+        }.forEach { it.join() }
+        failures.firstOrNull()?.let { throw it }
         S3Access.client(s3(), policy).use { c -> c.createBucket { it.bucket("lake") } }
     }
 

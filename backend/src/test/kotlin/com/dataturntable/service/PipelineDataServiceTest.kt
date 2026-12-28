@@ -88,4 +88,21 @@ class PipelineDataServiceTest {
         @Suppress("UNCHECKED_CAST")
         assertEquals(1, (output.result as Map<String, Any?>)["written"])
     }
+
+    @Test
+    fun `module queries filter by range and cannot name another schema`() {
+        val tenantId = UUID.randomUUID()
+        (1..5).forEach {
+            pipelineDataService.execute(moduleVersion(mapOf("table" to "readings")), ModuleType.DB_SAVE, mapOf("device" to "a", "v" to it), tenantId)
+        }
+        val rows = pipelineDataService.query(tenantId, mapOf("table" to "readings", "columns" to listOf("v"),
+            "filters" to mapOf("device" to "a", "v" to mapOf("gt" to 1, "lte" to 4)), "orderBy" to "v", "orderDirection" to "ASC", "limit" to 2))
+        assertEquals(listOf(2L, 3L), rows.map { (it["v"] as Number).toLong() })
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException::class.java) {
+            pipelineDataService.query(tenantId, mapOf("schema" to "public", "table" to "auth_users"))
+        }
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException::class.java) {
+            pipelineDataService.query(tenantId, mapOf("table" to "readings", "filters" to mapOf("v" to mapOf("; drop" to 1))))
+        }
+    }
 }

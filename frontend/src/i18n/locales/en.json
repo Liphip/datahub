@@ -1098,7 +1098,7 @@
     "exportCsv": "Export CSV",
     "exportJson": "Export JSON",
     "noPermission": "You need the audit:read permission to see the audit trail.",
-    "deadLettersIntro": "Messages the executors could not use: unparseable, or addressed to a pipeline that no longer exists. Payloads are redacted, so they are shown for diagnosis and cannot be requeued from here.",
+    "deadLettersIntro": "Records the executors could not process: unreadable, addressed to a pipeline that no longer exists, or given up after repeated infrastructure failures. The content is shown redacted; requeueing sends the original record.",
     "deadLettersNone": "No dead letters.",
     "channel": "Channel",
     "error": "Error",
@@ -1141,6 +1141,14 @@
     "retry": "Write again",
     "discard": "Delete",
     "confirmDiscard": "Delete for good?",
+    "failed": "The request failed."
+  },
+  "deadLetter": {
+    "target": "Requeue to",
+    "original": "Original pipeline",
+    "requeue": "Requeue",
+    "requeued": "Requeued {{time}}",
+    "confirmDelete": "Delete for good?",
     "failed": "The request failed."
   }
 }

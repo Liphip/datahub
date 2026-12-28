@@ -3,11 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useAuthStore } from '../stores/auth';
 import api from '../services/api';
 import type { ApiKey, Connector, Pipeline } from '../types';
-
-const errorMessage = (err: unknown, fallback: string) =>
-  (err as { response?: { data?: { error?: string; message?: string } } })?.response?.data?.message
-  ?? (err as { response?: { data?: { error?: string } } })?.response?.data?.error
-  ?? fallback;
+import { errorMessage } from '../lib/errorMessage';
 
 /** Ingest credentials: create (shown once), inspect grants and last use, revoke. */
 export default function ApiKeys() {

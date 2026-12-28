@@ -149,6 +149,13 @@ class PipelineRunQueue {
         ).await().atMost(timeout)
     }
 
+    /** Queues an earlier record again as it is ([ConsumerDeadLetterService.requeue]); fails when Kafka is unavailable. */
+    fun republish(pipelineId: UUID, message: String) = try {
+        send(pipelineId.toString(), message)
+    } catch (e: Exception) {
+        throw PipelineQueueUnavailableException("Pipeline queue unavailable, retry later", e)
+    }
+
     private fun spoolOrFail(entry: IngestSpool.Entry, cause: Exception?) {
         try {
             spool.append(entry)

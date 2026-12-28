@@ -80,6 +80,75 @@ class DockerServiceHostileModuleTest {
         assertEquals(1, (result["echoedValue"] as Number).toInt())
     }
 
+    @Inject
+    lateinit var warmPool: WarmContainerPool
+
+    @Inject
+    lateinit var pipelineData: com.dataturntable.service.PipelineDataService
+
+    /** Runs the same module in a new and in a warm container: both carry the job and its queries. */
+    private fun inBothContainers(code: String, input: Any, tenantId: UUID, check: (Map<String, Any?>) -> Unit) {
+        fun run() = dockerService.executeModule(moduleVersion(code), input, "query-test", UUID.randomUUID().toString(), ModuleType.PROCESSING, tenantId = tenantId)
+        val enabled = warmPool.poolEnabled
+        try {
+            warmPool.poolEnabled = false
+            @Suppress("UNCHECKED_CAST") check(run().result as Map<String, Any?>)
+            warmPool.poolEnabled = true
+            val warm = warmPool.spawn() ?: error("no warm container")
+            repeat(20) { warmPool.acquire("")?.destroy() }
+            warmPool.release(warm, true)
+            @Suppress("UNCHECKED_CAST") check(run().result as Map<String, Any?>)
+        } finally { warmPool.poolEnabled = enabled }
+    }
+
+    @Test
+    fun `query_fn reads the tables of its own tenant while the container has no network`() {
+        val tenantId = UUID.randomUUID()
+        (1..3).forEach {
+            pipelineData.execute(ModuleVersion().apply { config = "{\"table\":\"readings\"}" }, ModuleType.DB_SAVE, mapOf("v" to it), tenantId)
+        }
+        inBothContainers("""
+            |def process(data, query_fn):
+            |    print('before')
+            |    rows = query_fn({'table': 'readings', 'columns': ['v'], 'orderBy': 'v', 'filters': {'v': {'gte': 2}}})
+            |    try:
+            |        query_fn({'table': 'readings', 'schema': 'public'})
+            |        refused = ''
+            |    except RuntimeError as e:
+            |        refused = str(e)
+            |    return {'values': [r['v'] for r in rows], 'refused': refused}
+        """.trimMargin(), mapOf("x" to 1), tenantId) {
+            assertEquals(listOf(3, 2), it["values"])
+            assertTrue(it["refused"].toString().contains("Unknown query key"), it.toString())
+        }
+    }
+
+    /** Needs docker/module-runtime.Dockerfile as the module image, see docs/development/setup.md. */
+    @Test
+    @org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable(named = "DATATURNTABLE_DOCKER_MODULE_BASE_IMAGE", matches = ".*module-runtime.*")
+    fun `a model is trained with the preinstalled libraries and a DataFrame can be returned`() {
+        val tenantId = UUID.randomUUID()
+        (1..20).forEach {
+            pipelineData.execute(ModuleVersion().apply { config = "{\"table\":\"train\"}" }, ModuleType.DB_SAVE, mapOf("x" to it, "y" to it * 2), tenantId)
+        }
+        val output = dockerService.executeModule(moduleVersion("""
+            |import pandas as pd
+            |from sklearn.linear_model import LinearRegression
+            |def process(data, query_fn):
+            |    df = pd.DataFrame(query_fn({'table': 'train', 'orderBy': 'x'}))
+            |    model = LinearRegression().fit(df[['x']], df['y'])
+            |    return pd.DataFrame({'x': [30.0, None], 'y': [round(model.predict(pd.DataFrame({'x': [30]}))[0], 3), None]})
+        """.trimMargin()), mapOf("a" to 1), "ds-test", UUID.randomUUID().toString(), ModuleType.PROCESSING, tenantId = tenantId)
+        assertEquals(listOf(mapOf("x" to 30.0, "y" to 60.0), mapOf("x" to null, "y" to null)), output.result)
+    }
+
+    @Test
+    fun `input larger than an argument or environment entry reaches the module`() {
+        inBothContainers("def process(data): return {'length': len(data['text'])}", mapOf("text" to "x".repeat(700_000)), UUID.randomUUID()) {
+            assertEquals(700_000, it["length"])
+        }
+    }
+
     @Test
     fun `an infinite loop is terminated once the configured timeout elapses`() {
         val started = System.currentTimeMillis()

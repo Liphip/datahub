@@ -1993,7 +1993,28 @@ Tested against real SeaweedFS, the Iceberg REST fixture, Trino and PostgreSQL
 (`LakehouseTargetsTest`, needs Docker and skips without it). **Never tested:** AWS S3 and Glue,
 OAuth2 catalogs, credentials vended by a catalog, Databricks, Snowflake, Dremio.
 
+**Also built**
+- Dead letters can be requeued (to the original or another pipeline of the same tenant) or deleted
+  (V9, `ConsumerDeadLetterService`). The original record is stored encrypted next to the redacted
+  text. `DeadLetterTopicListener` copies the Kafka dead-letter topic into the same list.
+- `query_fn` works on the Docker backend: a module writes `__QUERY__:<json>` to stdout and reads one
+  line from stdin (`DockerService.ModuleQueries`, relayed by the runner in `WarmContainerPool`).
+  The Kubernetes backend refuses it.
+- `docker/module-runtime.Dockerfile` (pandas, numpy, scikit-learn, scipy). The Compose stack builds
+  it as the one-shot service `module-runtime`. In this cloud it was built and tested with
+  `--build-arg PYTHON_IMAGE=<python image with the proxy CA>`; the full Compose stack was not started.
+  Tests: `DATATURNTABLE_DOCKER_MODULE_BASE_IMAGE=dataturntable/module-runtime:dev mvn test`.
+
 **Bugs fixed on the way**
+- DB_SAVE failed on real PostgreSQL for nested values and for text timestamps in timestamp columns,
+  and upsert mode failed without a unique index. H2 accepts all three, so the suite was green.
+  Covered by `PostgresMigrationBehaviorTest` now.
+- Module input, code or a stored model of more than 128 KB could not reach the module (Linux limit for
+  one argument or environment entry). The job travels over stdin now.
+- Webhook, REST and Slack alert channels ignored `DestinationPolicy`. **Behaviour change:** channels
+  that point to internal hosts need `DATATURNTABLE_CONNECTORS_ALLOWED_NETWORKS`.
+- `PipelineConsumerDlqIT` could not start (removed channel in `KafkaTestResource`) and nobody noticed,
+  because `mvn test` skips `*IT` classes. Run it with `-Dtest=PipelineConsumerDlqIT`.
 - `InboxPoller` cut the list to `maxItemsPerPoll` before removing items it already knew. With
   `afterRead=keep`, nothing beyond the first 100 kept files was ever read.
 - `IngestSpool.replay` could run twice at once (shutdown drain and timer): records were sent twice
@@ -2002,11 +2023,21 @@ OAuth2 catalogs, credentials vended by a catalog, Databricks, Snowflake, Dremio.
 - The OpenAPI contract was invalid since OIDC was added (scheme `openIdConnect` without URL);
   the scheme is now configured explicitly as a bearer token.
 
+**Dependencies:** the image scan of `6fc527b` had 26 HIGH/CRITICAL findings, 23 of them brought in with the
+lakehouse connectors. `hadoop-client-runtime` is replaced by the four small jars that are really
+loaded, Parquet is 1.18.2, kafka-clients is pinned to 4.2.2, npm packages are updated (this covers the open
+Dependabot PRs for vulnerable packages). Local Trivy scan afterwards: one finding left, see below.
+If a connector fails with `NoClassDefFoundError: org/apache/hadoop/...`, a jar is missing in `pom.xml`.
+The `dompurify` override only satisfies npm: Monaco also ships its own older copy, which only a new
+Monaco release can replace.
+
 **Open before a release**
+- The backend image scan stays red because of CVE-2026-102554 (Guava, denial of service when
+  deserialising untrusted Java objects) inside `iceberg-bundled-guava` 1.12.0. There is no Iceberg release
+  with the fix yet. The platform does not deserialise Java objects from outside. An exception in the scan is the
+  owner's decision and was not added.
 - `DC_NVD_API_KEY` is still missing, so the dependency scan in CI is red. Owner: "skip it for now"
   (2026-12-28). Ask again only shortly before the release; do not remove the scan.
-- Next, in this order: dead-letter requeue, `query_fn` (a stub in `DockerService`), sandbox image with
-  pandas/numpy/scikit-learn (MOD-06), management API keys (API-04/05), activity tabs and
+- Next, in this order: management API keys (API-04/05), activity tabs and
   remaining translations, connection grants (CON-09 – CON-12), system area (OPS, UI-18), Grafana
   data source (INT-01), session cookie instead of `localStorage` (NFR-S12), hypertables (STR-01).
-- To check: Slack, webhook and REST alert channels may not apply `DestinationPolicy`.

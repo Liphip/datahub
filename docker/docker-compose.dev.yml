@@ -94,6 +94,17 @@ services:
       retries: 40
       start_period: 60s
 
+  # Only builds the image that user modules run in (pandas, numpy, scikit-learn) and exits; the
+  # backend starts module containers from it through the Docker socket.
+  module-runtime:
+    image: dataturntable/module-runtime:dev
+    build:
+      context: .
+      dockerfile: module-runtime.Dockerfile
+    command: ["python3", "-c", "import pandas, sklearn"]
+    network_mode: none
+    restart: "no"
+
   control-api:
     build:
       context: ..
@@ -106,6 +117,7 @@ services:
       DATATURNTABLE_OIDC_ISSUER: ${DATATURNTABLE_OIDC_ISSUER:-http://idp.localhost:8180/realms/dataturntable}
       DATATURNTABLE_OIDC_CLIENT_ID: ${DATATURNTABLE_OIDC_CLIENT_ID:-dataturntable}
       DATATURNTABLE_OIDC_CLIENT_SECRET: ${DATATURNTABLE_OIDC_CLIENT_SECRET:-dataturntable-dev-secret}
+      DATATURNTABLE_DOCKER_MODULE_BASE_IMAGE: dataturntable/module-runtime:dev
       DATATURNTABLE_RUNTIME_ROLE: control-api
       DATATURNTABLE_LOCAL_LOGIN_MODE: ${DATATURNTABLE_LOCAL_LOGIN_MODE:-all}
       DATATURNTABLE_BREAK_GLASS_USER_IDS: ${DATATURNTABLE_BREAK_GLASS_USER_IDS:-}
@@ -145,6 +157,8 @@ services:
       retries: 5
       start_period: 30s
     depends_on:
+      module-runtime:
+        condition: service_completed_successfully
       postgresql:
         condition: service_healthy
       pipeline-postgresql:
@@ -292,6 +306,7 @@ services:
     container_name: dataturntable-pipeline-executor
     environment:
       QUARKUS_PROFILE: pipeline-executor
+      DATATURNTABLE_DOCKER_MODULE_BASE_IMAGE: dataturntable/module-runtime:dev
       DATATURNTABLE_RUNTIME_ROLE: pipeline-executor
       DB_HOST: postgresql
       DB_PORT: 5432
@@ -316,6 +331,8 @@ services:
       retries: 5
       start_period: 30s
     depends_on:
+      module-runtime:
+        condition: service_completed_successfully
       postgresql:
         condition: service_healthy
       pipeline-postgresql:

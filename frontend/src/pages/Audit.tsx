@@ -1,15 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAuthStore } from '../stores/auth';
+import DeadLetterItem from '../components/DeadLetterItem';
 import api from '../services/api';
-import type { AuditChainReport, AuditEvent, AuditFilter, AuditNote, DeadLetter } from '../types';
+import type { AuditChainReport, AuditEvent, AuditFilter, AuditNote, DeadLetter, Pipeline } from '../types';
+import { errorMessage } from '../lib/errorMessage';
 
 const PAGE_SIZE = 50;
-
-const errorMessage = (err: unknown, fallback: string) =>
-  (err as { response?: { data?: { error?: string; message?: string } } })?.response?.data?.message
-  ?? (err as { response?: { data?: { error?: string } } })?.response?.data?.error
-  ?? fallback;
 
 /** A datetime-local value is local time without a zone; the API wants an ISO instant. */
 const toInstant = (local: string) => (local ? new Date(local).toISOString() : undefined);
@@ -34,6 +31,7 @@ export default function Audit() {
   const [items, setItems] = useState<AuditEvent[]>([]);
   const [total, setTotal] = useState(0);
   const [expanded, setExpanded] = useState<string | null>(null);
+  const [pipelines, setPipelines] = useState<Pipeline[]>([]);
   const [deadLetters, setDeadLetters] = useState<DeadLetter[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -80,14 +78,17 @@ export default function Audit() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab, tenantId, wholeInstallation]);
 
+  const loadDeadLetters = useCallback(() => api.getDeadLetters()
+    .then((rows) => { setDeadLetters(rows); setError(''); })
+    .catch((err) => setError(errorMessage(err, t('common.loadingFailed')))), [t]);
+
   useEffect(() => {
     if (tab !== 'deadLetters' || !isPlatformAdmin) return;
     setLoading(true);
-    api.getDeadLetters()
-      .then((rows) => { setDeadLetters(rows); setError(''); })
-      .catch((err) => setError(errorMessage(err, t('common.loadingFailed'))))
-      .finally(() => setLoading(false));
-  }, [tab, isPlatformAdmin, t]);
+    void loadDeadLetters().finally(() => setLoading(false));
+    // Only offered as other targets for a requeue: without them the original pipeline remains.
+    if (tenantId) api.getPipelines(tenantId).then(setPipelines).catch(() => setPipelines([]));
+  }, [tab, isPlatformAdmin, tenantId, loadDeadLetters]);
 
   const download = async (format: 'csv' | 'json') => {
     try {
@@ -251,11 +252,7 @@ export default function Audit() {
           ) : (
             <ul className="space-y-3">
               {deadLetters.map((letter) => (
-                <li key={letter.id} className="card p-4!">
-                  <div className="text-xs text-slate-500">{new Date(letter.createdAt).toLocaleString()} · {t('audit.channel')}: {letter.channel}</div>
-                  <div className="mt-1 text-sm text-red-700 break-words">{t('audit.error')}: {letter.error}</div>
-                  <pre className="mt-2 max-h-40 overflow-auto rounded-sm bg-gray-50 p-2 text-xs whitespace-pre-wrap break-all">{letter.payload}</pre>
-                </li>
+                <DeadLetterItem key={letter.id} letter={letter} pipelines={pipelines} onChanged={loadDeadLetters} />
               ))}
             </ul>
           )}

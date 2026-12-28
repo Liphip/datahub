@@ -6,6 +6,8 @@ import com.fasterxml.jackson.core.type.TypeReference
 import com.fasterxml.jackson.databind.ObjectMapper
 import jakarta.enterprise.context.ApplicationScoped
 import org.eclipse.microprofile.config.inject.ConfigProperty
+import org.postgresql.util.PGobject
+import java.sql.Clob
 import java.sql.Connection
 import java.sql.DriverManager
 import java.sql.PreparedStatement
@@ -99,6 +101,27 @@ class PipelineDataService(
     }
 
     /**
+     * Read query of a running module (`query_fn`, MOD-07): the keys of a DB_LOAD configuration,
+     * always in the schema of [tenantId].
+     */
+    fun query(tenantId: UUID, query: Map<String, Any?>): List<Map<String, Any?>> {
+        val unknown = query.keys - QUERY_KEYS
+        require(unknown.isEmpty()) { "Unknown query key(s) ${unknown.sorted()}; allowed: ${QUERY_KEYS.sorted()}" }
+        val schema = resolveSchema(emptyMap(), tenantId)
+        val table = requireIdentifier(query["table"]?.toString(), "table")
+        return connection().use { connection ->
+            connection.autoCommit = false
+            if (!isH2(connection)) tenantDatabaseRoleService.ensureRoleAndSchema(connection, tenantId, schema)
+            val rows = tenantDatabaseRoleService.withTenantRole(connection, tenantId) {
+                ensureSchemaExists(connection, schema)
+                executeLoad(connection, schema, table, query, query)
+            }
+            connection.commit()
+            rows
+        }
+    }
+
+    /**
      * Processes the named request, event, or operation.
      */
     private fun executeLoad(
@@ -123,9 +146,17 @@ class PipelineDataService(
 
         val whereMap = asMap(queryInput["filters"])
         whereMap.forEach { (key, value) ->
-            val column = requireIdentifier(key, "filter")
-            filters += "${quoteIdentifier(column)} = ?"
-            values += normalizeValue(value)
+            val column = quoteIdentifier(requireIdentifier(key, "filter"))
+            when {
+                value == null -> filters += "$column IS NULL"
+                // {"ts": {"gte": "2026-01-01T00:00:00Z", "lt": ...}}
+                value is Map<*, *> -> value.forEach { (operator, bound) ->
+                    val sqlOperator = RANGE_OPERATORS[operator] ?: throw IllegalArgumentException("Unknown filter operator '$operator'; allowed: ${RANGE_OPERATORS.keys}")
+                    filters += "$column $sqlOperator ?"
+                    values += normalizeValue(bound)
+                }
+                else -> { filters += "$column = ?"; values += normalizeValue(value) }
+            }
         }
 
         val sql = buildString {
@@ -140,15 +171,17 @@ class PipelineDataService(
 
         connection.prepareStatement(sql).use { statement ->
             var index = 1
-            values.forEach { bindValue(statement, index++, it) }
+            val h2 = isH2(connection)
+            values.forEach { bindValue(statement, index++, it, h2) }
             statement.setInt(index, limit)
+            statement.queryTimeout = QUERY_TIMEOUT_SECONDS
             statement.executeQuery().use { rs ->
                 val meta = rs.metaData
                 val rows = mutableListOf<Map<String, Any?>>()
                 while (rs.next()) {
                     val row = linkedMapOf<String, Any?>()
                     for (i in 1..meta.columnCount) {
-                        row[meta.getColumnLabel(i)] = rs.getObject(i)
+                        row[meta.getColumnLabel(i)] = plainValue(rs.getObject(i))
                     }
                     rows += row
                 }
@@ -190,6 +223,7 @@ class PipelineDataService(
             val keyColumns = ((config["keyColumns"] as? List<*>)?.mapNotNull { it?.toString() } ?: emptyList())
                 .map { requireIdentifier(it, "keyColumns") }
             require(keyColumns.isNotEmpty()) { "DB_SAVE upsert mode requires keyColumns" }
+            ensureUniqueKey(connection, schema, table, keyColumns)
             if (isH2(connection)) {
                 // H2 has no ON CONFLICT extension; MERGE INTO ... KEY (...) VALUES (...) is its
                 // upsert equivalent, matching the column order used for positional binding below.
@@ -205,16 +239,26 @@ class PipelineDataService(
             "INSERT INTO ${quoteIdentifier(schema)}.${quoteIdentifier(table)} ($columnSql) VALUES ($placeholders)"
         }
 
+        val h2 = isH2(connection)
         connection.prepareStatement(sql).use { statement ->
             rows.forEachIndexed { rowIndex, row ->
                 columns.forEachIndexed { idx, column ->
                     val value = if (column == RECORD_KEY_COLUMN && keyed) "$recordKeyPrefix:$rowIndex" else normalizeValue(row[column])
-                    bindValue(statement, idx + 1, value)
+                    bindValue(statement, idx + 1, value, h2)
                 }
                 statement.addBatch()
             }
             val written = statement.executeBatch().sum()
             return mapOf("written" to written, "schema" to schema, "table" to table, "rows" to rows.size)
+        }
+    }
+
+    /** PostgreSQL finds the row to update through a unique index on exactly the key columns. */
+    private fun ensureUniqueKey(connection: Connection, schema: String, table: String, keyColumns: List<String>) {
+        // Index names are limited to 63 characters, table and column names together may be longer.
+        val name = "dt_key_" + UUID.nameUUIDFromBytes("$table|${keyColumns.joinToString("|")}".toByteArray()).toString().replace("-", "")
+        connection.createStatement().use {
+            it.execute("CREATE UNIQUE INDEX IF NOT EXISTS ${quoteIdentifier(name)} ON ${quoteIdentifier(schema)}.${quoteIdentifier(table)} (${keyColumns.joinToString(", ") { c -> quoteIdentifier(c) }})")
         }
     }
 
@@ -393,12 +437,25 @@ class PipelineDataService(
             else -> value
         }
 
+    /** JSON columns arrive as a driver object; modules get the value itself. */
+    private fun plainValue(value: Any?): Any? = when (value) {
+        is PGobject -> {
+            val text: String? = value.value
+            if (text != null && value.type in setOf("json", "jsonb")) objectMapper.readValue(text, Any::class.java) else text
+        }
+        is Clob -> value.getSubString(1, value.length().toInt())
+        else -> value
+    }
+
     /**
      * Implements `bindValue` for this source unit.
      */
-    private fun bindValue(statement: PreparedStatement, index: Int, value: Any?) {
+    private fun bindValue(statement: PreparedStatement, index: Int, value: Any?, h2: Boolean) {
         when (value) {
             null -> statement.setNull(index, Types.NULL)
+            // Untyped for PostgreSQL, so that the column decides: records carry timestamps and
+            // nested values as text, which it refuses for TIMESTAMPTZ and JSONB when typed as text.
+            is String if !h2 -> statement.setObject(index, value, Types.OTHER)
             is Timestamp -> statement.setTimestamp(index, value)
             is Int -> statement.setInt(index, value)
             is Long -> statement.setLong(index, value)
@@ -412,5 +469,8 @@ class PipelineDataService(
     private companion object {
         /** Platform column that makes DB_SAVE appends idempotent per run, node and row. */
         const val RECORD_KEY_COLUMN = "_dt_record_key"
+        const val QUERY_TIMEOUT_SECONDS = 60
+        val QUERY_KEYS = setOf("table", "columns", "filters", "orderBy", "orderDirection", "limit")
+        val RANGE_OPERATORS = mapOf("gt" to ">", "gte" to ">=", "lt" to "<", "lte" to "<=")
     }
 }

@@ -334,42 +334,85 @@ class WarmContainerPool {
      *   2. Write "__READY__\n" to stdout.
      *
      * Job loop (one JSON line per job from stdin):
-     *   - Decode code from base64.
-     *   - Merge env vars from job with container env.
-     *   - Run in subprocess (captures stdout/stderr cleanly).
-     *   - Write JSON result line to stdout.
+     *   - Run a subprocess that reads the job from its stdin (MODULE_BOOTSTRAP).
+     *   - Pass `__QUERY__:` lines of the module on to the platform and the answers back.
+     *   - Write one JSON result line to stdout.
      */
     private fun buildRunnerB64(): String {
         // Using trimIndent + raw strings so indentation doesn't end up in the Python.
         val script = """
-import sys, json, os, base64, subprocess
+import sys, json, os, base64, subprocess, threading
 
 sys.stdout.write('__READY__\n')
 sys.stdout.flush()
 
-for _line in sys.stdin:
+_BOOT = base64.b64decode('${Base64.getEncoder().encodeToString(MODULE_BOOTSTRAP.toByteArray())}').decode()
+
+def _run(job):
+    p = subprocess.Popen([sys.executable, '-c', _BOOT], text=True,
+                         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    timed_out = threading.Event()
+    timer = threading.Timer(job.get('timeout', 300), lambda: (timed_out.set(), p.kill()))
+    timer.start()
+    err = []
+    reader = threading.Thread(target=lambda: err.append(p.stderr.read()), daemon=True)
+    reader.start()
+
+    def feed(line):
+        try:
+            p.stdin.write(line)
+            p.stdin.flush()
+        except (BrokenPipeError, OSError):
+            pass
+
+    feeder = threading.Thread(target=feed, args=(json.dumps(job) + '\n',), daemon=True)
+    feeder.start()
+    out = []
+    for line in p.stdout:
+        if line.startswith('__QUERY__:'):
+            sys.stdout.write(line if line.endswith('\n') else line + '\n')
+            sys.stdout.flush()
+            feed(sys.stdin.readline())
+        else:
+            out.append(line)
+    p.wait()
+    timer.cancel()
+    reader.join(5)
+    if timed_out.is_set():
+        return {'stdout': '', 'stderr': 'Module timed out', 'exit_code': 124}
+    return {'stdout': ''.join(out), 'stderr': ''.join(err), 'exit_code': p.returncode}
+
+for _line in iter(sys.stdin.readline, ''):
     _s = _line.strip()
     if not _s:
         continue
     if _s == '__EXIT__':
         break
-    _j = json.loads(_s)
-    _code = base64.b64decode(_j['code']).decode()
-    _env  = {**os.environ, **_j.get('env', {})}
     try:
-        _p = subprocess.run(
-            [sys.executable, '-c', _code], env=_env,
-            capture_output=True, text=True, timeout=_j.get('timeout', 300),
-        )
-        sys.stdout.write(json.dumps({
-            'stdout': _p.stdout, 'stderr': _p.stderr, 'exit_code': _p.returncode,
-        }) + '\n')
-    except subprocess.TimeoutExpired:
-        sys.stdout.write(json.dumps({'stdout': '', 'stderr': 'Module timed out', 'exit_code': 124}) + '\n')
+        _result = _run(json.loads(_s))
     except Exception as _e:
-        sys.stdout.write(json.dumps({'stdout': '', 'stderr': str(_e), 'exit_code': 1}) + '\n')
+        _result = {'stdout': '', 'stderr': str(_e), 'exit_code': 1}
+    sys.stdout.write(json.dumps(_result) + '\n')
     sys.stdout.flush()
 """.trimIndent()
         return Base64.getEncoder().encodeToString(script.toByteArray())
     }
+
+    internal companion object {
+        /** `python3 -c` argument that runs [script]; encoded, because Windows mangles quotes in arguments. */
+        fun decodeAndRun(script: String): String =
+            "import base64; exec(base64.b64decode('${Base64.getEncoder().encodeToString(script.toByteArray())}').decode())"
+    }
 }
+
+/**
+ * First thing a module process runs: reads its job, one JSON line, from stdin and executes the
+ * module script. stdin stays open for the answers to `query_fn`.
+ */
+internal val MODULE_BOOTSTRAP = """
+import sys, json, os, base64
+_DT_JOB = json.loads(sys.stdin.readline())
+_DT_ENV = _DT_JOB.get('env', {})
+os.environ.update({k: v for k, v in _DT_ENV.items() if len(v.encode()) < 100000})
+exec(base64.b64decode(_DT_JOB['code']).decode())
+""".trimIndent()

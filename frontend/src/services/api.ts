@@ -1123,6 +1123,15 @@ class ApiService {
   }
 
   /** Messages the executors could not use (PIP-13); platform administrators only. */
+  /** Without a pipeline the record goes back to the one it was received for. */
+  async requeueDeadLetter(id: string, pipelineId?: string): Promise<void> {
+    await this.client.post(`/events/dlq/${id}/requeue`, { pipelineId });
+  }
+
+  async deleteDeadLetter(id: string): Promise<void> {
+    await this.client.delete(`/events/dlq/${id}`);
+  }
+
   async getDeadLetters(limit = 100): Promise<DeadLetter[]> {
     return (await this.client.get<DeadLetter[]>('/events/dlq', { params: { limit } })).data;
   }
