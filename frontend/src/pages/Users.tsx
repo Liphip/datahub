@@ -328,10 +328,10 @@ export default function Users() {
           abilities: roleModalAbilities,
           isDefault: roleModalIsDefault,
         });
-        showToast('Role updated', 'success');
+        showToast(t('users.roleUpdated'), 'success');
       } else {
         await api.createRole(tenantId, roleModalName.trim(), roleModalAbilities, roleModalDescription.trim() || undefined);
-        showToast('Role created', 'success');
+        showToast(t('users.roleCreated'), 'success');
       }
       setShowRoleModal(false);
       setEditingRole(null);
@@ -386,9 +386,9 @@ export default function Users() {
       await api.deleteRole(roleId);
       await loadData(tenantId);
       setConfirmDeleteRoleId(null);
-      showToast('Role deleted', 'success');
+      showToast(t('users.roleDeleted'), 'success');
     } catch {
-      showToast('Failed to delete role', 'error');
+      showToast(t('users.failedToDeleteRole'), 'error');
     } finally {
       setDeletingRoleId(null);
     }
@@ -434,7 +434,7 @@ export default function Users() {
             <button onClick={() => setShowInviteModal(true)} className="btn-primary">{t('users.inviteUser')}</button>
           )}
           {activeTab === 'roles' && canManageTenant && (
-            <button onClick={openCreateRole} className="btn-primary">Create Role</button>
+            <button onClick={openCreateRole} className="btn-primary">{t('users.createRole')}</button>
           )}
         </div>
       </div>
@@ -452,7 +452,7 @@ export default function Users() {
             activeTab === 'members' ? 'bg-primary-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
           }`}
         >
-          Members
+          {t('users.members')}
         </button>
         <button
           onClick={() => setActiveTab('roles')}
@@ -460,7 +460,7 @@ export default function Users() {
             activeTab === 'roles' ? 'bg-primary-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
           }`}
         >
-          Roles
+          {t('users.roles')}
         </button>
         {canManageTenant && (
           <button
@@ -469,7 +469,7 @@ export default function Users() {
               activeTab === 'debug' ? 'bg-primary-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
             }`}
           >
-            Permission debug
+            {t('users.permissionDebug')}
           </button>
         )}
       </div>
@@ -642,7 +642,7 @@ export default function Users() {
                                 <button onClick={() => setConfirmDeleteId(null)} className="text-gray-500 hover:text-gray-700">{t('common.no')}</button>
                               </span>
                             ) : (
-                              <span className="space-x-3">
+                              <span className="inline-flex flex-wrap justify-end gap-x-3 gap-y-1">
                                 {membership && <ActivityButton tenantId={selectedTenantId} resourceType="membership" resourceId={membership.id} name={u.email} />}
                                 {membership && <button className="text-primary-600" onClick={() => setValidityMember(membership)}>{t('membershipValidity.title')}</button>}
                                 {user?.superadmin && <button className="text-primary-600" onClick={() => setIdentityUser({ id: u.id, email: u.email })}>{t('auth.identityLinks')}</button>}
@@ -695,9 +695,9 @@ export default function Users() {
             </div>
           ) : roles.length === 0 ? (
             <div className="card text-center py-12">
-              <p className="text-gray-500 mb-4">No roles yet.</p>
+              <p className="text-gray-500 mb-4">{t('users.noRolesYet')}</p>
               {canManageTenant && (
-                <button onClick={openCreateRole} className="btn-primary">Create First Role</button>
+                <button onClick={openCreateRole} className="btn-primary">{t('users.createFirstRole')}</button>
               )}
             </div>
           ) : (
@@ -709,7 +709,7 @@ export default function Users() {
                       <div className="flex items-center gap-2 flex-wrap">
                         <h3 className="text-base font-semibold text-gray-900">{role.name}</h3>
                         {role.isDefault && (
-                          <span className="px-2 py-0.5 text-xs rounded-sm bg-blue-100 text-blue-800">Default</span>
+                          <span className="px-2 py-0.5 text-xs rounded-sm bg-blue-100 text-blue-800">{t('users.default')}</span>
                         )}
                         {role.isSystem && (
                           <span className="px-2 py-0.5 text-xs rounded-sm bg-gray-200 text-gray-700">{t('users.roleBuiltIn')}</span>
@@ -726,7 +726,7 @@ export default function Users() {
                           <span key={a} className="px-2 py-0.5 text-xs rounded-sm bg-indigo-50 text-indigo-700 border border-indigo-100">{a}</span>
                         ))}
                         {role.abilities.length === 0 && (
-                          <span className="text-xs text-gray-400 italic">No abilities</span>
+                          <span className="text-xs text-gray-400 italic">{t('users.noAbilities')}</span>
                         )}
                       </div>
                     </div>
@@ -748,7 +748,7 @@ export default function Users() {
                         </button>
                         {confirmDeleteRoleId === role.id ? (
                           <div className="flex items-center gap-1">
-                            <span className="text-xs text-gray-500">Delete?</span>
+                            <span className="text-xs text-gray-500">{t('users.delete')}</span>
                             <button
                               onClick={() => handleDeleteRole(role.id)}
                               disabled={deletingRoleId === role.id}
@@ -787,43 +787,43 @@ export default function Users() {
         <section className="grid gap-5 lg:grid-cols-[minmax(16rem,0.75fr)_minmax(0,1.5fr)]">
           <div className="card h-fit space-y-4">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-primary-700">Authorization trace</p>
-              <h2 className="text-xl font-bold text-gray-900">Why is this allowed?</h2>
-              <p className="mt-1 text-sm text-gray-600">Inspect one member’s effective permission and its grants in the selected tenant.</p>
+              <p className="text-xs font-semibold uppercase tracking-wider text-primary-700">{t('users.authorizationTrace')}</p>
+              <h2 className="text-xl font-bold text-gray-900">{t('users.whyIsThisAllowed')}</h2>
+              <p className="mt-1 text-sm text-gray-600">{t('users.inspectOneMembersEffectivePermission')}</p>
             </div>
-            <label className="block text-sm font-medium text-gray-700">Member
+            <label className="block text-sm font-medium text-gray-700">{t('users.member')}
               <select className="input mt-1 w-full" value={debugUserId} onChange={(event) => { setDebugUserId(event.target.value); setDebugResult(null); }}>
-                <option value="">Select a member</option>
+                <option value="">{t('users.selectAMember')}</option>
                 {tableUsers.map((member) => <option key={member.id} value={member.id}>{member.email}</option>)}
               </select>
             </label>
-            <label className="block text-sm font-medium text-gray-700">Ability
+            <label className="block text-sm font-medium text-gray-700">{t('users.ability')}
               <input className="input mt-1 w-full font-mono" value={debugAbility} onChange={(event) => { setDebugAbility(event.target.value); setDebugResult(null); }} placeholder="pipeline:execute" />
             </label>
-            <button className="btn-primary w-full" disabled={!debugUserId || !debugAbility.trim() || debugging} onClick={explainPermission}>{debugging ? 'Tracing…' : 'Explain permission'}</button>
+            <button className="btn-primary w-full" disabled={!debugUserId || !debugAbility.trim() || debugging} onClick={explainPermission}>{debugging ? t('users.tracing') : t('users.explainPermission')}</button>
           </div>
           <div className="card min-h-72">
             {!debugResult ? (
-              <div className="flex min-h-64 items-center justify-center text-center text-sm text-gray-500">Choose a member and ability to inspect the platform, user, membership, and role grants.</div>
+              <div className="flex min-h-64 items-center justify-center text-center text-sm text-gray-500">{t('users.chooseAMemberAndAbilityToInspectThe')}</div>
             ) : (
               <div className="space-y-5">
                 <div className={`rounded-xl border p-4 ${debugResult.granted ? 'border-emerald-200 bg-emerald-50' : 'border-rose-200 bg-rose-50'}`}>
-                  <p className="text-xs font-semibold uppercase tracking-wider text-gray-600">Decision</p>
-                  <p className={`mt-1 text-2xl font-bold ${debugResult.granted ? 'text-emerald-800' : 'text-rose-800'}`}>{debugResult.granted ? 'Granted' : 'Denied'}</p>
+                  <p className="text-xs font-semibold uppercase tracking-wider text-gray-600">{t('users.decision')}</p>
+                  <p className={`mt-1 text-2xl font-bold ${debugResult.granted ? 'text-emerald-800' : 'text-rose-800'}`}>{debugResult.granted ? t('users.granted') : t('users.denied')}</p>
                   <p className="mt-1 font-mono text-sm text-gray-700">{debugResult.ability}</p>
                 </div>
                 <div>
-                  <h3 className="font-semibold text-gray-900">Grant provenance</h3>
+                  <h3 className="font-semibold text-gray-900">{t('users.grantProvenance')}</h3>
                   <div className="mt-3 grid gap-3 sm:grid-cols-2">
                     {Object.entries(debugResult.sources).map(([source, grants]) => (
                       <div key={source} className="rounded-lg border border-gray-200 p-3">
                         <p className="text-xs font-semibold uppercase tracking-wider text-gray-500">{source}</p>
-                        {grants.length ? <div className="mt-2 flex flex-wrap gap-1">{grants.map((grant) => <span key={grant} className="rounded bg-indigo-50 px-2 py-0.5 font-mono text-xs text-indigo-700">{grant}</span>)}</div> : <p className="mt-2 text-sm text-gray-400">No grants</p>}
+                        {grants.length ? <div className="mt-2 flex flex-wrap gap-1">{grants.map((grant) => <span key={grant} className="rounded bg-indigo-50 px-2 py-0.5 font-mono text-xs text-indigo-700">{grant}</span>)}</div> : <p className="mt-2 text-sm text-gray-400">{t('users.noGrants')}</p>}
                       </div>
                     ))}
                   </div>
                 </div>
-                <div><h3 className="font-semibold text-gray-900">Effective abilities</h3><div className="mt-2 flex flex-wrap gap-1">{debugResult.effectiveAbilities.map((grant) => <span key={grant} className="rounded bg-gray-100 px-2 py-1 font-mono text-xs text-gray-700">{grant}</span>)}</div></div>
+                <div><h3 className="font-semibold text-gray-900">{t('users.effectiveAbilities')}</h3><div className="mt-2 flex flex-wrap gap-1">{debugResult.effectiveAbilities.map((grant) => <span key={grant} className="rounded bg-gray-100 px-2 py-1 font-mono text-xs text-gray-700">{grant}</span>)}</div></div>
               </div>
             )}
           </div>
@@ -883,11 +883,11 @@ export default function Users() {
       {showRoleModal && canManageTenant && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
           <div className="bg-white rounded-lg p-6 max-w-lg w-full max-h-[90vh] overflow-y-auto">
-            <h2 className="text-xl font-bold mb-4">{editingRole ? 'Edit Role' : 'Create Role'}</h2>
+            <h2 className="text-xl font-bold mb-4">{editingRole ? t('users.editRole') : t('users.createRole')}</h2>
             <ComponentTabs tenantId={selectedTenantId || undefined} resourceType="role" resourceId={editingRole?.id} onClose={() => setShowRoleModal(false)}>
             <form onSubmit={handleSaveRole}>
               <div className="mb-4">
-                <label className="block text-sm font-medium text-gray-700 mb-1">Name <span className="text-red-500">*</span></label>
+                <label className="block text-sm font-medium text-gray-700 mb-1">{t('common.name')}{' '}<span className="text-red-500">*</span></label>
                 <input
                   type="text"
                   value={roleModalName}
@@ -898,7 +898,7 @@ export default function Users() {
                 />
               </div>
               <div className="mb-4">
-                <label className="block text-sm font-medium text-gray-700 mb-1">Description</label>
+                <label className="block text-sm font-medium text-gray-700 mb-1">{t('common.description')}</label>
                 <textarea
                   value={roleModalDescription}
                   onChange={(e) => setRoleModalDescription(e.target.value)}
@@ -914,11 +914,11 @@ export default function Users() {
                     onChange={(e) => setRoleModalIsDefault(e.target.checked)}
                     className="rounded-sm"
                   />
-                  Default role for new members
+                  {t('users.defaultRoleForNewMembers')}
                 </label>
               </div>
               <div className="mb-4">
-                <p className="text-sm font-medium text-gray-700 mb-2">Permissions</p>
+                <p className="text-sm font-medium text-gray-700 mb-2">{t('users.permissions')}</p>
                 <div className="space-y-3">
                   {PERMISSION_GROUPS.map((group) => (
                     <div key={group.label}>

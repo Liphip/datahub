@@ -44,6 +44,7 @@ function formatMetric(value?: number | null, digits = 2): string {
  * Implements `DataLineChart` for this source unit.
  */
 function DataLineChart({ series }: { series: Array<{ time: string; value: number }> }) {
+  const { t } = useTranslation();
   const points = useMemo(() => {
     if (series.length === 0) return '';
     const min = Math.min(...series.map((entry) => entry.value));
@@ -59,12 +60,12 @@ function DataLineChart({ series }: { series: Array<{ time: string; value: number
   }, [series]);
 
   if (series.length === 0) {
-    return <p className="text-sm text-gray-500">No numeric points in current query window.</p>;
+    return <p className="text-sm text-gray-500">{t('data.noNumericPointsInCurrentQueryWindow')}</p>;
   }
 
   return (
     <div className="rounded-lg border border-slate-200 bg-white p-3">
-      <svg viewBox="0 0 100 100" className="h-44 w-full" preserveAspectRatio="none" aria-label="Time series chart">
+      <svg viewBox="0 0 100 100" className="h-44 w-full" preserveAspectRatio="none" aria-label={t('data.timeSeriesChart')}>
         <defs>
           <linearGradient id="dataSeriesGradient" x1="0" x2="0" y1="0" y2="1">
             <stop offset="0%" stopColor="#0ea5e9" stopOpacity="0.35" />
@@ -86,10 +87,11 @@ function DataLineChart({ series }: { series: Array<{ time: string; value: number
  * Implements `DataBarChart` for this source unit.
  */
 function DataBarChart({ bars }: { bars: Array<{ label: string; count: number; avgValue: number }> }) {
+  const { t } = useTranslation();
   const maxCount = Math.max(...bars.map((entry) => entry.count), 1);
 
   if (bars.length === 0) {
-    return <p className="text-sm text-gray-500">No tag distribution available for current filters.</p>;
+    return <p className="text-sm text-gray-500">{t('data.noTagDistributionAvailableForCurrent')}</p>;
   }
 
   return (
@@ -99,7 +101,7 @@ function DataBarChart({ bars }: { bars: Array<{ label: string; count: number; av
           <div className="mb-1 flex items-center justify-between text-xs text-gray-600">
             <span className="font-medium">{entry.label}</span>
             <span>
-              {entry.count} rows • avg {formatMetric(entry.avgValue)}
+              {t('data.rowsAvg', { number: entry.count, avgValue: formatMetric(entry.avgValue) })}
             </span>
           </div>
           <div className="h-2 overflow-hidden rounded-sm bg-slate-100">
@@ -274,7 +276,7 @@ export default function Data() {
     if (!canWriteData) { showToast(t('data.permissionCreateTable'), 'error'); return; }
     if (!tenantId || !newTableName.trim()) return;
     if (!/^[a-zA-Z0-9_]+$/.test(newTableName.trim())) {
-      setError('Table name must contain only letters, numbers, and underscores.');
+      setError(t('data.tableNameMustContainOnlyLettersNumbers'));
       return;
     }
 
@@ -285,7 +287,7 @@ export default function Data() {
           .map((column) => ({ name: column.name.trim(), type: column.colType }))
           .filter((column) => column.name);
         if (validCols.length === 0) {
-          setError('Add at least one column for a relational table.');
+          setError(t('data.addAtLeastOneColumnForARelational'));
           return;
         }
         await api.registerTable(tenantId, {
@@ -427,7 +429,7 @@ export default function Data() {
               activeTab === tab ? 'bg-primary-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
             }`}
           >
-            {tab.charAt(0).toUpperCase() + tab.slice(1)}
+            {tab === 'tables' ? t('data.tabTables') : 'Grafana'}
           </button>
         ))}
       </div>
@@ -443,7 +445,7 @@ export default function Data() {
               onClick={() => setSdkCalloutOpen(!sdkCalloutOpen)}
               className="w-full flex items-center justify-between px-4 py-3 text-sm font-medium text-slate-700 hover:bg-slate-100"
             >
-              <span>Python SDK — reading and writing data from modules</span>
+              <span>{t('data.pythonSdkReadingAndWritingDataFrom')}</span>
               <span>{sdkCalloutOpen ? '▲' : '▼'}</span>
             </button>
             {sdkCalloutOpen && (
@@ -497,7 +499,7 @@ rows = dt.input_data  # list of dicts from the upstream node`}</pre>
             <div className="card mb-4">
               <div className="flex items-center justify-between mb-3">
                 <h2 className="text-sm font-semibold text-slate-800">
-                  Query: <span className="font-mono">{selectedTable}</span>
+                  {t('data.query')}{' '}<span className="font-mono">{selectedTable}</span>
                   <span className="ml-2 px-2 py-0.5 text-xs rounded-sm bg-slate-100 text-slate-600">
                     {selectedTableInfo?.type || 'timeseries'}
                   </span>
@@ -524,23 +526,23 @@ rows = dt.input_data  # list of dicts from the upstream node`}</pre>
                 {isTimeSeries ? (
                   <>
                     <div>
-                      <label className="mb-1 block text-xs font-medium text-gray-600">Metric field</label>
+                      <label className="mb-1 block text-xs font-medium text-gray-600">{t('data.metricField')}</label>
                       <input type="text" value={numericField} onChange={(e) => setNumericField(e.target.value)} className="input text-sm" placeholder="value" />
                     </div>
                     <div>
-                      <label className="mb-1 block text-xs font-medium text-gray-600">Tag field</label>
+                      <label className="mb-1 block text-xs font-medium text-gray-600">{t('data.tagField')}</label>
                       <input type="text" value={tagField} onChange={(e) => setTagField(e.target.value)} className="input text-sm" placeholder="location" />
                     </div>
                     <div>
-                      <label className="mb-1 block text-xs font-medium text-gray-600">Top tags</label>
+                      <label className="mb-1 block text-xs font-medium text-gray-600">{t('data.topTags')}</label>
                       <input type="number" min={1} max={25} value={topTags} onChange={(e) => setTopTags(Number(e.target.value) || 8)} className="input text-sm" />
                     </div>
                   </>
                 ) : (
                   <div className="md:col-span-2">
-                    <label className="mb-1 block text-xs font-medium text-gray-600">Relational querying</label>
+                    <label className="mb-1 block text-xs font-medium text-gray-600">{t('data.relationalQuerying')}</label>
                     <div className="rounded-sm border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
-                      Ad hoc SQL filters are intentionally disabled here. Use Grafana or a DB_LOAD module for scoped relational querying.
+                      {t('data.adHocSqlFiltersAreIntentionallyDisabled')}
                     </div>
                   </div>
                 )}
@@ -551,10 +553,10 @@ rows = dt.input_data  # list of dicts from the upstream node`}</pre>
                   {querying ? t('common.refreshing') : t('common.search')}
                 </button>
                 <button onClick={exportCsv} disabled={data.length === 0} className="btn-secondary text-sm">
-                  Export CSV
+                  {t('data.exportCsv')}
                 </button>
                 <button onClick={exportJson} disabled={data.length === 0} className="btn-secondary text-sm">
-                  Export JSON
+                  {t('data.exportJson')}
                 </button>
               </div>
             </div>
@@ -565,10 +567,10 @@ rows = dt.input_data  # list of dicts from the upstream node`}</pre>
             <div className="mb-6 space-y-4">
               <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                 {[
-                  { label: 'Rows fetched', value: summary.summary.rowCount },
-                  { label: 'Avg value', value: formatMetric(summary.summary.avg) },
-                  { label: 'Min / Max', value: `${formatMetric(summary.summary.min)} / ${formatMetric(summary.summary.max)}` },
-                  { label: 'Latest value', value: formatMetric(summary.summary.latestValue) },
+                  { label: t('data.rowsFetched'), value: summary.summary.rowCount },
+                  { label: t('data.avgValue'), value: formatMetric(summary.summary.avg) },
+                  { label: t('data.minMax'), value: `${formatMetric(summary.summary.min)} / ${formatMetric(summary.summary.max)}` },
+                  { label: t('data.latestValue'), value: formatMetric(summary.summary.latestValue) },
                 ].map((stat) => (
                   <div key={stat.label} className="rounded-xl border border-slate-200 bg-white p-3">
                     <div className="text-xs uppercase tracking-wide text-gray-500">{stat.label}</div>
@@ -579,14 +581,14 @@ rows = dt.input_data  # list of dicts from the upstream node`}</pre>
               <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                 <div className="card">
                   <div className="mb-3 flex items-center justify-between">
-                    <h2 className="text-sm font-semibold text-slate-800">Time trend</h2>
+                    <h2 className="text-sm font-semibold text-slate-800">{t('data.timeTrend')}</h2>
                     <span className="text-xs text-gray-500">{summary.applied.numericField}</span>
                   </div>
                   <DataLineChart series={summary.series} />
                 </div>
                 <div className="card">
                   <div className="mb-3 flex items-center justify-between">
-                    <h2 className="text-sm font-semibold text-slate-800">Tag distribution</h2>
+                    <h2 className="text-sm font-semibold text-slate-800">{t('data.tagDistribution')}</h2>
                     <span className="text-xs text-gray-500">{summary.applied.tagField}</span>
                   </div>
                   <DataBarChart bars={summary.bars} />
@@ -597,7 +599,7 @@ rows = dt.input_data  # list of dicts from the upstream node`}</pre>
 
           {summaryLoading && (
             <div className="mb-4 rounded-sm border border-sky-200 bg-sky-50 px-4 py-2 text-sm text-sky-700">
-              Updating summary charts…
+              {t('data.updatingSummaryCharts')}
             </div>
           )}
 
@@ -661,31 +663,31 @@ rows = dt.input_data  # list of dicts from the upstream node`}</pre>
                     className="input w-full"
                     placeholder="my_table_name"
                   />
-                  <p className="mt-1 text-xs text-gray-400">Letters, numbers, and underscores only.</p>
+                  <p className="mt-1 text-xs text-gray-400">{t('data.lettersNumbersAndUnderscoresOnly')}</p>
                 </div>
                 <div className="mb-4">
-                  <label className="mb-1 block text-sm font-medium text-gray-700">Table Type</label>
+                  <label className="mb-1 block text-sm font-medium text-gray-700">{t('data.tableType')}</label>
                   <div className="flex gap-3">
                     <label className="flex items-center gap-2 cursor-pointer">
                       <input type="radio" name="tableType" value="timeseries" checked={newTableType === 'timeseries'} onChange={() => setNewTableType('timeseries')} />
-                      <span className="text-sm">Time Series</span>
+                      <span className="text-sm">{t('data.timeSeries')}</span>
                     </label>
                     <label className="flex items-center gap-2 cursor-pointer">
                       <input type="radio" name="tableType" value="relational" checked={newTableType === 'relational'} onChange={() => setNewTableType('relational')} />
-                      <span className="text-sm">Relational</span>
+                      <span className="text-sm">{t('data.relational')}</span>
                     </label>
                   </div>
                 </div>
 
                 {newTableType === 'timeseries' ? (
                   <div className="mb-4 rounded-sm border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">
-                    <p className="font-medium mb-1">Fixed schema:</p>
-                    <p className="font-mono text-xs">time (TIMESTAMPTZ), device_id (TEXT), value (FLOAT), tags (JSONB)</p>
-                    <p className="mt-2 text-xs text-slate-500">Time-series tables always use this schema. Data is partitioned by time.</p>
+                    <p className="font-medium mb-1">{t('data.fixedSchema')}</p>
+                    <p className="font-mono text-xs">{t('data.timeTimestamptzDeviceIdTextValueFloat')}</p>
+                    <p className="mt-2 text-xs text-slate-500">{t('data.timeSeriesTablesAlwaysUseThisSchema')}</p>
                   </div>
                 ) : (
                   <div className="mb-4">
-                    <p className="text-sm font-medium text-gray-700 mb-2">Columns</p>
+                    <p className="text-sm font-medium text-gray-700 mb-2">{t('data.columns')}</p>
                     <div className="space-y-2">
                       {relationalColumns.map((col, idx) => (
                         <div key={idx} className="flex items-center gap-2">
@@ -729,7 +731,7 @@ rows = dt.input_data  # list of dicts from the upstream node`}</pre>
                       onClick={() => setRelationalColumns((prev) => [...prev, { name: '', colType: 'TEXT' }])}
                       className="mt-2 text-sm text-blue-600 hover:text-blue-800"
                     >
-                      + Add column
+                      {t('data.addColumn')}
                     </button>
                   </div>
                 )}
@@ -771,30 +773,30 @@ rows = dt.input_data  # list of dicts from the upstream node`}</pre>
       {activeTab === 'grafana' && (
         <div className="space-y-4">
           <div className="rounded-sm border border-blue-200 bg-blue-50 px-4 py-4">
-            <h2 className="text-base font-semibold text-blue-900 mb-2">Grafana Data Explorer</h2>
+            <h2 className="text-base font-semibold text-blue-900 mb-2">{t('data.grafanaDataExplorer')}</h2>
             <p className="text-sm text-blue-800 mb-3">
-              Use the PostgreSQL datasource in Grafana to query your data tables directly. Tenant data lives in a dedicated schema and tables are addressed as:
+              {t('data.useThePostgresqlDatasourceInGrafana')}
             </p>
             <div className="rounded-sm bg-white border border-blue-200 px-3 py-2 flex items-center justify-between gap-2 mb-3">
               <code className="text-sm font-mono text-slate-800">{tableSchema}.{'<table_name>'}</code>
               <button
-                onClick={() => navigator.clipboard.writeText(tableSchema).then(() => showToast('Copied schema', 'success'))}
+                onClick={() => navigator.clipboard.writeText(tableSchema).then(() => showToast(t('data.copiedSchema'), 'success'))}
                 className="text-xs text-blue-700 hover:text-blue-900"
               >
-                Copy schema
+                {t('data.copySchema')}
               </button>
             </div>
             <p className="text-xs text-blue-700">
-              Example: a table named <strong>sensor_readings</strong> is accessible as <code className="font-mono">{tableSchema}.sensor_readings</code>.
+              {t('data.exampleTheTableSensorReadingsIsAccessible', { tableSchema })}
             </p>
           </div>
 
           <div className="rounded-sm border border-slate-200 bg-slate-50 px-4 py-3">
             <p className="text-sm text-slate-700 mb-2">
-              Grafana is available at: <a href={grafanaUrl} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline font-mono">{grafanaUrl}</a>
+              {t('data.grafanaIsAvailableAt')}{' '}<a href={grafanaUrl} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline font-mono">{grafanaUrl}</a>
             </p>
             <p className="text-xs text-slate-500">
-              If Grafana requires authentication, use the credentials provided by your platform administrator.
+              {t('data.ifGrafanaRequiresAuthenticationUse')}
             </p>
           </div>
 

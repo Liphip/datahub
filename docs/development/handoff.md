@@ -2038,7 +2038,7 @@ Monaco release can replace.
   owner's decision and was not added.
 - `DC_NVD_API_KEY` is still missing, so the dependency scan in CI is red. Owner: "skip it for now"
   (2026-12-28). Ask again only shortly before the release; do not remove the scan.
-- Next, in this order: activity tabs and remaining translations, connection grants (CON-09 – CON-12),
+- Next, in this order: connection grants (CON-09 – CON-12),
   system area (OPS, UI-18), Grafana data source (INT-01), hypertables (STR-01).
 
 ### Second half of the day: the whole Compose stack, permissions, sessions, keys
@@ -2064,3 +2064,16 @@ done on a normal machine: `docker compose -f docker/docker-compose.dev.yml up -d
 downloaded from cdn.jsdelivr.net at run time, so modules could not be edited offline), a readable message for
 an identity that is not linked. `LoginThrottle` limits failed
 password logins per account; the specification promised a limit, but there was none.
+
+### Evening: audit gaps, activity, translations
+
+- Changes to modules, metadata, data tables and Grafana synchronisation left no audit record at all, and
+  connect/disconnect/clone/restore of connectors neither. All do now (`ChangeAuditTest`). Module code itself is not
+  copied into the trail, only its digest.
+- Deleting a data table dropped the table and then answered 500: the registry update had no transaction.
+- `ActivityButton` in `ComponentTabs.tsx` shows a component's activity in a dialog. Use it for new components.
+- About 970 texts were hard-coded in English. They were extracted by a script on the syntax tree. The keys are
+  derived from the English text, so some are clumsy; rename them freely, the test finds every miss.
+  `src/__tests__/hardcodedText.ts` is the detector. Add terms that are the same in every language to its list
+  instead of translating them. Texts in lookup tables outside a component are keys (`connectorConfigSchema`)
+  and translated where they are shown.

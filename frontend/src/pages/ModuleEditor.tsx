@@ -363,10 +363,10 @@ export default function ModuleEditor() {
     try {
       const updated = await api.setDefaultModuleVersion(id, versionId);
       setModule(updated);
-      showToast('Default version updated.', 'success');
+      showToast(t('modules.defaultVersionUpdated'), 'success');
     } catch (error) {
       console.error('Error setting default version:', error);
-      showToast('Failed to update default version.', 'error');
+      showToast(t('modules.failedToUpdateDefaultVersion'), 'error');
     }
   };
 
@@ -378,10 +378,10 @@ export default function ModuleEditor() {
     try {
       await api.updateModuleVersion(id, versionId, { isActive: !isActive });
       await refreshModule();
-      showToast(`Version ${!isActive ? 'activated' : 'deactivated'}.`, 'success');
+      showToast(t(isActive ? 'modules.versionDeactivated' : 'modules.versionActivated'), 'success');
     } catch (error) {
       console.error('Error updating version:', error);
-      showToast('Failed to update version state.', 'error');
+      showToast(t('modules.failedToUpdateVersionState'), 'error');
     }
   };
 
@@ -423,7 +423,7 @@ export default function ModuleEditor() {
       <div className="flex justify-between items-center p-4 bg-white border-b">
         <div>
           <h1 className="text-xl font-bold">{module.name}</h1>
-          <p className="text-sm text-gray-500">{t(`modules.${module.moduleType.toLowerCase()}`)} {t('modules.title')}</p>
+          <p className="text-sm text-gray-500">{t('modules.kindOfModule', { type: t(`modules.${module.moduleType.toLowerCase()}`) })}</p>
           {!canWriteModules && (
             <p className="text-xs text-amber-700 mt-1">{t('modules.readOnlyNotice')}</p>
           )}
@@ -485,7 +485,7 @@ export default function ModuleEditor() {
 
           <div className="mb-4">
             <label htmlFor="module-config" className="block text-sm font-medium text-gray-700 mb-1">
-              Module config (JSON)
+              {t('modules.moduleConfigJson')}
             </label>
             <textarea
               id="module-config"
@@ -539,12 +539,12 @@ export default function ModuleEditor() {
                       <div className="flex items-center gap-1">
                         {module.defaultVersionId === v.id && (
                           <span className="text-xs bg-blue-100 px-2 py-0.5 rounded-sm text-blue-800">
-                            Default
+                            {t('modules.default')}
                           </span>
                         )}
                         {!v.isActive && (
                           <span className="text-xs bg-amber-100 px-2 py-0.5 rounded-sm text-amber-800">
-                            Inactive
+                            {t('common.inactive')}
                           </span>
                         )}
                         {v.versionTag && (
@@ -569,14 +569,14 @@ export default function ModuleEditor() {
                           onClick={() => handleSetDefaultVersion(v.id)}
                           className="px-2 py-0.5 text-xs rounded-sm border border-blue-300 text-blue-700 hover:bg-blue-50"
                         >
-                          Set default
+                          {t('modules.setDefault')}
                         </button>
                       )}
                       <button
                         onClick={() => handleToggleVersionActive(v.id, v.isActive)}
                         className="px-2 py-0.5 text-xs rounded-sm border border-gray-300 text-gray-700 hover:bg-gray-50"
                       >
-                        {v.isActive ? 'Deactivate' : 'Activate'}
+                        {v.isActive ? t('modules.deactivate') : t('modules.activate')}
                       </button>
                       {loadedVersionId === v.id && (
                         <span className="text-[11px] text-green-700">{t('modules.loaded')}</span>

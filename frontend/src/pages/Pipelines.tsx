@@ -376,9 +376,9 @@ export default function Pipelines() {
       const diagnostics = await api.resetTenantLineageDefaultsDiagnostics(tid, reason);
       setTenantDefaultsDiagnostics(diagnostics);
       setTenantDefaultsResetReason('');
-      showToast('Tenant diagnostics reset', 'success');
+      showToast(t('pipelines.tenantDiagnosticsReset'), 'success');
     } catch {
-      showToast('Failed to reset tenant diagnostics', 'error');
+      showToast(t('pipelines.failedResetTenantDiagnostics'), 'error');
     } finally {
       setResettingTenantDefaultsDiagnostics(false);
     }
@@ -418,9 +418,9 @@ export default function Pipelines() {
     };
     try {
       await navigator.clipboard.writeText(JSON.stringify(payload, null, 2));
-      showToast('Tenant defaults diagnostics copied', 'success');
+      showToast(t('pipelines.tenantDefaultsCopied'), 'success');
     } catch {
-      showToast('Failed to copy tenant diagnostics', 'error');
+      showToast(t('pipelines.failedCopyDiagnostics'), 'error');
     }
   };
 
@@ -771,13 +771,13 @@ export default function Pipelines() {
         setError('');
       } catch (e) {
         console.error('Error fetching pipelines:', e);
-        setError('Failed to load pipelines');
+        setError(t('pipelines.failedLoadPipelines'));
       } finally {
         setLoading(false);
       }
     };
     fetchAll();
-  }, [tenantId, canReadPipelines, healthFilter, sinceHoursFilter, bucketStartParam, bucketSeconds, bucketStatusFilter, bucketPipelineIdFilter]);
+  }, [tenantId, canReadPipelines, healthFilter, sinceHoursFilter, bucketStartParam, bucketSeconds, bucketStatusFilter, bucketPipelineIdFilter, t]);
 
   /**
    * Implements `useEffect` for this source unit.
@@ -902,7 +902,7 @@ export default function Pipelines() {
       setNewPipelineDescription('');
       navigate(`/pipelines/${newPipeline.id}`);
     } catch {
-      showToast('Failed to create pipeline', 'error');
+      showToast(t('pipelines.failedCreatePipeline'), 'error');
     } finally {
       setCreating(false);
     }
@@ -915,13 +915,13 @@ export default function Pipelines() {
     e.preventDefault();
     e.stopPropagation();
     if (!canExecutePipelines) {
-      showToast('You need pipeline execute permission to run pipelines', 'error');
+      showToast(t('pipelines.permissionRunPipeline'), 'error');
       return;
     }
     setTriggeringId(pipelineId);
     try {
       await api.triggerPipeline(pipelineId);
-      showToast('Pipeline triggered successfully', 'success');
+      showToast(t('pipelines.pipelineTriggered'), 'success');
       // Refresh runs for this pipeline
       const runs = await api.getPipelineRuns(pipelineId, { limit: 3, includeDetails: false });
       setRunsMap((prev) => ({ ...prev, [pipelineId]: runs }));
@@ -934,7 +934,7 @@ export default function Pipelines() {
         }
       }
     } catch {
-      showToast('Failed to trigger pipeline', 'error');
+      showToast(t('pipelines.failedTriggerPipeline'), 'error');
     } finally {
       setTriggeringId(null);
     }
@@ -947,7 +947,7 @@ export default function Pipelines() {
     e.preventDefault();
     e.stopPropagation();
     if (!canWritePipelines) {
-      showToast('You need pipeline write permission to delete pipelines', 'error');
+      showToast(t('pipelines.permissionDeletePipeline'), 'error');
       return;
     }
     setDeletingId(pipelineId);
@@ -960,9 +960,9 @@ export default function Pipelines() {
       setSummaryWindowByPipeline((prev) => { const next = { ...prev }; delete next[pipelineId]; return next; });
       setDetailFiltersByPipeline((prev) => { const next = { ...prev }; delete next[pipelineId]; return next; });
       setConfirmDeleteId(null);
-      showToast('Pipeline deleted', 'success');
+      showToast(t('pipelines.pipelineDeleted'), 'success');
     } catch {
-      showToast('Failed to delete pipeline', 'error');
+      showToast(t('pipelines.failedDeletePipeline'), 'error');
     } finally {
       setDeletingId(null);
     }
@@ -973,7 +973,7 @@ export default function Pipelines() {
    */
   const handleCancelRun = async (pipelineId: string, runId: string) => {
     if (!canExecutePipelines) {
-      showToast('You need pipeline execute permission to cancel runs', 'error');
+      showToast(t('pipelines.permissionCancelRun'), 'error');
       return;
     }
     setCancellingRunId(runId);
@@ -983,10 +983,10 @@ export default function Pipelines() {
       setRunsMap((prev) => ({ ...prev, [pipelineId]: runs }));
       await loadDetailedPipelineRuns(pipelineId, detailFiltersByPipeline[pipelineId]);
       await loadPipelineSummary(pipelineId);
-      showToast('Run cancelled', 'success');
+      showToast(t('pipelines.runCancelled'), 'success');
     } catch (caught) {
       const error = caught as ApiError;
-      showToast(error?.response?.data?.error || 'Failed to cancel run', 'error');
+      showToast(error?.response?.data?.error || t('pipelines.failedCancelRun'), 'error');
     } finally {
       setCancellingRunId(null);
     }
@@ -997,7 +997,7 @@ export default function Pipelines() {
    */
   const handleRetryRun = async (pipelineId: string, runId: string) => {
     if (!canExecutePipelines) {
-      showToast('You need pipeline execute permission to retry runs', 'error');
+      showToast(t('pipelines.permissionRetryRun'), 'error');
       return;
     }
     setRetryingRunId(runId);
@@ -1007,10 +1007,10 @@ export default function Pipelines() {
       setRunsMap((prev) => ({ ...prev, [pipelineId]: runs }));
       await loadDetailedPipelineRuns(pipelineId, detailFiltersByPipeline[pipelineId]);
       await loadPipelineSummary(pipelineId);
-      showToast('Run retried', 'success');
+      showToast(t('pipelines.runRetried'), 'success');
     } catch (caught) {
       const error = caught as ApiError;
-      showToast(error?.response?.data?.error || 'Failed to retry run', 'error');
+      showToast(error?.response?.data?.error || t('pipelines.failedRetryRun'), 'error');
     } finally {
       setRetryingRunId(null);
     }
@@ -1021,7 +1021,7 @@ export default function Pipelines() {
    */
   const handleRefreshRun = async (pipelineId: string, runId: string) => {
     if (!canReadPipelines) {
-      showToast('You need pipeline read permission to refresh runs', 'error');
+      showToast(t('pipelines.permissionRefreshRuns'), 'error');
       return;
     }
     setRefreshingRunId(runId);
@@ -1032,9 +1032,9 @@ export default function Pipelines() {
         const without = existing.filter((item) => item.id !== run.id);
         return { ...prev, [pipelineId]: [run, ...without] };
       });
-      showToast('Run details refreshed', 'success');
+      showToast(t('pipelines.runDetailsRefreshed'), 'success');
     } catch {
-      showToast('Failed to refresh run details', 'error');
+      showToast(t('pipelines.failedRefreshRun'), 'error');
     } finally {
       setRefreshingRunId(null);
     }
@@ -1050,7 +1050,7 @@ export default function Pipelines() {
     safeScopePolicy?: LineageSafeScopePolicy
   ) => {
     if (!canReadPipelines) {
-      showToast('You need pipeline read permission to inspect run lineage', 'error');
+      showToast(t('pipelines.permissionInspectLineage'), 'error');
       return;
     }
     setLoadingLineageRunId(runId);
@@ -1156,7 +1156,7 @@ export default function Pipelines() {
       }
       setSearchParams(next, { replace: true });
     } catch {
-      showToast('Failed to load run lineage', 'error');
+      showToast(t('pipelines.failedLoadLineage'), 'error');
     } finally {
       setLoadingLineageRunId(null);
     }
@@ -1400,9 +1400,9 @@ export default function Pipelines() {
     try {
       const url = `${window.location.origin}${window.location.pathname}?${searchParams.toString()}`;
       await navigator.clipboard.writeText(url);
-      showToast('Triage link copied to clipboard', 'success');
+      showToast(t('pipelines.triageLinkCopied'), 'success');
     } catch {
-      showToast('Failed to copy triage link', 'error');
+      showToast(t('pipelines.failedCopyTriageLink'), 'error');
     }
   };
 
@@ -1435,9 +1435,9 @@ export default function Pipelines() {
       }
       const url = `${window.location.origin}${window.location.pathname}?${params.toString()}`;
       await navigator.clipboard.writeText(url);
-      showToast('Lineage link copied to clipboard', 'success');
+      showToast(t('pipelines.lineageLinkCopied'), 'success');
     } catch {
-      showToast('Failed to copy lineage link', 'error');
+      showToast(t('pipelines.failedCopyLineageLink'), 'error');
     }
   };
 
@@ -1455,7 +1455,7 @@ export default function Pipelines() {
   const saveTenantLineageDefaultsFromCurrent = async (pipelineId: string, runId: string) => {
     if (!tenantId) return;
     if (!canManageTenantSettings) {
-      showToast('You need tenant manage permission to update tenant defaults', 'error');
+      showToast(t('pipelines.permissionUpdateTenantDefaults'), 'error');
       return;
     }
     const depth = lineageDepthByRunId[runId] ?? tenantLineageDefaults.defaultDepth ?? 20;
@@ -1480,12 +1480,12 @@ export default function Pipelines() {
       setTenantDefaultsPollPausedUntil(0);
       setTenantDefaultsPollIntervalMs(45000);
       await refreshTenantDefaultsDiagnostics(tenantId);
-      showToast('Tenant lineage defaults updated', 'success');
+      showToast(t('pipelines.lineageDefaultsUpdated'), 'success');
       await handleLoadRunLineage(pipelineId, runId, depth, undefined, undefined, mode, policy);
     } catch (caught) {
       const err = caught as ApiError;
       if (err?.response?.status === 409) {
-        showToast('Tenant defaults changed elsewhere. Resolve conflict to continue.', 'error');
+        showToast(t('pipelines.tenantDefaultsChangedElsewhereResolve'), 'error');
         trackTenantDefaultsConflict(tenantId);
         await refreshTenantDefaultsDiagnostics(tenantId);
         setTenantDefaultsPollStatus('STALE');
@@ -1503,7 +1503,7 @@ export default function Pipelines() {
         setTenantDefaultsPollStatus('OFFLINE');
         setTenantDefaultsPollCheckedAt(new Date().toISOString());
         setTenantDefaultsPollOfflineFailures((prev) => prev + 1);
-        showToast('Failed to update tenant lineage defaults', 'error');
+        showToast(t('pipelines.failedToUpdateTenantLineageDefaults'), 'error');
       }
     } finally {
       setSavingTenantLineageDefaults(false);
@@ -1527,7 +1527,7 @@ export default function Pipelines() {
       void refreshTenantDefaultsDiagnostics(tenantId);
     }
     setTenantDefaultsConflict(null);
-    showToast('Loaded latest tenant defaults', 'success');
+    showToast(t('pipelines.loadedLatestTenantDefaults'), 'success');
   };
 
   /**
@@ -1553,7 +1553,7 @@ export default function Pipelines() {
       await refreshTenantDefaultsDiagnostics(tenantId);
       const { pipelineId, runId, pending } = tenantDefaultsConflict;
       setTenantDefaultsConflict(null);
-      showToast('Reapplied your tenant defaults', 'success');
+      showToast(t('pipelines.reappliedTenantDefaults'), 'success');
       await handleLoadRunLineage(
         pipelineId,
         runId,
@@ -1567,7 +1567,7 @@ export default function Pipelines() {
       setTenantDefaultsPollStatus('OFFLINE');
       setTenantDefaultsPollCheckedAt(new Date().toISOString());
       setTenantDefaultsPollOfflineFailures((prev) => prev + 1);
-      showToast('Failed to reapply tenant defaults', 'error');
+      showToast(t('pipelines.failedToReapplyTenantDefaults'), 'error');
     } finally {
       setSavingTenantLineageDefaults(false);
     }
@@ -1610,7 +1610,7 @@ export default function Pipelines() {
       await refreshTenantDefaultsDiagnostics(tenantId);
       const { pipelineId, runId } = tenantDefaultsConflict;
       setTenantDefaultsConflict(null);
-      showToast('Saved merged tenant defaults', 'success');
+      showToast(t('pipelines.savedMergedTenantDefaults'), 'success');
       await handleLoadRunLineage(
         pipelineId,
         runId,
@@ -1624,7 +1624,7 @@ export default function Pipelines() {
       setTenantDefaultsPollStatus('OFFLINE');
       setTenantDefaultsPollCheckedAt(new Date().toISOString());
       setTenantDefaultsPollOfflineFailures((prev) => prev + 1);
-      showToast('Failed to save merged tenant defaults', 'error');
+      showToast(t('pipelines.failedToSaveMergedTenantDefaults'), 'error');
     } finally {
       setSavingTenantLineageDefaults(false);
     }
@@ -1641,7 +1641,7 @@ export default function Pipelines() {
       delete next[key];
       return next;
     });
-    showToast(`Safe defaults removed for ${scope.toLowerCase()} scope`, 'success');
+    showToast(t('pipelines.safeDefaultsRemoved', { scope: scope.toLowerCase() }), 'success');
   };
 
   /**
@@ -1649,7 +1649,7 @@ export default function Pipelines() {
    */
   const clearAllSafeDefaults = () => {
     setLineageSafeDefaultsByRunId({});
-    showToast('All lineage safe defaults cleared', 'success');
+    showToast(t('pipelines.allLineageSafeDefaultsCleared'), 'success');
   };
 
   /**
@@ -1671,7 +1671,7 @@ export default function Pipelines() {
         },
       };
     });
-    showToast('Safe default expiry refreshed', 'success');
+    showToast(t('pipelines.safeDefaultExpiryRefreshed'), 'success');
   };
 
   const moveSafeDefaultScope = (
@@ -1695,7 +1695,7 @@ export default function Pipelines() {
       };
       return next;
     });
-    showToast(`Safe defaults moved to ${toScope.toLowerCase()} scope`, 'success');
+    showToast(t('pipelines.safeDefaultsMovedToScope', { toScope: toScope.toLowerCase() }), 'success');
   };
 
   const focusLineageTargetRun = async (
@@ -1723,7 +1723,7 @@ export default function Pipelines() {
       });
       setSelectedRunIdByPipeline((prev) => ({ ...prev, [pipelineId]: runId }));
     } catch {
-      showToast('Failed to load selected lineage run', 'error');
+      showToast(t('pipelines.failedLoadSelectedLineage'), 'error');
     }
   };
 
@@ -1733,7 +1733,7 @@ export default function Pipelines() {
   const handleManualBucketRefresh = async () => {
     if (!tenantId || !bucketStart || !bucketEnd) return;
     await refreshBucketRuns(tenantId, bucketStart, bucketEnd);
-    showToast('Bucket runs refreshed', 'success');
+    showToast(t('pipelines.bucketRunsRefreshed'), 'success');
   };
 
   /**
@@ -1815,7 +1815,7 @@ export default function Pipelines() {
   const saveCurrentTriagePreset = () => {
     const name = triagePresetName.trim();
     if (!name) {
-      showToast('Enter a preset name first', 'error');
+      showToast(t('pipelines.enterPresetNameFirst'), 'error');
       return;
     }
     const query = searchParams.toString();
@@ -1833,7 +1833,7 @@ export default function Pipelines() {
     persistTriagePresets(next);
     setTriagePresetName('');
     setTriagePresetTag('');
-    showToast('Triage preset saved', 'success');
+    showToast(t('pipelines.presetSaved'), 'success');
   };
 
   /**
@@ -1865,7 +1865,7 @@ export default function Pipelines() {
         : p
     );
     persistTriagePresets(next);
-    showToast(`Applied preset: ${preset.name}`, 'success');
+    showToast(t('pipelines.appliedPreset', { name: preset.name }), 'success');
   };
 
   /**
@@ -1874,7 +1874,7 @@ export default function Pipelines() {
   const executeDeleteTriagePreset = (name: string) => {
     const next = triagePresets.filter((p) => p.name !== name);
     persistTriagePresets(next);
-    showToast('Preset removed', 'success');
+    showToast(t('pipelines.presetRemoved'), 'success');
   };
 
   /**
@@ -1898,7 +1898,7 @@ export default function Pipelines() {
         : preset
     );
     persistTriagePresets(next);
-    showToast('Preset usage reset', 'success');
+    showToast(t('pipelines.presetUsageReset'), 'success');
   };
 
   /**
@@ -1922,7 +1922,7 @@ export default function Pipelines() {
       lastUsedAt: undefined,
     }));
     persistTriagePresets(next);
-    showToast('All preset usage stats reset', 'success');
+    showToast(t('pipelines.allPresetUsageReset'), 'success');
   };
 
   /**
@@ -1984,7 +1984,7 @@ export default function Pipelines() {
 
     const next = [{ ...original, name: copyName }, ...triagePresets].slice(0, 20);
     persistTriagePresets(next);
-    showToast('Preset duplicated', 'success');
+    showToast(t('pipelines.presetDuplicated'), 'success');
   };
 
   /**
@@ -2002,7 +2002,7 @@ export default function Pipelines() {
     if (!editingPresetName) return;
     const nextName = editingPresetNextName.trim();
     if (!nextName) {
-      showToast('Preset name cannot be empty', 'error');
+      showToast(t('pipelines.presetNameEmpty'), 'error');
       return;
     }
 
@@ -2010,7 +2010,7 @@ export default function Pipelines() {
       (p) => p.name.toLowerCase() === nextName.toLowerCase() && p.name !== editingPresetName
     );
     if (duplicateExists) {
-      showToast('A preset with that name already exists', 'error');
+      showToast(t('pipelines.presetNameExists'), 'error');
       return;
     }
 
@@ -2020,7 +2020,7 @@ export default function Pipelines() {
     persistTriagePresets(next);
     setEditingPresetName(null);
     setEditingPresetNextName('');
-    showToast('Preset renamed', 'success');
+    showToast(t('pipelines.presetRenamed'), 'success');
   };
 
   /**
@@ -2145,7 +2145,7 @@ export default function Pipelines() {
    */
   const exportTriagePresets = () => {
     if (triagePresets.length === 0) {
-      showToast('No presets to export', 'error');
+      showToast(t('pipelines.noPresetsToExport'), 'error');
       return;
     }
 
@@ -2162,9 +2162,9 @@ export default function Pipelines() {
       anchor.download = `triage-presets-${new Date().toISOString().replace(/[:.]/g, '-')}.json`;
       anchor.click();
       URL.revokeObjectURL(url);
-      showToast('Presets exported', 'success');
+      showToast(t('pipelines.presetsExported'), 'success');
     } catch {
-      showToast('Failed to export presets', 'error');
+      showToast(t('pipelines.failedPresetsExport'), 'error');
     }
   };
 
@@ -2199,7 +2199,7 @@ export default function Pipelines() {
         : [];
 
       if (imported.length === 0) {
-        showToast('No valid presets found in file', 'error');
+        showToast(t('pipelines.noValidPresetsInFile'), 'error');
         return;
       }
 
@@ -2212,9 +2212,9 @@ export default function Pipelines() {
         .slice(0, 20);
 
       persistTriagePresets(merged);
-      showToast(`Imported ${imported.length} preset(s)`, 'success');
+      showToast(t('pipelines.importedPresetS', { imported: imported.length }), 'success');
     } catch {
-      showToast('Failed to import presets', 'error');
+      showToast(t('pipelines.failedPresetsImport'), 'error');
     } finally {
       event.target.value = '';
     }
@@ -2248,7 +2248,7 @@ export default function Pipelines() {
           onClick={() => setShowCreateModal(true)}
           className="btn-primary"
           disabled={!canWritePipelines}
-          title={!canWritePipelines ? 'You need pipeline write permission to create pipelines' : undefined}
+          title={!canWritePipelines ? t('pipelines.permissionCreatePipeline') : undefined}
         >
           {t('common.create')}
         </button>
@@ -2269,7 +2269,7 @@ export default function Pipelines() {
               healthFilter === filter ? 'bg-primary-600 text-white border-primary-600' : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'
             }`}
           >
-            {filter === 'ALL' ? 'All' : filter === 'PROBLEMATIC' ? 'Problematic' : filter === 'RUNNING' ? 'Running/Pending' : filter === 'FAILED' ? 'Failed' : 'Healthy'}
+            {filter === 'ALL' ? t('common.all') : filter === 'PROBLEMATIC' ? t('pipelines.problematic') : filter === 'RUNNING' ? t('pipelines.runningPending') : filter === 'FAILED' ? t('pipelines.failed') : t('pipelines.healthy')}
           </button>
         ))}
         <select
@@ -2277,32 +2277,32 @@ export default function Pipelines() {
           onChange={(e) => setSortMode(e.target.value as SortMode)}
           className="input text-xs max-w-[180px]"
         >
-          <option value="RECENT_RUN">Sort: Recent Run</option>
-          <option value="NAME">Sort: Name</option>
+          <option value="RECENT_RUN">{t('pipelines.sortRecentRun')}</option>
+          <option value="NAME">{t('pipelines.sortName')}</option>
         </select>
         <select
           value={sinceHoursFilter ?? ''}
           onChange={(e) => applySinceHoursFilter(e.target.value === '' ? null : (Number(e.target.value) as 1 | 24 | 168))}
           className="input text-xs max-w-[170px]"
         >
-          <option value="">All time</option>
-          <option value={1}>Last 1h</option>
-          <option value={24}>Last 24h</option>
-          <option value={168}>Last 7d</option>
+          <option value="">{t('pipelines.allTime')}</option>
+          <option value={1}>{t('pipelines.last1h')}</option>
+          <option value={24}>{t('pipelines.last24h')}</option>
+          <option value={168}>{t('pipelines.last7d')}</option>
         </select>
       </div>
 
       {sinceHoursFilter && (
         <div className="mb-3 text-xs text-gray-600">
-          Showing pipelines with latest run in last <span className="font-medium">{sinceHoursFilter}h</span>.
-          <button onClick={() => applySinceHoursFilter(null)} className="ml-2 text-primary-600 hover:text-primary-800">Clear</button>
+          {t('pipelines.showingPipelinesWithLatestRunInThe', { sinceHoursFilter })}
+          <button onClick={() => applySinceHoursFilter(null)} className="ml-2 text-primary-600 hover:text-primary-800">{t('common.clear')}</button>
         </div>
       )}
 
       {bucketStart && bucketEnd && (
         <div className="mb-3 rounded-sm border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-          Bucket filter active: <span className="font-medium">{bucketStart.toLocaleString()}</span> to <span className="font-medium">{bucketEnd.toLocaleString()}</span>.
-          <button onClick={clearBucketFilter} className="ml-2 text-primary-700 hover:text-primary-900">Clear bucket</button>
+          {t('pipelines.bucketFilterActive2')}{' '}<span className="font-medium">{bucketStart.toLocaleString()}</span> to <span className="font-medium">{bucketEnd.toLocaleString()}</span>.
+          <button onClick={clearBucketFilter} className="ml-2 text-primary-700 hover:text-primary-900">{t('pipelines.clearBucket')}</button>
         </div>
       )}
 
@@ -2320,32 +2320,32 @@ export default function Pipelines() {
               ref={triagePresetNameInputRef}
               value={triagePresetName}
               onChange={(e) => setTriagePresetName(e.target.value)}
-              placeholder="Save triage preset"
+              placeholder={t('pipelines.presetName')}
               className="input text-xs max-w-[190px]"
             />
             <input
               value={triagePresetTag}
               onChange={(e) => setTriagePresetTag(e.target.value)}
-              placeholder="Tag (optional)"
+              placeholder={t('pipelines.tagOptional')}
               className="input text-xs max-w-[150px]"
             />
             <button
               onClick={saveCurrentTriagePreset}
               className="px-2 py-1 rounded-sm border border-gray-300 text-gray-700 hover:bg-gray-50 text-xs"
             >
-              Save preset
+              {t('common.savePreset')}
             </button>
             <button
               onClick={exportTriagePresets}
               className="px-2 py-1 rounded-sm border border-gray-300 text-gray-700 hover:bg-gray-50 text-xs"
             >
-              Export
+              {t('common.export')}
             </button>
             <button
               onClick={triggerImportTriagePresets}
               className="px-2 py-1 rounded-sm border border-gray-300 text-gray-700 hover:bg-gray-50 text-xs"
             >
-              Import
+              {t('common.import')}
             </button>
             {availablePresetTags.length > 0 && (
               <select
@@ -2353,7 +2353,7 @@ export default function Pipelines() {
                 onChange={(e) => setTriagePresetTagFilter(e.target.value)}
                 className="input text-xs max-w-[150px]"
               >
-                <option value="ALL">All tags</option>
+                <option value="ALL">{t('pipelines.allTags')}</option>
                 {availablePresetTags.map((tag) => (
                   <option key={tag} value={tag}>{tag}</option>
                 ))}
@@ -2365,18 +2365,18 @@ export default function Pipelines() {
                 onChange={(e) => setTriagePresetSortMode(e.target.value as 'MANUAL' | 'RECENT_USED' | 'MOST_USED')}
                 className="input text-xs max-w-[165px]"
               >
-                <option value="MANUAL">Sort: favorites</option>
-                <option value="RECENT_USED">Sort: recently used</option>
-                <option value="MOST_USED">Sort: most used</option>
+                <option value="MANUAL">{t('pipelines.sortFavorites')}</option>
+                <option value="RECENT_USED">{t('pipelines.sortRecentlyUsed')}</option>
+                <option value="MOST_USED">{t('pipelines.sortMostUsed')}</option>
               </select>
             )}
             {triagePresets.length > 0 && (
               <button
                 onClick={resetAllPresetUsage}
                 className="px-2 py-1 rounded-sm border border-gray-300 text-gray-700 hover:bg-gray-50 text-xs"
-                title="Reset usage stats for all presets"
+                title={t('pipelines.resetAllPresetUsageStats')}
               >
-                Reset usage
+                {t('common.resetUsage')}
               </button>
             )}
             <label className="inline-flex items-center gap-1 text-[11px] text-gray-600">
@@ -2385,7 +2385,7 @@ export default function Pipelines() {
                 checked={confirmPresetActions}
                 onChange={(e) => setPresetConfirmPreference(e.target.checked)}
               />
-              Confirm destructive actions
+              {t('pipelines.confirmDestructiveActions')}
             </label>
             {triagePresets.length > 0 && (
               <div className="flex flex-wrap gap-2">
@@ -2393,12 +2393,12 @@ export default function Pipelines() {
                   <span
                     key={preset.name}
                     className="inline-flex items-center gap-1 px-2 py-1 rounded-sm border border-gray-200 bg-gray-50 text-[11px]"
-                    title={`Used ${preset.useCount || 0} times, last used ${formatPresetLastUsed(preset.lastUsedAt)}`}
+                    title={t('pipelines.usedTimesLastUsed', { useCount: preset.useCount || 0, lastUsedAt: formatPresetLastUsed(preset.lastUsedAt) })}
                   >
                     <button
                       onClick={() => toggleFavoritePreset(preset.name)}
                       className={`hover:opacity-80 ${preset.favorite ? 'text-amber-600' : 'text-gray-400'}`}
-                      title={preset.favorite ? 'Unfavorite preset' : 'Favorite preset'}
+                      title={preset.favorite ? t('pipelines.unfavorite') : t('pipelines.favorite')}
                     >
                       {preset.favorite ? '★' : '☆'}
                     </button>
@@ -2407,14 +2407,14 @@ export default function Pipelines() {
                         <button
                           onClick={() => moveFavoritePreset(preset.name, 'up')}
                           className="text-gray-500 hover:text-gray-800"
-                          title="Move favorite up"
+                          title={t('pipelines.moveFavoriteUp')}
                         >
                           ↑
                         </button>
                         <button
                           onClick={() => moveFavoritePreset(preset.name, 'down')}
                           className="text-gray-500 hover:text-gray-800"
-                          title="Move favorite down"
+                          title={t('pipelines.moveFavoriteDown')}
                         >
                           ↓
                         </button>
@@ -2427,8 +2427,8 @@ export default function Pipelines() {
                           onChange={(e) => setEditingPresetNextName(e.target.value)}
                           className="input text-[11px] px-1 py-0.5 max-w-[140px]"
                         />
-                        <button onClick={confirmRenameTriagePreset} className="text-green-700 hover:text-green-900" title="Save name">✓</button>
-                        <button onClick={cancelRenameTriagePreset} className="text-gray-500 hover:text-gray-700" title="Cancel rename">✕</button>
+                        <button onClick={confirmRenameTriagePreset} className="text-green-700 hover:text-green-900" title={t('pipelines.saveName')}>✓</button>
+                        <button onClick={cancelRenameTriagePreset} className="text-gray-500 hover:text-gray-700" title={t('pipelines.cancelRename')}>✕</button>
                       </>
                     ) : (
                       <button onClick={() => applyTriagePreset(preset)} className="text-primary-700 hover:text-primary-900">
@@ -2436,10 +2436,10 @@ export default function Pipelines() {
                       </button>
                     )}
                     {preset.tag && <span className="text-gray-500">[{preset.tag}]</span>}
-                    <span className="text-gray-400" title="Usage count">#{preset.useCount || 0}</span>
-                    <button onClick={() => resetPresetUsage(preset.name)} className="text-gray-500 hover:text-gray-700" title="Reset usage stats">↺</button>
-                    <button onClick={() => duplicateTriagePreset(preset.name)} className="text-gray-500 hover:text-gray-700" title="Duplicate preset">⧉</button>
-                    <button onClick={() => startRenameTriagePreset(preset.name)} className="text-gray-500 hover:text-gray-700" title="Rename preset">✎</button>
+                    <span className="text-gray-400" title={t('pipelines.usageCount')}>#{preset.useCount || 0}</span>
+                    <button onClick={() => resetPresetUsage(preset.name)} className="text-gray-500 hover:text-gray-700" title={t('pipelines.resetUsageStats')}>↺</button>
+                    <button onClick={() => duplicateTriagePreset(preset.name)} className="text-gray-500 hover:text-gray-700" title={t('pipelines.duplicatePreset')}>⧉</button>
+                    <button onClick={() => startRenameTriagePreset(preset.name)} className="text-gray-500 hover:text-gray-700" title={t('pipelines.renamePreset')}>✎</button>
                     <button onClick={() => deleteTriagePreset(preset.name)} className="text-gray-500 hover:text-red-600">x</button>
                   </span>
                 ))}
@@ -2454,25 +2454,25 @@ export default function Pipelines() {
                 onClick={confirmPendingPresetAction}
                 className="px-2 py-0.5 rounded-sm border border-amber-300 bg-white hover:bg-amber-100"
               >
-                Confirm
+                {t('common.confirm')}
               </button>
               <button
                 onClick={() => setPendingPresetAction(null)}
                 className="px-2 py-0.5 rounded-sm border border-amber-300 bg-white hover:bg-amber-100"
               >
-                Cancel
+                {t('common.cancel')}
               </button>
             </div>
           )}
 
           <div className="flex items-center justify-between mb-3">
-            <h2 className="text-sm font-semibold text-gray-900">Runs In Selected Bucket</h2>
+            <h2 className="text-sm font-semibold text-gray-900">{t('pipelines.runsInSelectedBucket')}</h2>
             <div className="flex items-center gap-2">
               <button
                 onClick={clearAllTriageFilters}
                 className="px-2 py-1 rounded-sm border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 text-xs"
               >
-                Clear all triage
+                {t('pipelines.clearAllTriage')}
               </button>
               <label className="flex items-center gap-1 text-xs text-gray-600">
                 <input
@@ -2480,20 +2480,20 @@ export default function Pipelines() {
                   checked={autoRefreshBucket}
                   onChange={(e) => setAutoRefreshBucket(e.target.checked)}
                 />
-                Auto-refresh
+                {t('pipelines.autoRefresh')}
               </label>
               <button
                 onClick={handleManualBucketRefresh}
                 disabled={loadingBucketRuns}
                 className="px-2 py-1 rounded-sm border border-gray-300 text-gray-700 hover:bg-gray-50 text-xs"
               >
-                {loadingBucketRuns ? 'Refreshing...' : 'Refresh now'}
+                {loadingBucketRuns ? 'Refreshing...' : t('pipelines.refreshNow')}
               </button>
               <button
                 onClick={copyTriageLink}
                 className="px-2 py-1 rounded-sm border border-gray-300 text-gray-700 hover:bg-gray-50 text-xs"
               >
-                Copy link
+                {t('pipelines.copyTriageLink')}
               </button>
               <span className="text-xs text-gray-500">{bucketRuns.length} runs</span>
               <select
@@ -2501,40 +2501,40 @@ export default function Pipelines() {
                 onChange={(e) => applyBucketSortMode(e.target.value as BucketSortMode)}
                 className="input text-xs max-w-[150px]"
               >
-                <option value="NEWEST">Newest first</option>
-                <option value="FAILED_FIRST">Failed first</option>
+                <option value="NEWEST">{t('pipelines.newestFirst')}</option>
+                <option value="FAILED_FIRST">{t('pipelines.failedFirst')}</option>
               </select>
               <button
                 onClick={toggleShortcutHints}
                 className="px-2 py-1 rounded-sm border border-gray-300 text-gray-700 hover:bg-gray-50 text-xs"
               >
-                {showShortcutHints ? 'Hide shortcuts' : 'Show shortcuts'}
+                {showShortcutHints ? t('common.hideShortcuts') : t('common.showShortcuts')}
               </button>
               {bucketPipelineIdFilter && (
                 <button
                   onClick={() => navigate(`/pipelines/${bucketPipelineIdFilter}`)}
                   className="px-2 py-1 rounded-sm border border-indigo-300 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 text-xs"
-                  title={pinnedPipelineName ? `Open ${pinnedPipelineName}` : 'Open pinned pipeline'}
+                  title={pinnedPipelineName ? t('pipelines.open', { pinnedPipelineName }) : t('pipelines.openPinnedPipeline')}
                 >
-                  Open pinned
+                  {t('pipelines.openPinned')}
                 </button>
               )}
             </div>
           </div>
           {showShortcutHints && (
             <div className="mb-2 flex flex-wrap gap-2 text-[11px] text-gray-600">
-              <span className="px-1.5 py-0.5 rounded-sm border border-gray-300 bg-gray-50">`/` focus search</span>
-              <span className="px-1.5 py-0.5 rounded-sm border border-gray-300 bg-gray-50">`f` failed</span>
-              <span className="px-1.5 py-0.5 rounded-sm border border-gray-300 bg-gray-50">`r` running</span>
-              <span className="px-1.5 py-0.5 rounded-sm border border-gray-300 bg-gray-50">`a` all</span>
-              <span className="px-1.5 py-0.5 rounded-sm border border-gray-300 bg-gray-50">`n` new preset</span>
-              <span className="px-1.5 py-0.5 rounded-sm border border-gray-300 bg-gray-50">`p` apply top preset</span>
+              <span className="px-1.5 py-0.5 rounded-sm border border-gray-300 bg-gray-50">{t('pipelines.focusSearch')}</span>
+              <span className="px-1.5 py-0.5 rounded-sm border border-gray-300 bg-gray-50">{t('pipelines.fFailed')}</span>
+              <span className="px-1.5 py-0.5 rounded-sm border border-gray-300 bg-gray-50">{t('pipelines.rRunning')}</span>
+              <span className="px-1.5 py-0.5 rounded-sm border border-gray-300 bg-gray-50">{t('pipelines.aAll')}</span>
+              <span className="px-1.5 py-0.5 rounded-sm border border-gray-300 bg-gray-50">{t('pipelines.nNewPreset')}</span>
+              <span className="px-1.5 py-0.5 rounded-sm border border-gray-300 bg-gray-50">{t('pipelines.pApplyTopPreset')}</span>
             </div>
           )}
           {bucketLastRefreshedAt && (
             <div className="mb-2 flex items-center gap-2 text-[11px]">
               <span className="text-gray-500">
-                Last refreshed: {new Date(bucketLastRefreshedAt).toLocaleTimeString()}
+                {t('pipelines.lastRefreshed', { bucketLastRefreshedAt: new Date(bucketLastRefreshedAt).toLocaleTimeString() })}
               </span>
               <span className={`px-1.5 py-0.5 rounded border ${
                 bucketFreshness === 'fresh'
@@ -2543,7 +2543,7 @@ export default function Pipelines() {
                     ? 'border-amber-200 bg-amber-50 text-amber-800'
                     : 'border-red-200 bg-red-50 text-red-700'
               }`}>
-                {bucketFreshness === 'fresh' ? 'Fresh' : bucketFreshness === 'aging' ? 'Aging' : 'Stale'}
+                {bucketFreshness === 'fresh' ? t('pipelines.fresh') : bucketFreshness === 'aging' ? t('pipelines.aging') : t('pipelines.stale')}
                 {bucketRefreshAgeSeconds != null ? ` (${bucketRefreshAgeSeconds}s)` : ''}
               </span>
             </div>
@@ -2554,31 +2554,31 @@ export default function Pipelines() {
                 onClick={() => applyBucketStatusFilter('FAILED')}
                 className="px-2 py-1 rounded-sm border border-red-200 bg-red-50 text-red-700 hover:bg-red-100"
               >
-                Failed: {bucketStatusCounts.failed}
+                {t('pipelines.failed2', { failed: bucketStatusCounts.failed })}
               </button>
               <button
                 onClick={() => applyBucketStatusFilter('RUNNING')}
                 className="px-2 py-1 rounded-sm border border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100"
               >
-                Running/Pending: {bucketStatusCounts.running}
+                {t('pipelines.runningPendingCount', { running: bucketStatusCounts.running })}
               </button>
               <button
                 onClick={() => applyBucketStatusFilter('SUCCESS')}
                 className="px-2 py-1 rounded-sm border border-green-200 bg-green-50 text-green-700 hover:bg-green-100"
               >
-                Success: {bucketStatusCounts.success}
+                {t('pipelines.success', { success: bucketStatusCounts.success })}
               </button>
               <button
                 onClick={() => applyBucketStatusFilter('ALL')}
                 className="px-2 py-1 rounded-sm border border-gray-300 bg-white text-gray-700 hover:bg-gray-50"
               >
-                All statuses
+                {t('pipelines.allStatuses')}
               </button>
               <input
                 ref={bucketQueryInputRef}
                 value={bucketPipelineQuery}
                 onChange={(e) => applyBucketPipelineQuery(e.target.value)}
-                placeholder="Filter pipeline name"
+                placeholder={t('pipelines.filterPipelineName')}
                 className="input text-xs max-w-[190px]"
               />
             </div>
@@ -2586,7 +2586,7 @@ export default function Pipelines() {
 
           {(bucketStatusFilter !== 'ALL' || bucketPipelineQuery.trim() || bucketSortMode !== 'NEWEST' || bucketPipelineIdFilter) && (
             <div className="mb-3 flex flex-wrap items-center gap-2 text-[11px]">
-              <span className="text-gray-500">Active filters:</span>
+              <span className="text-gray-500">{t('pipelines.activeFilters')}</span>
               {bucketStatusFilter !== 'ALL' && (
                 <button
                   onClick={clearBucketStatusFilter}
@@ -2608,7 +2608,7 @@ export default function Pipelines() {
                   onClick={clearBucketPipelineIdFilter}
                   className="px-2 py-0.5 rounded-full border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100"
                 >
-                  pipeline: pinned x
+                  {t('pipelines.pipelinePinnedX')}
                 </button>
               )}
               {bucketSortMode !== 'NEWEST' && (
@@ -2616,22 +2616,22 @@ export default function Pipelines() {
                   onClick={clearBucketSort}
                   className="px-2 py-0.5 rounded-full border border-gray-300 bg-gray-50 text-gray-700 hover:bg-gray-100"
                 >
-                  sort: failed-first x
+                  {t('pipelines.sortFailedFirstX')}
                 </button>
               )}
             </div>
           )}
           {loadingBucketRuns ? (
-            <p className="text-sm text-gray-500">Loading bucket runs...</p>
+            <p className="text-sm text-gray-500">{t('pipelines.loadingBucketRuns')}</p>
           ) : visibleBucketRuns.length > 0 ? (
             <div className="overflow-auto">
               <table className="min-w-full text-xs">
                 <thead>
                   <tr className="text-left text-gray-500 border-b border-gray-200">
                     <th className="py-2 pr-3">Pipeline</th>
-                    <th className="py-2 pr-3">Status</th>
-                    <th className="py-2 pr-3">Started</th>
-                    <th className="py-2 pr-3">Duration</th>
+                    <th className="py-2 pr-3">{t('pipelines.status')}</th>
+                    <th className="py-2 pr-3">{t('pipelines.started')}</th>
+                    <th className="py-2 pr-3">{t('pipelines.duration2')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -2646,7 +2646,7 @@ export default function Pipelines() {
                             onClick={() => applyBucketPipelineIdFilter(run.pipelineId)}
                             className="px-1.5 py-0.5 rounded-sm border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 text-[10px]"
                           >
-                            Only
+                            {t('pipelines.only')}
                           </button>
                         </div>
                       </td>
@@ -2673,7 +2673,7 @@ export default function Pipelines() {
             </div>
           ) : (
             <p className="text-sm text-gray-500">
-              {bucketRuns.length > 0 ? 'No runs match current bucket filters.' : 'No runs found in this bucket.'}
+              {bucketRuns.length > 0 ? t('pipelines.noRunsMatchCurrentBucketFilters') : t('pipelines.noRunsFoundInThisBucket')}
             </p>
           )}
         </div>
@@ -2696,7 +2696,7 @@ export default function Pipelines() {
         </div>
       ) : !tenantId ? (
         <div className="card text-center py-12">
-          <p className="text-gray-500">No tenant ID found.</p>
+          <p className="text-gray-500">{t('pipelines.noTenantId')}</p>
         </div>
       ) : displayedPipelines.length > 0 ? (
         <div className="space-y-4">
@@ -2719,24 +2719,24 @@ export default function Pipelines() {
                       <span className={`shrink-0 px-2 py-1 text-xs font-medium rounded ${
                         pipeline.isActive ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800'
                       }`}>
-                        {pipeline.isActive ? 'Active' : 'Inactive'}
+                        {pipeline.isActive ? t('pipelines.active') : t('pipelines.inactive')}
                       </span>
                     </div>
                     <p className="text-sm text-gray-500 mt-1 truncate">
-                      {pipeline.description || 'No description'}
+                      {pipeline.description || t('common.noDescription')}
                     </p>
                   </Link>
 
                   <div className="flex items-center space-x-2 ml-4 shrink-0">
                     {confirmingDelete ? (
                       <>
-                        <span className="text-sm text-gray-600">Delete?</span>
+                        <span className="text-sm text-gray-600">{t('pipelines.delete')}</span>
                         <button
                           onClick={(e) => handleDeletePipeline(pipeline.id, e)}
                           disabled={isDeleting}
                           className="text-sm text-red-600 hover:text-red-800 font-medium"
                         >
-                          {isDeleting ? 'Deleting…' : 'Yes'}
+                          {isDeleting ? t('pipelines.deleting') : t('common.yes')}
                         </button>
                         <button
                           onClick={(e) => { e.preventDefault(); setConfirmDeleteId(null); }}
@@ -2772,23 +2772,23 @@ export default function Pipelines() {
                           }}
                           className="text-sm text-gray-600 hover:text-gray-800"
                         >
-                          {expandedPipelineId === pipeline.id ? 'Hide Details' : 'Details'}
+                          {expandedPipelineId === pipeline.id ? t('common.hideDetails') : t('common.details')}
                         </button>
                         <button
                           onClick={(e) => handleRunPipeline(pipeline.id, e)}
                           disabled={isTriggering || !canExecutePipelines}
                           className="btn-primary text-sm"
-                          title={!canExecutePipelines ? 'You need pipeline execute permission to run pipelines' : undefined}
+                          title={!canExecutePipelines ? t('pipelines.permissionRunPipeline') : undefined}
                         >
-                          {isTriggering ? 'Triggering…' : 'Run'}
+                          {isTriggering ? t('pipelines.triggering') : t('common.run')}
                         </button>
                         <button
                           onClick={(e) => { e.preventDefault(); setConfirmDeleteId(pipeline.id); }}
                           disabled={!canWritePipelines}
-                          title={!canWritePipelines ? 'You need pipeline write permission to delete pipelines' : undefined}
+                          title={!canWritePipelines ? t('pipelines.permissionDeletePipeline') : undefined}
                           className="text-sm text-red-600 hover:text-red-800"
                         >
-                          Delete
+                          {t('common.delete')}
                         </button>
                       </>
                     )}
@@ -2797,18 +2797,18 @@ export default function Pipelines() {
 
                 {/* Stats row */}
                 <div className="mt-3 flex space-x-6 text-sm text-gray-500">
-                  <span>Nodes: {graphNodeCount(pipeline)}</span>
+                  <span>{t('pipelines.nodes2', { pipeline: graphNodeCount(pipeline) })}</span>
                   {pipeline.graphDefinition?.edges?.length != null && (
-                    <span>Edges: {pipeline.graphDefinition.edges.length}</span>
+                    <span>{t('pipelines.edges2', { edges: pipeline.graphDefinition.edges.length })}</span>
                   )}
-                  <span>Runs: {runs.length > 0 ? `${runs.length} recent` : 'None yet'}</span>
-                  {latestStatus && <span>Health: {isProblematic(latestStatus) ? 'Needs attention' : latestStatus}</span>}
+                  <span>{t('pipelines.runs', { runs: runs.length > 0 ? t('pipelines.recent', { runs: runs.length }) : t('common.noneYet') })}</span>
+                  {latestStatus && <span>{t('pipelines.health2', { latestStatus: isProblematic(latestStatus) ? t('pipelines.needsAttention') : latestStatus })}</span>}
                 </div>
 
                 {/* Recent runs strip */}
                 {runs.length > 0 && (
                   <div className="mt-3 flex items-center space-x-2">
-                    <span className="text-xs text-gray-400 mr-1">Recent:</span>
+                    <span className="text-xs text-gray-400 mr-1">{t('pipelines.recent2')}</span>
                     {runs.map((run) => (
                       <span
                         key={run.id}
@@ -2817,10 +2817,10 @@ export default function Pipelines() {
                       />
                     ))}
                     <span className="text-xs text-gray-500 ml-2">
-                      {runs[0].status === 'RUNNING' || runs[0].status === 'PENDING' ? 'Updating...' : `Last: ${runs[0].status}`}
+                      {runs[0].status === 'RUNNING' || runs[0].status === 'PENDING' ? 'Updating...' : t('pipelines.last2', { status: runs[0].status })}
                     </span>
                     {getRunAlertsFired(runs[0]) != null && (
-                      <span className="text-xs text-amber-700">Alerts: {getRunAlertsFired(runs[0])}</span>
+                      <span className="text-xs text-amber-700">{t('pipelines.alerts2', { runs: getRunAlertsFired(runs[0]) })}</span>
                     )}
                     {getRunMetricNumber(runs[0], 'executionMs') != null && (
                       <span className="text-xs text-gray-500">{getRunMetricNumber(runs[0], 'executionMs')} ms</span>
@@ -2830,10 +2830,10 @@ export default function Pipelines() {
 
                 {expandedPipelineId === pipeline.id && (
                   <div className="mt-4 rounded-sm border border-gray-200 bg-gray-50 p-3">
-                    <div className="text-xs font-semibold text-gray-700 mb-2">Run Details</div>
+                    <div className="text-xs font-semibold text-gray-700 mb-2">{t('pipelines.runDetails')}</div>
                     <div className="mb-3 rounded-sm border border-indigo-100 bg-indigo-50 p-2">
                       <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-                        <div className="text-[11px] font-semibold text-indigo-900">Reliability Snapshot</div>
+                        <div className="text-[11px] font-semibold text-indigo-900">{t('pipelines.reliabilitySnapshot')}</div>
                         <div className="flex items-center gap-2">
                           {([1, 24, 168] as const).map((hours) => (
                             <button
@@ -2843,7 +2843,7 @@ export default function Pipelines() {
                                 try {
                                   await loadPipelineSummary(pipeline.id, hours);
                                 } catch {
-                                  showToast('Failed to load run summary', 'error');
+                                  showToast(t('pipelines.failedLoadSummary'), 'error');
                                 }
                               }}
                               className={`px-2 py-0.5 rounded text-[11px] border ${
@@ -2860,17 +2860,17 @@ export default function Pipelines() {
                       {pipelineSummaries[pipeline.id] ? (
                         <>
                           <div className="grid grid-cols-2 md:grid-cols-4 gap-2 text-[11px] text-indigo-900">
-                            <div>Total: <strong>{pipelineSummaries[pipeline.id].totalRuns}</strong></div>
-                            <div>Success: <strong>{pipelineSummaries[pipeline.id].successRuns}</strong></div>
-                            <div>Failed: <strong>{pipelineSummaries[pipeline.id].failedRuns}</strong></div>
-                            <div>In-flight: <strong>{pipelineSummaries[pipeline.id].inFlightRuns}</strong></div>
+                            <div>{t('pipelines.total')}{' '}<strong>{pipelineSummaries[pipeline.id].totalRuns}</strong></div>
+                            <div>{t('pipelines.successCount')}{' '}<strong>{pipelineSummaries[pipeline.id].successRuns}</strong></div>
+                            <div>{t('pipelines.failedCount')}{' '}<strong>{pipelineSummaries[pipeline.id].failedRuns}</strong></div>
+                            <div>{t('pipelines.inFlight')}{' '}<strong>{pipelineSummaries[pipeline.id].inFlightRuns}</strong></div>
                           </div>
                           <div className="mt-2 flex flex-wrap gap-3 text-[11px] text-indigo-900">
-                            <span>Success rate: <strong>{Math.round((pipelineSummaries[pipeline.id].successRate || 0) * 100)}%</strong></span>
-                            <span>Avg duration: <strong>{pipelineSummaries[pipeline.id].avgDurationMs != null ? `${pipelineSummaries[pipeline.id].avgDurationMs} ms` : '-'}</strong></span>
+                            <span>{t('pipelines.successRate')}{' '}<strong>{Math.round((pipelineSummaries[pipeline.id].successRate || 0) * 100)}%</strong></span>
+                            <span>{t('pipelines.avgDuration')}{' '}<strong>{pipelineSummaries[pipeline.id].avgDurationMs != null ? `${pipelineSummaries[pipeline.id].avgDurationMs} ms` : '-'}</strong></span>
                           </div>
                           <div className="mt-2">
-                            <div className="text-[11px] text-indigo-800 mb-1">Trend buckets (click to filter run list)</div>
+                            <div className="text-[11px] text-indigo-800 mb-1">{t('pipelines.trendsBuckets')}</div>
                             <div className="flex items-end gap-1">
                               {pipelineSummaries[pipeline.id].trendBuckets.map((bucket, index) => {
                                 const peak = Math.max(...pipelineSummaries[pipeline.id].trendBuckets.map((b) => b.totalRuns || 0), 1);
@@ -2878,7 +2878,7 @@ export default function Pipelines() {
                                 return (
                                   <button
                                     key={`${pipeline.id}-bucket-${bucket.bucketStart}`}
-                                    title={`${new Date(bucket.bucketStart).toLocaleString()} - total ${bucket.totalRuns}, failed ${bucket.failedRuns}`}
+                                    title={t('pipelines.totalFailed', { bucketStart: new Date(bucket.bucketStart).toLocaleString(), totalRuns: bucket.totalRuns, failedRuns: bucket.failedRuns })}
                                     onClick={async (e) => {
                                       e.preventDefault();
                                       const range = bucketRangeForSummary(pipelineSummaries[pipeline.id], index);
@@ -2891,7 +2891,7 @@ export default function Pipelines() {
                                       try {
                                         await loadDetailedPipelineRuns(pipeline.id, filter);
                                       } catch {
-                                        showToast('Failed to load bucket runs', 'error');
+                                        showToast(t('pipelines.failedLoadBucketRuns'), 'error');
                                       }
                                     }}
                                     className={`w-2 rounded-xs ${bucket.failedRuns > 0 ? 'bg-red-500' : bucket.inFlightRuns > 0 ? 'bg-amber-400' : bucket.totalRuns > 0 ? 'bg-emerald-500' : 'bg-indigo-200'}`}
@@ -2908,18 +2908,18 @@ export default function Pipelines() {
                                 const next: PipelineRunDetailFilter = {
                                   ...(detailFiltersByPipeline[pipeline.id] || {}),
                                   runStatus: 'FAILED',
-                                  label: 'Failed runs',
+                                  label: t('pipelines.failedRuns'),
                                 };
                                 setDetailFiltersByPipeline((prev) => ({ ...prev, [pipeline.id]: next }));
                                 try {
                                   await loadDetailedPipelineRuns(pipeline.id, next);
                                 } catch {
-                                  showToast('Failed to load failed runs', 'error');
+                                  showToast(t('pipelines.failedLoadFailedRuns'), 'error');
                                 }
                               }}
                               className="px-2 py-0.5 rounded-sm border border-red-300 text-red-700 bg-white"
                             >
-                              Failed only
+                              {t('pipelines.failedOnly')}
                             </button>
                             <button
                               onClick={async (e) => {
@@ -2927,18 +2927,18 @@ export default function Pipelines() {
                                 const next: PipelineRunDetailFilter = {
                                   ...(detailFiltersByPipeline[pipeline.id] || {}),
                                   runStatus: 'RUNNING',
-                                  label: 'Running runs',
+                                  label: t('pipelines.runningRuns'),
                                 };
                                 setDetailFiltersByPipeline((prev) => ({ ...prev, [pipeline.id]: next }));
                                 try {
                                   await loadDetailedPipelineRuns(pipeline.id, next);
                                 } catch {
-                                  showToast('Failed to load running runs', 'error');
+                                  showToast(t('pipelines.failedLoadRunningRuns'), 'error');
                                 }
                               }}
                               className="px-2 py-0.5 rounded-sm border border-amber-300 text-amber-800 bg-white"
                             >
-                              Running only
+                              {t('pipelines.runningOnly')}
                             </button>
                             <button
                               onClick={async (e) => {
@@ -2951,29 +2951,29 @@ export default function Pipelines() {
                                 try {
                                   await loadDetailedPipelineRuns(pipeline.id);
                                 } catch {
-                                  showToast('Failed to clear run filters', 'error');
+                                  showToast(t('pipelines.failedToClearRunFilters'), 'error');
                                 }
                               }}
                               className="px-2 py-0.5 rounded-sm border border-indigo-300 text-indigo-800 bg-white"
                             >
-                              Clear filters
+                              {t('pipelines.clearFilters')}
                             </button>
                           </div>
                           {detailFiltersByPipeline[pipeline.id]?.label && (
                             <div className="mt-1 text-[11px] text-indigo-900">
-                              Active run filter: <strong>{detailFiltersByPipeline[pipeline.id].label}</strong>
+                              {t('pipelines.activeRunFilter2')}{' '}<strong>{detailFiltersByPipeline[pipeline.id].label}</strong>
                             </div>
                           )}
                         </>
                       ) : (
-                        <div className="text-[11px] text-indigo-800">No summary loaded yet.</div>
+                        <div className="text-[11px] text-indigo-800">{t('pipelines.noSummaryLoadedYet')}</div>
                       )}
                     </div>
                     {(() => {
                       const detailRuns = detailedRunsMap[pipeline.id] ?? runs;
                       return detailRuns.length === 0;
                     })() ? (
-                      <p className="text-sm text-gray-500">No runs available yet.</p>
+                      <p className="text-sm text-gray-500">{t('pipelines.noRunsAvailableYet')}</p>
                     ) : (
                       <>
                         <div className="flex flex-wrap gap-2 mb-3">
@@ -3007,15 +3007,15 @@ export default function Pipelines() {
                           return (
                             <div className="text-xs text-gray-700 space-y-2">
                               <div className="flex flex-wrap gap-4">
-                                <span>Status: <strong>{selectedRun.status}</strong></span>
-                                <span>Trigger: <strong>{selectedRun.triggerType}</strong></span>
+                                <span>{t('pipelines.status2')}{' '}<strong>{selectedRun.status}</strong></span>
+                                <span>{t('pipelines.trigger')}{' '}<strong>{selectedRun.triggerType}</strong></span>
                                 {selectedRun.retryOfRunId && (
                                   <span>
-                                    Retry of: <strong>{selectedRun.retryOfRunId.slice(0, 8)}</strong>
+                                    {t('pipelines.retryOf')}{' '}<strong>{selectedRun.retryOfRunId.slice(0, 8)}</strong>
                                   </span>
                                 )}
-                                <span>Started: <strong>{formatRunTime(selectedRun.startedAt)}</strong></span>
-                                <span>Duration: <strong>{selectedRun.durationMs != null ? `${selectedRun.durationMs} ms` : '-'}</strong></span>
+                                <span>{t('pipelines.started2')}{' '}<strong>{formatRunTime(selectedRun.startedAt)}</strong></span>
+                                <span>{t('pipelines.duration')}{' '}<strong>{selectedRun.durationMs != null ? `${selectedRun.durationMs} ms` : '-'}</strong></span>
                                 <button
                                   onClick={(e) => {
                                     e.preventDefault();
@@ -3024,7 +3024,7 @@ export default function Pipelines() {
                                   disabled={refreshingRunId === selectedRun.id}
                                   className="px-2 py-0.5 rounded-sm border border-slate-300 text-slate-700 bg-white"
                                 >
-                                  {refreshingRunId === selectedRun.id ? 'Refreshing...' : 'Refresh run'}
+                                  {refreshingRunId === selectedRun.id ? 'Refreshing...' : t('pipelines.refreshRun')}
                                 </button>
                                 <button
                                   onClick={(e) => {
@@ -3035,8 +3035,8 @@ export default function Pipelines() {
                                   className="px-2 py-0.5 rounded-sm border border-indigo-200 text-indigo-700 bg-white"
                                 >
                                   {loadingLineageRunId === selectedRun.id
-                                    ? 'Loading lineage...'
-                                    : `Load lineage (${lineageFetchModeByRunId[selectedRun.id] ?? 'SUMMARY'} ${(lineageSafeScopePolicyByRunId[selectedRun.id] ?? 'AUTO').toLowerCase()} ${lineageDirectionByRunId[selectedRun.id] ?? 'both'} ${lineageStatusFilterByRunId[selectedRun.id] ?? 'ALL'} d${lineageDepthByRunId[selectedRun.id] ?? 20})`}
+                                    ? t('pipelines.loadingLineage')
+                                    : t('pipelines.loadLineageD', { lineageFetchModeByRunId: lineageFetchModeByRunId[selectedRun.id] ?? 'SUMMARY', lineageSafeScopePolicyByRunId: (lineageSafeScopePolicyByRunId[selectedRun.id] ?? 'AUTO').toLowerCase(), lineageDirectionByRunId: lineageDirectionByRunId[selectedRun.id] ?? 'both', lineageStatusFilterByRunId: lineageStatusFilterByRunId[selectedRun.id] ?? 'ALL', lineageDepthByRunId: lineageDepthByRunId[selectedRun.id] ?? 20 })}
                                 </button>
                                 {(selectedRun.status === 'RUNNING' || selectedRun.status === 'PENDING') && (
                                   <button
@@ -3045,10 +3045,10 @@ export default function Pipelines() {
                                       void handleCancelRun(pipeline.id, selectedRun.id);
                                     }}
                                     disabled={cancellingRunId === selectedRun.id || !canExecutePipelines}
-                                    title={!canExecutePipelines ? 'You need pipeline execute permission to cancel runs' : undefined}
+                                    title={!canExecutePipelines ? t('pipelines.permissionCancelRun') : undefined}
                                     className="px-2 py-0.5 rounded-sm border border-red-300 text-red-700 bg-white"
                                   >
-                                    {cancellingRunId === selectedRun.id ? 'Cancelling...' : 'Cancel run'}
+                                    {cancellingRunId === selectedRun.id ? 'Cancelling...' : t('pipelines.cancelRun')}
                                   </button>
                                 )}
                                 {(selectedRun.status === 'FAILED' || selectedRun.status === 'CANCELLED') && (
@@ -3058,23 +3058,23 @@ export default function Pipelines() {
                                       void handleRetryRun(pipeline.id, selectedRun.id);
                                     }}
                                     disabled={retryingRunId === selectedRun.id || !canExecutePipelines}
-                                    title={!canExecutePipelines ? 'You need pipeline execute permission to retry runs' : undefined}
+                                    title={!canExecutePipelines ? t('pipelines.permissionRetryRun') : undefined}
                                     className="px-2 py-0.5 rounded-sm border border-indigo-300 text-indigo-700 bg-white"
                                   >
-                                    {retryingRunId === selectedRun.id ? 'Retrying...' : 'Retry run'}
+                                    {retryingRunId === selectedRun.id ? 'Retrying...' : t('pipelines.retryRun')}
                                   </button>
                                 )}
                               </div>
                               {lineageByRunId[selectedRun.id] && (
                                 <div className="rounded-sm border border-indigo-100 bg-indigo-50 p-2 text-[11px] text-indigo-900">
-                                  <div className="font-semibold mb-1">Retry Lineage</div>
+                                  <div className="font-semibold mb-1">{t('pipelines.retryLineage')}</div>
                                   <div className="mb-2 flex flex-wrap items-center gap-2">
-                                    <span className="px-2 py-0.5 rounded-sm border border-indigo-200 bg-white text-indigo-900">Mode: {lineageFetchModeByRunId[selectedRun.id] ?? (lineageByRunId[selectedRun.id].includeDetails ? 'DETAILS' : 'SUMMARY')}</span>
-                                    <span className="px-2 py-0.5 rounded-sm border border-indigo-200 bg-white text-indigo-900">Direction: {lineageByRunId[selectedRun.id].direction ?? lineageDirectionByRunId[selectedRun.id] ?? 'both'}</span>
-                                    <span className="px-2 py-0.5 rounded-sm border border-indigo-200 bg-white text-indigo-900">Status: {lineageStatusFilterByRunId[selectedRun.id] ?? 'ALL'}</span>
-                                    <span className="px-2 py-0.5 rounded-sm border border-indigo-200 bg-white text-indigo-900">Depth: {lineageByRunId[selectedRun.id].maxDepth ?? lineageDepthByRunId[selectedRun.id] ?? lineageByRunId[selectedRun.id].defaultDepth ?? 20}</span>
+                                    <span className="px-2 py-0.5 rounded-sm border border-indigo-200 bg-white text-indigo-900">{t('pipelines.mode', { lineageFetchModeByRunId: lineageFetchModeByRunId[selectedRun.id] ?? (lineageByRunId[selectedRun.id].includeDetails ? 'DETAILS' : 'SUMMARY') })}</span>
+                                    <span className="px-2 py-0.5 rounded-sm border border-indigo-200 bg-white text-indigo-900">{t('pipelines.direction2', { direction: lineageByRunId[selectedRun.id].direction ?? lineageDirectionByRunId[selectedRun.id] ?? 'both' })}</span>
+                                    <span className="px-2 py-0.5 rounded-sm border border-indigo-200 bg-white text-indigo-900">{t('pipelines.status3', { lineageStatusFilterByRunId: lineageStatusFilterByRunId[selectedRun.id] ?? 'ALL' })}</span>
+                                    <span className="px-2 py-0.5 rounded-sm border border-indigo-200 bg-white text-indigo-900">{t('pipelines.depth', { maxDepth: lineageByRunId[selectedRun.id].maxDepth ?? lineageDepthByRunId[selectedRun.id] ?? lineageByRunId[selectedRun.id].defaultDepth ?? 20 })}</span>
                                     <span className={`px-2 py-0.5 rounded-sm border ${lineageByRunId[selectedRun.id].ancestorsTruncated || lineageByRunId[selectedRun.id].descendantsTruncated ? 'border-amber-300 bg-amber-50 text-amber-900' : 'border-emerald-300 bg-emerald-50 text-emerald-900'}`}>
-                                      {lineageByRunId[selectedRun.id].ancestorsTruncated || lineageByRunId[selectedRun.id].descendantsTruncated ? 'Truncated' : 'Complete'}
+                                      {lineageByRunId[selectedRun.id].ancestorsTruncated || lineageByRunId[selectedRun.id].descendantsTruncated ? t('pipelines.truncated') : t('pipelines.complete')}
                                     </span>
                                   </div>
                                   {(() => {
@@ -3083,7 +3083,7 @@ export default function Pipelines() {
                                     return (
                                       <div className="mb-2 flex flex-wrap items-center gap-2 text-[11px] text-indigo-800">
                                         <span className="px-2 py-0.5 rounded-sm border border-indigo-200 bg-white">
-                                          Safe defaults ({safe.scope.toLowerCase()}): {safe.mode} d{safe.depth}
+                                          {t('pipelines.safeDefaultsD', { scope: safe.scope.toLowerCase(), mode: safe.mode, depth: safe.depth })}
                                         </span>
                                         {safe.expiresAt && (
                                           <span className="px-2 py-0.5 rounded-sm border border-indigo-200 bg-white">
@@ -3109,7 +3109,7 @@ export default function Pipelines() {
                                             );
                                           }}
                                         >
-                                          Apply safe defaults
+                                          {t('pipelines.applySafeDefaults')}
                                         </button>
                                         <button
                                           className="px-2 py-0.5 rounded-sm border border-indigo-300 bg-white"
@@ -3118,7 +3118,7 @@ export default function Pipelines() {
                                             refreshSafeDefaultTtl(safe.scope, safe.targetId);
                                           }}
                                         >
-                                          Refresh expiry
+                                          {t('pipelines.refreshExpiry')}
                                         </button>
                                         {safe.scope === 'RUN' ? (
                                           <button
@@ -3128,7 +3128,7 @@ export default function Pipelines() {
                                               moveSafeDefaultScope('RUN', selectedRun.id, 'PIPELINE', pipeline.id);
                                             }}
                                           >
-                                            Promote to pipeline scope
+                                            {t('pipelines.promoteToPipeline')}
                                           </button>
                                         ) : (
                                           <button
@@ -3138,7 +3138,7 @@ export default function Pipelines() {
                                               moveSafeDefaultScope('PIPELINE', pipeline.id, 'RUN', selectedRun.id);
                                             }}
                                           >
-                                            Copy to run scope
+                                            {t('pipelines.copyToRunScope')}
                                           </button>
                                         )}
                                         <button
@@ -3148,7 +3148,7 @@ export default function Pipelines() {
                                             forgetSafeDefault(safe.scope, safe.targetId);
                                           }}
                                         >
-                                          Forget {safe.scope === 'RUN' ? 'this run' : 'this pipeline'}
+                                          {t('pipelines.forget', { scope: safe.scope === 'RUN' ? t('pipelines.thisRun') : t('pipelines.thisPipeline') })}
                                         </button>
                                         {Object.keys(lineageSafeDefaultsByRunId).length > 1 && (
                                           <button
@@ -3158,19 +3158,18 @@ export default function Pipelines() {
                                               clearAllSafeDefaults();
                                             }}
                                           >
-                                            Clear all safe defaults
+                                            {t('pipelines.clearAllSafeDefaults')}
                                           </button>
                                         )}
                                       </div>
                                     );
                                   })()}
                                   <div className="mb-1">
-                                    Ancestors: {lineageByRunId[selectedRun.id].ancestors.length}/{lineageByRunId[selectedRun.id].ancestorsTotal ?? lineageByRunId[selectedRun.id].ancestors.length} · Descendants: {lineageByRunId[selectedRun.id].descendants.length}/{lineageByRunId[selectedRun.id].descendantsTotal ?? lineageByRunId[selectedRun.id].descendants.length}
+                                    {t('pipelines.ancestorsDescendants', { ancestors: lineageByRunId[selectedRun.id].ancestors.length, ancestorsTotal: lineageByRunId[selectedRun.id].ancestorsTotal ?? lineageByRunId[selectedRun.id].ancestors.length, descendants: lineageByRunId[selectedRun.id].descendants.length, descendantsTotal: lineageByRunId[selectedRun.id].descendantsTotal ?? lineageByRunId[selectedRun.id].descendants.length })}
                                   </div>
                                   <div className="mb-2 flex flex-wrap items-center gap-2 text-[11px]">
                                     <span className="text-indigo-800">
-                                      Estimated payload: ~{formatApproxBytes(lineageByRunId[selectedRun.id].estimatedPayloadBytes)}
-                                      {' '}for {lineageByRunId[selectedRun.id].estimatedNodesInResponse ?? (1 + lineageByRunId[selectedRun.id].ancestors.length + lineageByRunId[selectedRun.id].descendants.length)} nodes
+                                      {t('pipelines.estimatedPayloadForNodes', { estimatedPayloadBytes: formatApproxBytes(lineageByRunId[selectedRun.id].estimatedPayloadBytes), estimatedNodesInResponse: lineageByRunId[selectedRun.id].estimatedNodesInResponse ?? (1 + lineageByRunId[selectedRun.id].ancestors.length + lineageByRunId[selectedRun.id].descendants.length) })}
                                     </span>
                                     <span className={`px-2 py-0.5 rounded-sm border ${lineageByRunId[selectedRun.id].estimatedPayloadClass === 'LARGE' ? 'border-amber-300 bg-amber-50 text-amber-900' : lineageByRunId[selectedRun.id].estimatedPayloadClass === 'MEDIUM' ? 'border-sky-300 bg-sky-50 text-sky-900' : 'border-emerald-300 bg-emerald-50 text-emerald-900'}`}>
                                       {(lineageByRunId[selectedRun.id].estimatedPayloadClass || 'SMALL').toLowerCase()}
@@ -3191,12 +3190,12 @@ export default function Pipelines() {
                                           );
                                         }}
                                       >
-                                        Switch to summary mode
+                                        {t('pipelines.switchToSummaryMode')}
                                       </button>
                                     )}
                                   </div>
                                   <div className="mb-2 flex flex-wrap items-center gap-2 text-[11px] text-indigo-800">
-                                    <span>Server timing:</span>
+                                    <span>{t('pipelines.serverTiming')}</span>
                                     <span className="px-2 py-0.5 rounded-sm border border-indigo-200 bg-white">query {lineageByRunId[selectedRun.id].lineageQueryMs ?? 0} ms</span>
                                     <span className="px-2 py-0.5 rounded-sm border border-indigo-200 bg-white">build {lineageByRunId[selectedRun.id].lineageBuildMs ?? 0} ms</span>
                                     <span className="px-2 py-0.5 rounded-sm border border-indigo-200 bg-white">total {lineageByRunId[selectedRun.id].lineageTotalMs ?? 0} ms</span>
@@ -3214,10 +3213,10 @@ export default function Pipelines() {
                                       <div className="mb-2 rounded-sm border border-amber-300 bg-amber-50 px-2 py-1 text-[11px] text-amber-900">
                                         <div className="mb-1">
                                           {regression
-                                            ? `Timing regression: latest ${latest?.totalMs ?? 0} ms vs median ${Math.round(baseline)} ms`
-                                            : `Performance hint: ${(backendHint || 'NORMAL').toLowerCase().replace(/_/g, ' ')}`}
+                                            ? t('pipelines.timingRegressionLatestMsVsMedianMs', { totalMs: latest?.totalMs ?? 0, baseline: Math.round(baseline) })
+                                            : t('pipelines.performanceHint', { backendHint: (backendHint || 'NORMAL').toLowerCase().replace(/_/g, ' ') })}
                                           {lineageByRunId[selectedRun.id].recommendedAction && lineageByRunId[selectedRun.id].recommendedAction !== 'NONE' && (
-                                            <span>{` · recommended action: ${lineageByRunId[selectedRun.id].recommendedAction?.toLowerCase().replace(/_/g, ' ')}`}</span>
+                                            <span>{t('pipelines.recommendedAction', { recommendedAction: lineageByRunId[selectedRun.id].recommendedAction?.toLowerCase().replace(/_/g, ' ') })}</span>
                                           )}
                                         </div>
                                         <div className="flex flex-wrap items-center gap-2">
@@ -3236,7 +3235,7 @@ export default function Pipelines() {
                                               );
                                             }}
                                           >
-                                            Use summary mode
+                                            {t('pipelines.useSummaryMode')}
                                           </button>
                                           <button
                                             className="px-2 py-0.5 rounded-sm border border-amber-400 bg-white"
@@ -3254,14 +3253,14 @@ export default function Pipelines() {
                                               );
                                             }}
                                           >
-                                            Reduce depth
+                                            {t('pipelines.reduceDepth')}
                                           </button>
                                         </div>
                                       </div>
                                     );
                                   })()}
                                   <div className="mb-2 flex flex-wrap items-end gap-2 text-[11px] text-indigo-800">
-                                    <span>Recent loads:</span>
+                                    <span>{t('pipelines.recentLoads')}</span>
                                     <div className="flex items-end gap-1 rounded-sm border border-indigo-200 bg-white px-2 py-1">
                                       {(lineagePerfHistoryByRunId[selectedRun.id] ?? []).map((sample, index, arr) => {
                                         const maxMs = Math.max(1, ...arr.map((item) => item.totalMs || 0));
@@ -3269,20 +3268,20 @@ export default function Pipelines() {
                                         const timingHeight = Math.max(2, Math.round((sample.totalMs / maxMs) * 16));
                                         const payloadHeight = Math.max(2, Math.round((sample.payloadBytes / maxBytes) * 16));
                                         return (
-                                          <div key={`${selectedRun.id}-lineage-sample-${index}`} className="flex items-end gap-[2px]" title={`Load ${index + 1}: ${sample.totalMs} ms, ~${formatApproxBytes(sample.payloadBytes)}`}>
+                                          <div key={`${selectedRun.id}-lineage-sample-${index}`} className="flex items-end gap-[2px]" title={t('pipelines.loadMs', { index: index + 1, totalMs: sample.totalMs, payloadBytes: formatApproxBytes(sample.payloadBytes) })}>
                                             <span className="w-[3px] rounded-xs bg-indigo-500" style={{ height: `${timingHeight}px` }} />
                                             <span className="w-[3px] rounded-xs bg-sky-400" style={{ height: `${payloadHeight}px` }} />
                                           </div>
                                         );
                                       })}
                                       {(lineagePerfHistoryByRunId[selectedRun.id] ?? []).length === 0 && (
-                                        <span className="text-slate-500">no history yet</span>
+                                        <span className="text-slate-500">{t('pipelines.noHistoryYet')}</span>
                                       )}
                                     </div>
-                                    <span className="text-slate-600">indigo=timing, blue=payload</span>
+                                    <span className="text-slate-600">{t('pipelines.indigoTiming')}</span>
                                   </div>
                                   <div className="mb-2 flex flex-wrap items-center gap-2">
-                                    <span className="text-[11px] text-indigo-800">Fetch mode:</span>
+                                    <span className="text-[11px] text-indigo-800">{t('pipelines.fetchMode2')}</span>
                                     {(['SUMMARY', 'DETAILS'] as const).map((mode) => {
                                       const active = (lineageFetchModeByRunId[selectedRun.id] ?? (lineageByRunId[selectedRun.id].includeDetails ? 'DETAILS' : 'SUMMARY')) === mode;
                                       return (
@@ -3302,13 +3301,13 @@ export default function Pipelines() {
                                             );
                                           }}
                                         >
-                                          {mode === 'SUMMARY' ? 'Summary only' : 'Include details'}
+                                          {mode === 'SUMMARY' ? t('pipelines.summaryOnly') : t('pipelines.includeDetails')}
                                         </button>
                                       );
                                     })}
                                   </div>
                                   <div className="mb-2 flex flex-wrap items-center gap-2">
-                                    <span className="text-[11px] text-indigo-800">Safe scope policy:</span>
+                                    <span className="text-[11px] text-indigo-800">{t('pipelines.safeScopePolicy2')}</span>
                                     {(['AUTO', 'RUN', 'PIPELINE'] as const).map((policy) => {
                                       const active = (lineageSafeScopePolicyByRunId[selectedRun.id] ?? (lineageByRunId[selectedRun.id].safeScopePolicy ?? 'AUTO')) === policy;
                                       return (
@@ -3336,19 +3335,19 @@ export default function Pipelines() {
                                   </div>
                                   <div className="mb-2 flex flex-wrap items-center gap-2 text-[11px] text-indigo-800">
                                     <span className="px-2 py-0.5 rounded-sm border border-indigo-200 bg-white">
-                                      Tenant defaults: {tenantLineageDefaults.defaultFetchMode} d{tenantLineageDefaults.defaultDepth} cap d{tenantLineageDefaults.maxDepthCap} {tenantLineageDefaults.safeScopePolicy.toLowerCase()}
+                                      {t('pipelines.tenantDefaultsDCapD', { defaultFetchMode: tenantLineageDefaults.defaultFetchMode, defaultDepth: tenantLineageDefaults.defaultDepth, maxDepthCap: tenantLineageDefaults.maxDepthCap, safeScopePolicy: tenantLineageDefaults.safeScopePolicy.toLowerCase() })}
                                     </span>
                                     <span className={`px-2 py-0.5 rounded-sm border ${tenantDefaultsPollStatus === 'OFFLINE' ? 'border-red-300 bg-red-50 text-red-800' : tenantDefaultsPollStatus === 'STALE' ? 'border-amber-300 bg-amber-50 text-amber-900' : tenantDefaultsPollStatus === 'FRESH' ? 'border-emerald-300 bg-emerald-50 text-emerald-900' : 'border-slate-300 bg-slate-50 text-slate-700'}`}>
-                                      Poll: {tenantDefaultsPollStatus.toLowerCase()}
+                                      {t('pipelines.poll2', { tenantDefaultsPollStatus: tenantDefaultsPollStatus.toLowerCase() })}
                                     </span>
                                     {tenantDefaultsPollCheckedAt && (
                                       <span className="px-2 py-0.5 rounded-sm border border-indigo-200 bg-white">
-                                        Checked: {new Date(tenantDefaultsPollCheckedAt).toLocaleTimeString()}
+                                        {t('pipelines.checked2', { tenantDefaultsPollCheckedAt: new Date(tenantDefaultsPollCheckedAt).toLocaleTimeString() })}
                                       </span>
                                     )}
                                     {tenantDefaultsPollOfflineFailures > 0 && (
                                       <span className="px-2 py-0.5 rounded-sm border border-indigo-200 bg-white">
-                                        Offline retries: {tenantDefaultsPollOfflineFailures}
+                                        {t('pipelines.offlineRetries2', { tenantDefaultsPollOfflineFailures })}
                                       </span>
                                     )}
                                     <button
@@ -3359,7 +3358,7 @@ export default function Pipelines() {
                                         void checkTenantDefaultsNow();
                                       }}
                                     >
-                                      {checkingTenantDefaultsNow ? 'Checking...' : 'Check now'}
+                                      {checkingTenantDefaultsNow ? 'Checking...' : t('pipelines.checkNow')}
                                     </button>
                                     <button
                                       className="px-2 py-0.5 rounded-sm border border-indigo-300 bg-white"
@@ -3368,7 +3367,7 @@ export default function Pipelines() {
                                         setShowTenantPollDebug((prev) => !prev);
                                       }}
                                     >
-                                      {showTenantPollDebug ? 'Hide poll details' : 'Poll details'}
+                                      {showTenantPollDebug ? t('pipelines.hidePollDetails') : t('pipelines.pollDetails')}
                                     </button>
                                     <button
                                       className="px-2 py-0.5 rounded-sm border border-indigo-300 bg-white"
@@ -3377,12 +3376,12 @@ export default function Pipelines() {
                                         void copyTenantDefaultsDiagnostics(pipeline.id, selectedRun.id);
                                       }}
                                     >
-                                      Copy diagnostics
+                                      {t('common.copyDiagnostics')}
                                     </button>
                                     {tenantDefaultsStaleLatest && (
                                       <>
                                         <span className="px-2 py-0.5 rounded-sm border border-amber-300 bg-amber-50 text-amber-900">
-                                          Defaults may be stale
+                                          {t('pipelines.defaultsMayBeStale')}
                                         </span>
                                         <button
                                           className="px-2 py-0.5 rounded-sm border border-indigo-300 bg-white"
@@ -3392,10 +3391,10 @@ export default function Pipelines() {
                                             setTenantDefaultsStaleLatest(null);
                                             setTenantDefaultsPollStatus('FRESH');
                                             setTenantDefaultsPollCheckedAt(new Date().toISOString());
-                                            showToast('Loaded latest tenant defaults', 'success');
+                                            showToast(t('pipelines.loadedLatestTenantDefaults'), 'success');
                                           }}
                                         >
-                                          Refresh latest
+                                          {t('pipelines.refreshLatest')}
                                         </button>
                                         <button
                                           className="px-2 py-0.5 rounded-sm border border-indigo-300 bg-white"
@@ -3411,18 +3410,18 @@ export default function Pipelines() {
                                             setTenantDefaultsConflict(buildTenantDefaultsConflict(pipeline.id, selectedRun.id, pending, tenantDefaultsStaleLatest));
                                           }}
                                         >
-                                          Resolve now
+                                          {t('pipelines.resolveNow')}
                                         </button>
                                       </>
                                     )}
                                     {tenantId && tenantDefaultsConflictTelemetry[tenantId] && (
                                       <>
                                         <span className="px-2 py-0.5 rounded-sm border border-amber-300 bg-amber-50 text-amber-900">
-                                          Conflicts this session: {tenantDefaultsConflictTelemetry[tenantId].count}
+                                          {t('pipelines.conflictsThisSession', { number: tenantDefaultsConflictTelemetry[tenantId].count })}
                                         </span>
                                         {tenantDefaultsConflictTelemetry[tenantId].lastConflictAt && (
                                           <span className="px-2 py-0.5 rounded-sm border border-indigo-200 bg-white">
-                                            Last: {new Date(tenantDefaultsConflictTelemetry[tenantId].lastConflictAt as string).toLocaleString()}
+                                            {t('pipelines.last3', { lastConflictAt: new Date(tenantDefaultsConflictTelemetry[tenantId].lastConflictAt as string).toLocaleString() })}
                                           </span>
                                         )}
                                         <button
@@ -3433,7 +3432,7 @@ export default function Pipelines() {
                                             clearTenantDefaultsConflictTelemetry(tenantId);
                                           }}
                                         >
-                                          Clear conflict stats
+                                          {t('pipelines.clearConflictStats')}
                                         </button>
                                       </>
                                     )}
@@ -3443,39 +3442,39 @@ export default function Pipelines() {
                                           200/304: {tenantDefaultsDiagnostics.get200Count}/{tenantDefaultsDiagnostics.get304Count}
                                         </span>
                                         <span className="px-2 py-0.5 rounded-sm border border-indigo-200 bg-white">
-                                          Conflicts: {tenantDefaultsDiagnostics.patchConflictCount}/{tenantDefaultsDiagnostics.patchSuccessCount + tenantDefaultsDiagnostics.patchConflictCount}
+                                          {t('pipelines.conflicts2', { patchConflictCount: tenantDefaultsDiagnostics.patchConflictCount, patchSuccessCount: tenantDefaultsDiagnostics.patchSuccessCount + tenantDefaultsDiagnostics.patchConflictCount })}
                                         </span>
                                         <span className="px-2 py-0.5 rounded-sm border border-indigo-200 bg-white">
-                                          Resets: {tenantDefaultsDiagnostics.resetCount ?? 0}
+                                          {t('pipelines.resets', { resetCount: tenantDefaultsDiagnostics.resetCount ?? 0 })}
                                         </span>
                                         {tenantDefaultsDiagnostics.lastResetAt && (
                                           <span className="px-2 py-0.5 rounded-sm border border-indigo-200 bg-white">
-                                            Last reset: {new Date(tenantDefaultsDiagnostics.lastResetAt).toLocaleString()}
+                                            {t('pipelines.lastReset2', { lastResetAt: new Date(tenantDefaultsDiagnostics.lastResetAt).toLocaleString() })}
                                           </span>
                                         )}
                                         {tenantDefaultsDiagnostics.windows?.h1 && (
                                           <span className="px-2 py-0.5 rounded-sm border border-indigo-200 bg-white">
-                                            1h: 200/304 {tenantDefaultsDiagnostics.windows.h1.get200Count}/{tenantDefaultsDiagnostics.windows.h1.get304Count} · conf {(tenantDefaultsDiagnostics.windows.h1.patchConflictRate * 100).toFixed(0)}%
+                                            {t('pipelines.n1h200304Conf', { get200Count: tenantDefaultsDiagnostics.windows.h1.get200Count, get304Count: tenantDefaultsDiagnostics.windows.h1.get304Count, patchConflictRate: (tenantDefaultsDiagnostics.windows.h1.patchConflictRate * 100).toFixed(0) })}
                                           </span>
                                         )}
                                         {tenantDefaultsDiagnostics.windows?.h24 && (
                                           <span className="px-2 py-0.5 rounded-sm border border-indigo-200 bg-white">
-                                            24h: 200/304 {tenantDefaultsDiagnostics.windows.h24.get200Count}/{tenantDefaultsDiagnostics.windows.h24.get304Count} · conf {(tenantDefaultsDiagnostics.windows.h24.patchConflictRate * 100).toFixed(0)}%
+                                            {t('pipelines.n24h200304Conf', { get200Count: tenantDefaultsDiagnostics.windows.h24.get200Count, get304Count: tenantDefaultsDiagnostics.windows.h24.get304Count, patchConflictRate: (tenantDefaultsDiagnostics.windows.h24.patchConflictRate * 100).toFixed(0) })}
                                           </span>
                                         )}
                                         {tenantDefaultsDiagnostics.advisory && (
                                           <span className={`px-2 py-0.5 rounded-sm border ${tenantDefaultsDiagnostics.advisory.health === 'HOT' ? 'border-red-300 bg-red-50 text-red-900' : tenantDefaultsDiagnostics.advisory.health === 'WATCH' ? 'border-amber-300 bg-amber-50 text-amber-900' : 'border-emerald-300 bg-emerald-50 text-emerald-900'}`}>
-                                            Advisory: {tenantDefaultsDiagnostics.advisory.health} ({tenantDefaultsDiagnostics.advisory.reasons.length === 0 ? 'No signals' : tenantDefaultsDiagnostics.advisory.reasons.join(', ')})
+                                            {t('pipelines.advisory2', { health: tenantDefaultsDiagnostics.advisory.health, reasons: tenantDefaultsDiagnostics.advisory.reasons.length === 0 ? t('pipelines.noSignals') : tenantDefaultsDiagnostics.advisory.reasons.join(', ') })}
                                           </span>
                                         )}
                                         {tenantDefaultsDiagnostics.advisory && tenantDefaultsDiagnostics.advisory.recommendedActions[0] !== 'NONE' && (
                                           <span className="px-2 py-0.5 rounded-sm border border-indigo-200 bg-white">
-                                            Suggested: {tenantDefaultsDiagnostics.advisory.recommendedActions.join(', ')}
+                                            {t('pipelines.suggested2', { recommendedActions: tenantDefaultsDiagnostics.advisory.recommendedActions.join(', ') })}
                                           </span>
                                         )}
                                         {tenantDefaultsDiagnostics.advisory?.policy && (
                                           <span className="px-2 py-0.5 rounded-sm border border-indigo-200 bg-white">
-                                            Policy: watch {(tenantDefaultsDiagnostics.advisory.policy.conflictWatchRate * 100).toFixed(0)}% · hot {(tenantDefaultsDiagnostics.advisory.policy.conflictHotRate * 100).toFixed(0)}%
+                                            {t('pipelines.policyWatchHot', { conflictWatchRate: (tenantDefaultsDiagnostics.advisory.policy.conflictWatchRate * 100).toFixed(0), conflictHotRate: (tenantDefaultsDiagnostics.advisory.policy.conflictHotRate * 100).toFixed(0) })}
                                           </span>
                                         )}
                                       </>
@@ -3489,7 +3488,7 @@ export default function Pipelines() {
                                         void refreshTenantDefaultsDiagnostics(tenantId);
                                       }}
                                     >
-                                      {loadingTenantDefaultsDiagnostics ? 'Refreshing metrics...' : 'Refresh metrics'}
+                                      {loadingTenantDefaultsDiagnostics ? t('pipelines.refreshingMetrics') : t('pipelines.refreshMetrics')}
                                     </button>
                                     <button
                                       className="px-2 py-0.5 rounded-sm border border-indigo-300 bg-white"
@@ -3499,19 +3498,19 @@ export default function Pipelines() {
                                         setShowTenantDefaultsResetConfirm(true);
                                       }}
                                     >
-                                      Reset metrics
+                                      {t('pipelines.resetMetrics')}
                                     </button>
                                     {showTenantDefaultsResetConfirm && (
                                       <div className="w-full mt-2 p-3 rounded-sm border border-amber-300 bg-amber-50">
                                         <p className="text-xs text-amber-900 mb-2">
-                                          Reset all lineage diagnostics counters for this tenant? This clears read/conflict counts, windows, and advisory state.
+                                          {t('pipelines.resetAllLineageDiagnosticsCounters')}
                                         </p>
                                         <label className="text-xs text-amber-800 block mb-2">
-                                          Reason (optional):
+                                          {t('pipelines.reasonOptional2')}
                                           <input
                                             type="text"
                                             className="input mt-1 w-full"
-                                            placeholder="Why are you resetting?"
+                                            placeholder={t('pipelines.resetReasonPlaceholder')}
                                             value={tenantDefaultsResetReason}
                                             onChange={(e) => setTenantDefaultsResetReason(e.target.value)}
                                           />
@@ -3522,7 +3521,7 @@ export default function Pipelines() {
                                             disabled={resettingTenantDefaultsDiagnostics}
                                             onClick={() => { setShowTenantDefaultsResetConfirm(false); setTenantDefaultsResetReason(''); }}
                                           >
-                                            Cancel
+                                            {t('common.cancel')}
                                           </button>
                                           <button
                                             className="px-2 py-1 rounded-sm border border-amber-500 bg-amber-100 text-amber-900 text-xs"
@@ -3533,7 +3532,7 @@ export default function Pipelines() {
                                               void resetTenantDefaultsDiagnostics(tenantId);
                                             }}
                                           >
-                                            {resettingTenantDefaultsDiagnostics ? 'Resetting...' : 'Confirm Reset'}
+                                            {resettingTenantDefaultsDiagnostics ? 'Resetting...' : t('pipelines.confirmReset')}
                                           </button>
                                         </div>
                                       </div>
@@ -3547,24 +3546,24 @@ export default function Pipelines() {
                                           void saveTenantLineageDefaultsFromCurrent(pipeline.id, selectedRun.id);
                                         }}
                                       >
-                                        {savingTenantLineageDefaults ? 'Saving tenant defaults...' : 'Save current as tenant defaults'}
+                                        {savingTenantLineageDefaults ? t('pipelines.savingTenantDefaults') : t('pipelines.saveCurrentAsTenantDefaults')}
                                       </button>
                                     )}
                                   </div>
                                   {showTenantPollDebug && (
                                     <div className="mb-2 flex flex-wrap items-center gap-3 text-[11px] text-indigo-900 rounded-sm border border-indigo-200 bg-white px-2 py-1">
-                                      <span>Interval: {Math.round(tenantDefaultsPollIntervalMs / 1000)}s</span>
-                                      <span>Offline retries: {tenantDefaultsPollOfflineFailures}</span>
+                                      <span>{t('pipelines.intervalS', { tenantDefaultsPollIntervalMs: Math.round(tenantDefaultsPollIntervalMs / 1000) })}</span>
+                                      <span>{t('pipelines.offlineRetries2', { tenantDefaultsPollOfflineFailures })}</span>
                                       <span>
-                                        Pause: {tenantDefaultsPollPausedUntil > Date.now() ? `until ${new Date(tenantDefaultsPollPausedUntil).toLocaleTimeString()}` : 'active'}
+                                        {t('pipelines.pause2', { tenantDefaultsPollPausedUntil: tenantDefaultsPollPausedUntil > Date.now() ? t('pipelines.until2', { tenantDefaultsPollPausedUntil: new Date(tenantDefaultsPollPausedUntil).toLocaleTimeString() }) : 'active' })}
                                       </span>
                                       <span>
-                                        Check cooldown: {tenantDefaultsPollCooldownUntil > Date.now() ? `${Math.ceil((tenantDefaultsPollCooldownUntil - Date.now()) / 1000)}s` : 'ready'}
+                                        {t('pipelines.checkCooldown2', { tenantDefaultsPollCooldownUntil: tenantDefaultsPollCooldownUntil > Date.now() ? `${Math.ceil((tenantDefaultsPollCooldownUntil - Date.now()) / 1000)}s` : 'ready' })}
                                       </span>
                                     </div>
                                   )}
                                   <div className="mb-2 flex flex-wrap items-center gap-2">
-                                    <span className="text-[11px] text-indigo-800">Direction:</span>
+                                    <span className="text-[11px] text-indigo-800">{t('pipelines.direction3')}</span>
                                     {(['both', 'ancestors', 'descendants'] as const).map((option) => {
                                       const active = (lineageByRunId[selectedRun.id].direction ?? lineageDirectionByRunId[selectedRun.id] ?? 'both') === option;
                                       return (
@@ -3589,7 +3588,7 @@ export default function Pipelines() {
                                     })}
                                   </div>
                                   <div className="mb-2 flex flex-wrap items-center gap-2">
-                                    <span className="text-[11px] text-indigo-800">Status:</span>
+                                    <span className="text-[11px] text-indigo-800">{t('pipelines.status2')}</span>
                                     {LINEAGE_STATUS_OPTIONS.map((option) => {
                                       const active = (lineageStatusFilterByRunId[selectedRun.id] ?? 'ALL') === option;
                                       const statusCount = option === 'ALL'
@@ -3634,7 +3633,7 @@ export default function Pipelines() {
                                     })}
                                   </div>
                                   <div className="mb-2 flex flex-wrap items-center gap-2 text-[11px]">
-                                    <span className="text-indigo-800">Quick presets:</span>
+                                    <span className="text-indigo-800">{t('pipelines.quickPresets2')}</span>
                                     <button
                                       className="px-2 py-0.5 rounded-sm border border-indigo-300 bg-white"
                                       onClick={(e) => {
@@ -3649,7 +3648,7 @@ export default function Pipelines() {
                                         );
                                       }}
                                     >
-                                      Failures only
+                                      {t('pipelines.failuresOnly')}
                                     </button>
                                     <button
                                       className="px-2 py-0.5 rounded-sm border border-indigo-300 bg-white"
@@ -3665,7 +3664,7 @@ export default function Pipelines() {
                                         );
                                       }}
                                     >
-                                      In-flight only
+                                      {t('pipelines.inFlightOnly')}
                                     </button>
                                     <button
                                       className="px-2 py-0.5 rounded-sm border border-indigo-300 bg-white"
@@ -3681,7 +3680,7 @@ export default function Pipelines() {
                                         );
                                       }}
                                     >
-                                      Completed only
+                                      {t('pipelines.completedOnly')}
                                     </button>
                                     <button
                                       className="px-2 py-0.5 rounded-sm border border-indigo-300 bg-white"
@@ -3697,7 +3696,7 @@ export default function Pipelines() {
                                         );
                                       }}
                                     >
-                                      Clear status filter
+                                      {t('pipelines.clearStatusFilter')}
                                     </button>
                                     <button
                                       className="px-2 py-0.5 rounded-sm border border-indigo-300 bg-white"
@@ -3706,7 +3705,7 @@ export default function Pipelines() {
                                         void copyLineageLink(pipeline.id, selectedRun.id);
                                       }}
                                     >
-                                      Copy lineage link
+                                      {t('pipelines.copyLineageLink')}
                                     </button>
                                     <button
                                       className="px-2 py-0.5 rounded-sm border border-indigo-300 bg-white"
@@ -3715,15 +3714,15 @@ export default function Pipelines() {
                                         void resetLineageView(pipeline.id, selectedRun.id);
                                       }}
                                     >
-                                      Reset lineage view
+                                      {t('pipelines.resetLineageView')}
                                     </button>
                                   </div>
                                   <div className="mb-2 flex flex-wrap gap-2">
                                     <span className={`px-2 py-0.5 rounded-sm border ${(lineageByRunId[selectedRun.id].rootRunInView ?? false) ? 'border-emerald-300 bg-emerald-50 text-emerald-900' : 'border-amber-300 bg-amber-50 text-amber-900'}`}>
-                                      Root {(lineageByRunId[selectedRun.id].rootRunInView ?? false) ? 'loaded' : 'hidden by filters'}
+                                      {t('pipelines.root', { rootRunInView: (lineageByRunId[selectedRun.id].rootRunInView ?? false) ? 'loaded' : t('pipelines.hiddenByFilters') })}
                                     </span>
                                     <span className={`px-2 py-0.5 rounded-sm border ${(lineageByRunId[selectedRun.id].latestDescendantRunInView ?? false) ? 'border-emerald-300 bg-emerald-50 text-emerald-900' : 'border-amber-300 bg-amber-50 text-amber-900'}`}>
-                                      Latest retry {(lineageByRunId[selectedRun.id].latestDescendantRunInView ?? false) ? 'loaded' : 'hidden or unavailable'}
+                                      {t('pipelines.latestRetry', { latestDescendantRunInView: (lineageByRunId[selectedRun.id].latestDescendantRunInView ?? false) ? 'loaded' : t('pipelines.hiddenOrUnavailable') })}
                                     </span>
                                     <button
                                       className="px-2 py-0.5 rounded-sm border border-indigo-300 bg-white"
@@ -3740,9 +3739,9 @@ export default function Pipelines() {
                                         );
                                       }}
                                       disabled={!lineageByRunId[selectedRun.id].rootRunId}
-                                      title={!lineageByRunId[selectedRun.id].rootRunId ? 'No root run available for this lineage view' : undefined}
+                                      title={!lineageByRunId[selectedRun.id].rootRunId ? t('pipelines.rootUnavailable') : undefined}
                                     >
-                                      Go to root
+                                      {t('pipelines.goToRoot')}
                                     </button>
                                     <button
                                       className="px-2 py-0.5 rounded-sm border border-indigo-300 bg-white"
@@ -3759,14 +3758,14 @@ export default function Pipelines() {
                                         );
                                       }}
                                       disabled={!lineageByRunId[selectedRun.id].latestDescendantRunId}
-                                      title={!lineageByRunId[selectedRun.id].latestDescendantRunId ? 'Latest retry is unavailable for current direction/filter' : undefined}
+                                      title={!lineageByRunId[selectedRun.id].latestDescendantRunId ? t('pipelines.latestRetryUnavailable') : undefined}
                                     >
-                                      Go to latest retry
+                                      {t('pipelines.goToLatestRetry')}
                                     </button>
                                   </div>
                                   {(lineageByRunId[selectedRun.id].ancestorsTruncated || lineageByRunId[selectedRun.id].descendantsTruncated) && (
                                     <div className="mb-2 flex items-center gap-2">
-                                      <span className="text-xs text-indigo-800">Lineage truncated at depth {lineageByRunId[selectedRun.id].maxDepth ?? lineageDepthByRunId[selectedRun.id] ?? 20}</span>
+                                      <span className="text-xs text-indigo-800">{t('pipelines.lineageTruncatedAtDepth', { maxDepth: lineageByRunId[selectedRun.id].maxDepth ?? lineageDepthByRunId[selectedRun.id] ?? 20 })}</span>
                                       <button
                                         className="px-2 py-0.5 rounded-sm border border-indigo-300 bg-white"
                                         onClick={(e) => {
@@ -3786,10 +3785,10 @@ export default function Pipelines() {
                                           );
                                         }}
                                       >
-                                        {`Load to d${Math.min(
+                                        {t('pipelines.loadToD', { maxDepthCap: Math.min(
                                           tenantLineageDefaults.maxDepthCap ?? 200,
                                           lineageByRunId[selectedRun.id].nextRecommendedDepth ?? Math.min(tenantLineageDefaults.maxDepthCap ?? 200, (lineageDepthByRunId[selectedRun.id] ?? 20) + 20)
-                                        )}`}
+                                        ) })}
                                       </button>
                                     </div>
                                   )}
@@ -3808,7 +3807,7 @@ export default function Pipelines() {
                                         }}
                                         className="px-2 py-0.5 rounded-sm border border-indigo-300 bg-white"
                                       >
-                                        Ancestor {run.id.slice(0, 6)} (d{run.lineageDepth ?? -1})
+                                        {t('pipelines.ancestorD', { id: run.id.slice(0, 6), lineageDepth: run.lineageDepth ?? -1 })}
                                       </button>
                                     ))}
                                     {lineageByRunId[selectedRun.id].descendants.map((run) => (
@@ -3825,7 +3824,7 @@ export default function Pipelines() {
                                         }}
                                         className="px-2 py-0.5 rounded-sm border border-indigo-300 bg-white"
                                       >
-                                        Descendant {run.id.slice(0, 6)} (+{run.lineageDepth ?? 1})
+                                        {t('pipelines.descendant', { id: run.id.slice(0, 6), lineageDepth: run.lineageDepth ?? 1 })}
                                       </button>
                                     ))}
                                   </div>
@@ -3833,44 +3832,44 @@ export default function Pipelines() {
                               )}
                               {alertEvaluation && (
                                 <div className="flex flex-wrap gap-4 text-amber-800">
-                                  <span>Rules: <strong>{String(alertEvaluation.evaluatedRules ?? 0)}</strong></span>
-                                  <span>Matched: <strong>{String(alertEvaluation.matchedRules ?? 0)}</strong></span>
-                                  <span>Alerts: <strong>{String(alertEvaluation.firedAlerts ?? selectedRun.alertsFired ?? 0)}</strong></span>
-                                  <span>Cooldown: <strong>{String(alertEvaluation.cooldownSkipped ?? 0)}</strong></span>
+                                  <span>{t('pipelines.rules2')}{' '}<strong>{String(alertEvaluation.evaluatedRules ?? 0)}</strong></span>
+                                  <span>{t('pipelines.matched2')}{' '}<strong>{String(alertEvaluation.matchedRules ?? 0)}</strong></span>
+                                  <span>{t('pipelines.alerts3')}{' '}<strong>{String(alertEvaluation.firedAlerts ?? selectedRun.alertsFired ?? 0)}</strong></span>
+                                  <span>{t('pipelines.cooldown2')}{' '}<strong>{String(alertEvaluation.cooldownSkipped ?? 0)}</strong></span>
                                 </div>
                               )}
                               {selectedRun.errorMessage && (
-                                <div className="text-red-700">Error: {selectedRun.errorMessage}</div>
+                                <div className="text-red-700">{t('pipelines.error2', { errorMessage: selectedRun.errorMessage })}</div>
                               )}
                               {Array.isArray(executionLog) && executionLog.length > 0 && (
                                 <div>
-                                  <div className="font-semibold text-gray-800 mb-1">Execution Timeline</div>
+                                  <div className="font-semibold text-gray-800 mb-1">{t('pipelines.executionTimeline')}</div>
                                   <pre className="mt-1 max-h-28 overflow-auto rounded-sm bg-white border border-gray-200 p-2 text-[11px] text-gray-700">{executionLog.join('\n')}</pre>
                                 </div>
                               )}
                               {Array.isArray(moduleLogs) && moduleLogs.length > 0 && (
                                 <div className="space-y-2">
-                                  <div className="font-semibold text-gray-800">Module Logs</div>
+                                  <div className="font-semibold text-gray-800">{t('pipelines.moduleLogs')}</div>
                                   {moduleLogs.map((moduleLog, index) => (
                                     <div key={`${selectedRun.id}-log-${index}`} className="rounded-sm border border-gray-200 bg-white p-2">
                                       <div className="flex flex-wrap gap-3 mb-1 text-[11px]">
-                                        <span>Stage: <strong>{moduleLog.stage}</strong></span>
-                                        {moduleLog.order != null && <span>Order: <strong>{moduleLog.order}</strong></span>}
-                                        <span>Module: <strong>{moduleLog.moduleName || moduleLog.moduleVersionId || 'unknown'}</strong></span>
-                                        <span>Status: <strong>{moduleLog.success === false ? 'FAILED' : 'SUCCESS'}</strong></span>
-                                        {moduleLog.durationMs != null && <span>Duration: <strong>{moduleLog.durationMs} ms</strong></span>}
-                                        {moduleLog.exitCode != null && <span>Exit: <strong>{moduleLog.exitCode}</strong></span>}
+                                        <span>{t('pipelines.stage')}{' '}<strong>{moduleLog.stage}</strong></span>
+                                        {moduleLog.order != null && <span>{t('pipelines.order')}{' '}<strong>{moduleLog.order}</strong></span>}
+                                        <span>{t('pipelines.module')}{' '}<strong>{moduleLog.moduleName || moduleLog.moduleVersionId || 'unknown'}</strong></span>
+                                        <span>{t('pipelines.status2')}{' '}<strong>{moduleLog.success === false ? 'FAILED' : 'SUCCESS'}</strong></span>
+                                        {moduleLog.durationMs != null && <span>{t('pipelines.duration')}{' '}<strong>{moduleLog.durationMs} ms</strong></span>}
+                                        {moduleLog.exitCode != null && <span>{t('pipelines.exit')}{' '}<strong>{moduleLog.exitCode}</strong></span>}
                                       </div>
                                       {moduleLog.connector && (
                                         <div className="mb-2 rounded-sm border border-blue-100 bg-blue-50 px-2 py-1 text-[11px] text-blue-900">
-                                          <span className="mr-3">Connector: <strong>{moduleLog.connector.name || moduleLog.connector.id || 'unknown'}</strong></span>
-                                          {moduleLog.connector.connectorType && <span className="mr-3">Type: <strong>{moduleLog.connector.connectorType}</strong></span>}
-                                          {moduleLog.connector.direction && <span className="mr-3">Direction: <strong>{moduleLog.connector.direction}</strong></span>}
+                                          <span className="mr-3">{t('pipelines.connector')}{' '}<strong>{moduleLog.connector.name || moduleLog.connector.id || 'unknown'}</strong></span>
+                                          {moduleLog.connector.connectorType && <span className="mr-3">{t('pipelines.type')}{' '}<strong>{moduleLog.connector.connectorType}</strong></span>}
+                                          {moduleLog.connector.direction && <span className="mr-3">{t('pipelines.direction3')}{' '}<strong>{moduleLog.connector.direction}</strong></span>}
                                           {moduleLog.connector.topic && <span className="mr-3">Topic: <strong>{moduleLog.connector.topic}</strong></span>}
-                                          {moduleLog.connector.username && <span>User: <strong>{moduleLog.connector.username}</strong></span>}
+                                          {moduleLog.connector.username && <span>{t('pipelines.user')}{' '}<strong>{moduleLog.connector.username}</strong></span>}
                                         </div>
                                       )}
-                                      {moduleLog.error && <div className="text-red-700 mb-1">Error: {moduleLog.error}</div>}
+                                      {moduleLog.error && <div className="text-red-700 mb-1">{t('pipelines.error3', { error: moduleLog.error })}</div>}
                                       <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                                         <div>
                                           <div className="font-medium text-gray-700 mb-1">stdout</div>
@@ -3902,16 +3901,16 @@ export default function Pipelines() {
       ) : (
         <div className="card text-center py-12">
           <p className="text-gray-500 mb-4">
-            {pipelines.length > 0 ? 'No pipelines match this filter' : 'No pipelines yet'}
+            {pipelines.length > 0 ? t('pipelines.noPipelinesMatchFilter') : t('pipelines.noPipelinesYet')}
           </p>
           {pipelines.length === 0 && (
             <button
               onClick={() => setShowCreateModal(true)}
               className="btn-primary"
               disabled={!canWritePipelines}
-              title={!canWritePipelines ? 'You need pipeline write permission to create pipelines' : undefined}
+              title={!canWritePipelines ? t('pipelines.permissionCreatePipeline') : undefined}
             >
-              Create Your First Pipeline
+              {t('pipelines.createYourFirstPipeline')}
             </button>
           )}
         </div>
@@ -3920,30 +3919,30 @@ export default function Pipelines() {
       {tenantDefaultsConflict && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
           <div className="bg-white rounded-lg p-6 max-w-2xl w-full max-h-[90vh] overflow-y-auto">
-            <h2 className="text-xl font-bold mb-2">Tenant Defaults Conflict</h2>
+            <h2 className="text-xl font-bold mb-2">{t('pipelines.tenantDefaultsConflict')}</h2>
             <p className="text-sm text-gray-600 mb-4">
-              Another admin updated tenant defaults while you were saving from this lineage context.
+              {t('pipelines.anotherUserUpdatedDefaults')}
             </p>
             <div className="space-y-2 mb-4 max-h-80 overflow-auto pr-1">
               {TENANT_LINEAGE_FIELDS.map((field) => (
                 <div key={`tenant-defaults-conflict-${field}`} className="border border-gray-200 rounded-sm p-2">
                   <div className="text-xs font-semibold text-gray-700 mb-1">{field}</div>
                   <div className="text-xs text-gray-600 mb-2">
-                    <span className="mr-3">Latest: {String(tenantDefaultsConflict.latest[field])}</span>
-                    <span>Mine: {String(tenantDefaultsConflict.pending[field])}</span>
+                    <span className="mr-3">{t('pipelines.latest2', { latest: String(tenantDefaultsConflict.latest[field]) })}</span>
+                    <span>{t('pipelines.mine2', { pending: String(tenantDefaultsConflict.pending[field]) })}</span>
                   </div>
                   <div className="flex gap-2">
                     <button
                       className={`px-2 py-0.5 rounded-sm border ${tenantDefaultsConflict.mergeChoice[field] === 'LATEST' ? 'border-indigo-500 bg-indigo-100 text-indigo-900' : 'border-gray-300 bg-white text-gray-700'}`}
                       onClick={() => setTenantDefaultsConflict((prev) => prev ? ({ ...prev, mergeChoice: { ...prev.mergeChoice, [field]: 'LATEST' } }) : prev)}
                     >
-                      Use latest
+                      {t('pipelines.useLatest')}
                     </button>
                     <button
                       className={`px-2 py-0.5 rounded-sm border ${tenantDefaultsConflict.mergeChoice[field] === 'MINE' ? 'border-indigo-500 bg-indigo-100 text-indigo-900' : 'border-gray-300 bg-white text-gray-700'}`}
                       onClick={() => setTenantDefaultsConflict((prev) => prev ? ({ ...prev, mergeChoice: { ...prev.mergeChoice, [field]: 'MINE' } }) : prev)}
                     >
-                      Use mine
+                      {t('pipelines.useMine')}
                     </button>
                   </div>
                 </div>
@@ -3955,14 +3954,14 @@ export default function Pipelines() {
                 onClick={() => setTenantDefaultsConflict(null)}
                 className="px-4 py-2 border border-gray-300 rounded-md text-gray-700 hover:bg-gray-50"
               >
-                Close
+                {t('common.close')}
               </button>
               <button
                 type="button"
                 onClick={resolveTenantDefaultsConflictUseLatest}
                 className="px-4 py-2 border border-gray-300 rounded-md text-gray-700 hover:bg-gray-50"
               >
-                Use Latest
+                {t('pipelines.useLatest2')}
               </button>
               <button
                 type="button"
@@ -3970,7 +3969,7 @@ export default function Pipelines() {
                 onClick={() => { void resolveTenantDefaultsConflictReapplyMine(); }}
                 className="px-4 py-2 border border-gray-300 rounded-md text-gray-700 hover:bg-gray-50"
               >
-                Reapply Mine
+                {t('pipelines.reapplyMine')}
               </button>
               <button
                 type="button"
@@ -3978,7 +3977,7 @@ export default function Pipelines() {
                 onClick={() => { void resolveTenantDefaultsConflictSaveMerged(); }}
                 className="btn-primary"
               >
-                Merge And Save
+                {t('pipelines.mergeAndSave')}
               </button>
             </div>
           </div>
@@ -3988,10 +3987,10 @@ export default function Pipelines() {
       {showCreateModal && canWritePipelines && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
           <div className="bg-white rounded-lg p-6 max-w-md w-full max-h-[90vh] overflow-y-auto">
-            <h2 className="text-xl font-bold mb-4">Create Pipeline</h2>
+            <h2 className="text-xl font-bold mb-4">{t('pipelines.createPipeline')}</h2>
             <form onSubmit={handleCreatePipeline}>
               <div className="mb-4">
-                <label className="block text-sm font-medium text-gray-700 mb-1">Name</label>
+                <label className="block text-sm font-medium text-gray-700 mb-1">{t('common.name')}</label>
                 <input
                   type="text"
                   value={newPipelineName}
@@ -4002,7 +4001,7 @@ export default function Pipelines() {
                 />
               </div>
               <div className="mb-4">
-                <label className="block text-sm font-medium text-gray-700 mb-1">Description</label>
+                <label className="block text-sm font-medium text-gray-700 mb-1">{t('common.description')}</label>
                 <textarea
                   value={newPipelineDescription}
                   onChange={(e) => setNewPipelineDescription(e.target.value)}
@@ -4016,10 +4015,10 @@ export default function Pipelines() {
                   onClick={() => setShowCreateModal(false)}
                   className="px-4 py-2 border border-gray-300 rounded-md text-gray-700 hover:bg-gray-50"
                 >
-                  Cancel
+                  {t('common.cancel')}
                 </button>
                 <button type="submit" disabled={creating} className="btn-primary">
-                  {creating ? 'Creating…' : 'Create'}
+                  {creating ? t('pipelines.creating') : t('common.create')}
                 </button>
               </div>
             </form>

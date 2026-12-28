@@ -189,6 +189,7 @@ function SidebarInner({
   onLogout,
   onNavClick,
 }: SidebarProps) {
+  const { t } = useTranslation();
   const currentTenant = tenantContexts.find((c) => c.tenantId === selectedTenantId);
 
   /**
@@ -210,7 +211,7 @@ function SidebarInner({
           </div>
           <div>
             <span className="text-sm font-bold text-slate-900 dark:text-slate-100 leading-none">DataTurntable</span>
-            <span className="block text-[10px] text-slate-400 dark:text-slate-500 font-normal leading-tight mt-0.5">Data Platform</span>
+            <span className="block text-[10px] text-slate-400 dark:text-slate-500 font-normal leading-tight mt-0.5">{t('nav.dataPlatform')}</span>
           </div>
         </Link>
       </div>
@@ -219,7 +220,7 @@ function SidebarInner({
       {tenantContexts.length > 0 && (
         <div className="px-3 py-3 border-b border-slate-200 dark:border-slate-800">
           <p className="text-[10px] uppercase tracking-wider font-semibold text-slate-400 dark:text-slate-500 mb-1.5 px-1">
-            Workspace
+            {t('nav.workspace')}
           </p>
           {tenantContexts.length === 1 ? (
             <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800">
@@ -229,7 +230,7 @@ function SidebarInner({
                 </span>
               </div>
               <span className="text-sm font-medium text-slate-700 dark:text-slate-200 truncate">
-                {currentTenant?.tenantName ?? 'Tenant'}
+                {currentTenant?.tenantName ?? t('nav.tenant')}
               </span>
             </div>
           ) : (
@@ -321,7 +322,7 @@ function SidebarInner({
           <div className="flex-1 min-w-0">
             <p className="text-xs font-medium text-slate-700 dark:text-slate-200 truncate leading-tight">{userDisplayName}</p>
             {isSuperadmin && (
-              <p className="text-[10px] text-amber-600 dark:text-amber-400 font-medium">Superadmin</p>
+              <p className="text-[10px] text-amber-600 dark:text-amber-400 font-medium">{t('nav.superadmin')}</p>
             )}
           </div>
           <button
@@ -459,7 +460,7 @@ export default function Layout({ children }: LayoutProps) {
           <button
             onClick={() => setSidebarOpen(true)}
             className="text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200 transition-colors"
-            aria-label="Open menu"
+            aria-label={t('nav.openMenu')}
           >
             <svg className="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
               <path d="M3 12h18M3 6h18M3 18h18" />

@@ -803,8 +803,8 @@ Change against version 1.1: **=** unchanged, **~** wording changed (idea kept), 
 | UI-11 | ~ | Moved to MVP (implemented). | Done |
 | UI-12 – UI-14 | = | | Done |
 | UI-15, UI-16, UI-18, UI-19 | + | Single UI, Grafana for users, system area, in-app docs. | Open |
-| UI-17 | + | Component activity. | Partial (audit history and immutable notes in tenant, connector and role edit dialogs; remaining component pages open) |
-| UI-20 | + | UI texts exist in English and German. | Partial (locale files complete and checked by a test; the pipeline editor's step choices are translated, most of its other labels and the alert rule form are still hard-coded in English) |
+| UI-17 | + | Component activity. | Done (tabs in the edit dialogs of tenants, connectors, roles and alert channels; an activity dialog for pipelines, modules, memberships, API keys, data tables, metadata types and objects). Dashboards live in Grafana and have none; connections follow with CON-09 |
+| UI-20 | + | UI texts exist in English and German. | Done (`i18n.test.ts`: both languages have the same keys and placeholders, every used key exists, and no component contains text that bypasses the translations, checked on the syntax tree). Codes such as run states and messages from the API are English |
 | UI-21 | + | Accessibility. | Open |
 | API-01, API-02 | ~ | API-02 names the data API path. | Done |
 | API-03 | ~ | Browser session via cookie for reverse-proxy authentication. | Done (HttpOnly cookie with a custom-header CSRF check and sliding renewal up to 12 hours; bearer tokens and API keys for machine clients; other components are not behind this session, see IAM-09) |
@@ -831,11 +831,11 @@ Change against version 1.1: **=** unchanged, **~** wording changed (idea kept), 
 | IAM-11 | + | Break-glass passwords. | Done (process-configured local password policy with explicit account UUID allowlist; invalid restricted settings fail startup; OIDC unaffected. No UI policy editor.) |
 | IAM-14 | + | Former FR-004. | Done (authorization version in the token; changes invalidate sessions) |
 | IAM-15 | + | Former FR-002/FR-027. | Partial (explanation API `AuthorizationResource`; used in the Users page) |
-| AUD-01 | + | Paper-trail requirement (extends NFR-S5). | Partial (create/update/delete of pipelines, connectors, tenants, users, memberships, roles, secrets, API keys, alert channels; run trigger/cancel/retry; login success/failure; retention deletions; no deployment/backup events) |
+| AUD-01 | + | Paper-trail requirement (extends NFR-S5). | Partial (every create/update/delete in the management API, connector start/stop/clone/retry, run trigger/cancel/retry, logins, retention deletions, Grafana synchronisation; no permission denials, automatic expiry, deployment or backup events) |
 | AUD-02, AUD-04 | + | | Open (no system-scope data-access auditing; the record is written in the caller's transaction where there is one, but not every action has one, and there is no intent/outcome pair for actions outside the database) |
 | AUD-03 | + | | Partial (time, actor id and name snapshot, address, user agent, action, target type and id, tenant, outcome, source `api`/`system`, correlation id, redacted metadata. Missing: actor type, authentication method and session, target name snapshot and parent, scope, structured before/after, reason) |
 | AUD-05 | + | | Partial (hash chain over all records with `GET /api/internal/v1/audit/verify` and a "Verify chain" action in the UI; PostgreSQL refuses `UPDATE` on `audit_events`. A database superuser can still drop the trigger and rewrite the chain from the tampered record on; an external anchor for the head hash is not built. Records older than the chain are reported as unchained) |
-| AUD-06 | + | | Partial (immutable notes on an audit record and standalone on a component, `audit.note:write`, audited; shown and added in the audit page. Activity tabs on tenant, connector and role edit dialogs; other component pages remain open, UI-17) |
+| AUD-06 | + | | Partial (immutable notes on an audit record and standalone on a component, `audit.note:write`, audited; shown and added in the audit page. and in the activity view of every component, UI-17) |
 | AUD-07 | + | | Partial (`GET /api/internal/v1/audit`: time range, actor, action, target, tenant, outcome, full text, paging; CSV/JSON export that is itself audited; UI page `/audit`; no saved filters, no filter by source) |
 | AUD-08 | + | | Done (`audit:read` within a tenant; the installation-wide view needs a platform administrator) |
 | AUD-09, AUD-10 | + | | Open (installation-wide retention days exist, see OPS-07/STR-07; no minimum, no export before deletion, no forwarding) |

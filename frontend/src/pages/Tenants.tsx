@@ -111,7 +111,7 @@ export default function Tenants() {
       setNewTenantName('');
       setNewTenantParentId('');
       await fetchTenants(searchQuery.trim() || undefined);
-      showToast('Tenant created successfully', 'success');
+      showToast(t('tenants.tenantCreated'), 'success');
     } catch (err: unknown) {
       const errorMsg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error || 'Failed to create tenant';
       setError(errorMsg);
@@ -157,7 +157,7 @@ export default function Tenants() {
       setShowEditModal(false);
       setEditingTenant(null);
       setNewTenantName('');
-      showToast('Tenant updated', 'success');
+      showToast(t('tenants.tenantUpdated'), 'success');
     } catch (err) {
       const message = (err as { response?: { data?: { error?: string } } })?.response?.data?.error;
       setError(message || t('tenants.quotaSaveFailed'));
@@ -179,7 +179,7 @@ export default function Tenants() {
     const rootCount = tenants.length;
 
     if (isRoot && rootCount <= 1) {
-      showToast('Cannot delete the last root tenant', 'error');
+      showToast(t('tenants.cannotDeleteLastRoot'), 'error');
       return;
     }
 
@@ -188,10 +188,10 @@ export default function Tenants() {
       await api.deleteTenant(tenantId);
       await fetchTenants(searchQuery.trim() || undefined);
       setConfirmDeleteId(null);
-      showToast('Tenant deleted', 'success');
+      showToast(t('tenants.tenantDeleted'), 'success');
     } catch (err) {
       console.error('Error deleting tenant:', err);
-      showToast('Failed to delete tenant', 'error');
+      showToast(t('tenants.failedDeleteTenant'), 'error');
     } finally {
       setDeletingId(null);
     }
@@ -205,9 +205,9 @@ export default function Tenants() {
     setSwitchingTenantId(tenantId);
     try {
       await switchTenant(tenantId);
-      showToast('Switched tenant', 'success');
+      showToast(t('tenants.switchedTenant'), 'success');
     } catch {
-      showToast('Failed to switch tenant', 'error');
+      showToast(t('tenants.failedToSwitchTenant'), 'error');
     } finally {
       setSwitchingTenantId(null);
     }
@@ -248,14 +248,14 @@ export default function Tenants() {
                   <button
                     onClick={() => setExpandedTenantIds((prev) => ({ ...prev, [tenant.id]: !isExpanded }))}
                     className="text-xs px-1.5 py-0.5 rounded-sm border border-gray-300 text-gray-600 hover:bg-gray-50"
-                    title={isExpanded ? 'Collapse subtree' : 'Expand subtree'}
+                    title={isExpanded ? t('tenants.collapseSubtree') : t('tenants.expandSubtree')}
                   >
                     {isExpanded ? '−' : '+'}
                   </button>
                 )}
                 <h3 className="text-lg font-semibold">{tenant.name}</h3>
                 {isCurrentTenant && (
-                  <span className="px-2 py-0.5 text-xs rounded-sm bg-primary-100 text-primary-700">Current</span>
+                  <span className="px-2 py-0.5 text-xs rounded-sm bg-primary-100 text-primary-700">{t('tenants.current')}</span>
                 )}
               </div>
               <p className="text-sm text-gray-500">ID: {tenant.id}</p>
@@ -267,26 +267,26 @@ export default function Tenants() {
                   disabled={switchingTenantId === tenant.id}
                   className="btn-secondary text-sm"
                 >
-                  {switchingTenantId === tenant.id ? 'Switching…' : 'Switch'}
+                  {switchingTenantId === tenant.id ? t('tenants.switching') : t('tenants.switch')}
                 </button>
               )}
               <button
                 onClick={() => openCreateModal(tenant.id)}
                 className="text-green-600 hover:text-green-700 text-sm"
-                title="Add sub-tenant"
+                title={t('tenants.addSubTenant')}
               >
-                + Add
+                {t('tenants.add')}
               </button>
-              <button onClick={() => handleEditTenant(tenant)} className="btn-secondary text-sm">Edit</button>
+              <button onClick={() => handleEditTenant(tenant)} className="btn-secondary text-sm">{t('common.edit')}</button>
               {confirmDeleteId === tenant.id ? (
                 <div className="flex items-center space-x-2">
-                  <span className="text-xs text-gray-500">Delete?</span>
+                  <span className="text-xs text-gray-500">{t('tenants.delete')}</span>
                   <button
                     onClick={() => handleDeleteTenant(tenant.id)}
                     disabled={deletingId === tenant.id}
                     className="text-red-600 hover:text-red-700 text-sm"
                   >
-                    {deletingId === tenant.id ? 'Deleting…' : 'Yes'}
+                    {deletingId === tenant.id ? t('tenants.deleting') : t('common.yes')}
                   </button>
                   <button
                     onClick={() => setConfirmDeleteId(null)}
@@ -300,7 +300,7 @@ export default function Tenants() {
                   onClick={() => setConfirmDeleteId(tenant.id)}
                   className="text-red-600 hover:text-red-700 text-sm"
                 >
-                  Delete
+                  {t('common.delete')}
                 </button>
               )}
             </div>
@@ -318,7 +318,7 @@ export default function Tenants() {
   if (!canManageTenants) {
     return (
       <div className="px-4 py-6">
-        <p className="text-gray-500">Access denied. Tenant management permissions are required.</p>
+        <p className="text-gray-500">{t('tenants.permissionDenied')}</p>
       </div>
     );
   }
@@ -337,7 +337,7 @@ export default function Tenants() {
       {tenantContexts.length > 0 && (
         <div className="mb-4 rounded-sm border border-slate-200 bg-slate-50 px-4 py-3 flex flex-wrap items-center gap-3">
           <span className="text-sm font-medium text-slate-700">
-            Current tenant: <strong>{currentTenantName}</strong>
+            {t('tenants.currentTenant')}{' '}<strong>{currentTenantName}</strong>
           </span>
           <select
             value={selectedTenantId || ''}
@@ -349,7 +349,7 @@ export default function Tenants() {
             ))}
           </select>
           {switchingTenantId && (
-            <span className="text-xs text-slate-500">Switching…</span>
+            <span className="text-xs text-slate-500">{t('tenants.switching')}</span>
           )}
         </div>
       )}
@@ -406,8 +406,8 @@ export default function Tenants() {
         </div>
       ) : tenants.length === 0 ? (
         <div className="card text-center py-12">
-          <p className="text-gray-500 mb-4">No tenants yet.</p>
-          <button onClick={() => openCreateModal()} className="btn-primary">Create First Tenant</button>
+          <p className="text-gray-500 mb-4">{t('tenants.noTenantsYet2')}</p>
+          <button onClick={() => openCreateModal()} className="btn-primary">{t('tenants.createFirstTenant')}</button>
         </div>
       ) : (
         <div>
@@ -419,13 +419,13 @@ export default function Tenants() {
       {showCreateModal && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
           <div className="bg-white rounded-lg p-6 max-w-md w-full max-h-[90vh] overflow-y-auto">
-            <h2 className="text-xl font-bold mb-4">Create Tenant</h2>
+            <h2 className="text-xl font-bold mb-4">{t('tenants.createTenant')}</h2>
             {error && (
               <div className="mb-3 rounded-sm border border-red-200 bg-red-50 px-3 py-2 text-red-700 text-sm">{error}</div>
             )}
             <form onSubmit={handleCreateTenant}>
               <div className="mb-4">
-                <label className="block text-sm font-medium text-gray-700 mb-1">Tenant Name <span className="text-red-500">*</span></label>
+                <label className="block text-sm font-medium text-gray-700 mb-1">{t('tenants.tenantName2')}{' '}<span className="text-red-500">*</span></label>
                 <input
                   type="text"
                   value={newTenantName}
@@ -436,13 +436,13 @@ export default function Tenants() {
                 />
               </div>
               <div className="mb-4">
-                <label className="block text-sm font-medium text-gray-700 mb-1">Parent Tenant</label>
+                <label className="block text-sm font-medium text-gray-700 mb-1">{t('tenants.parentTenant')}</label>
                 <select
                   value={newTenantParentId}
                   onChange={(e) => setNewTenantParentId(e.target.value)}
                   className="input w-full"
                 >
-                  <option value="">— no parent (root tenant) —</option>
+                  <option value="">{t('tenants.noParentRootTenant')}</option>
                   {tenantOptions.map((opt) => (
                     <option key={opt.id} value={opt.id}>{opt.name}</option>
                   ))}
@@ -469,12 +469,12 @@ export default function Tenants() {
       {showEditModal && editingTenant && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
           <div className="bg-white rounded-lg p-6 max-w-md w-full max-h-[90vh] overflow-y-auto">
-            <h2 className="text-xl font-bold mb-4">Edit Tenant</h2>
+            <h2 className="text-xl font-bold mb-4">{t('tenants.editTenant')}</h2>
             {error && <p role="alert" className="mb-3 text-red-700">{error}</p>}
             <ComponentTabs tenantId={editingTenant.id} resourceType="tenant" resourceId={editingTenant.id} onClose={() => setShowEditModal(false)}>
             <form onSubmit={handleUpdateTenant}>
               <div className="mb-4">
-                <label className="block text-sm font-medium text-gray-700 mb-1">Tenant Name <span className="text-red-500">*</span></label>
+                <label className="block text-sm font-medium text-gray-700 mb-1">{t('tenants.tenantName2')}{' '}<span className="text-red-500">*</span></label>
                 <input
                   type="text"
                   value={newTenantName}

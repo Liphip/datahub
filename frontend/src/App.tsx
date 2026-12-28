@@ -1,4 +1,6 @@
 import { Component, lazy, Suspense, useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import i18n from './i18n';
 import type { ErrorInfo, ReactNode } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router';
 import { useAuthStore } from './stores/auth';
@@ -41,7 +43,7 @@ class ErrorBoundary extends Component<
       return (
         <div className="min-h-screen flex items-center justify-center bg-gray-50">
           <div className="max-w-md text-center p-8">
-            <h1 className="text-xl font-bold text-gray-900 mb-2">Something went wrong</h1>
+            <h1 className="text-xl font-bold text-gray-900 mb-2">{i18n.t('app.somethingWentWrong')}</h1>
             <p className="text-sm text-gray-500 mb-4">{this.state.error?.message}</p>
             <button
               onClick={() => {
@@ -50,7 +52,7 @@ class ErrorBoundary extends Component<
               }}
               className="px-4 py-2 bg-primary-600 text-white rounded-sm hover:bg-primary-700 text-sm"
             >
-              Go to Dashboard
+              {i18n.t('app.goToDashboard')}
             </button>
           </div>
         </div>
@@ -102,6 +104,7 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
  * Implements `App` for this source unit.
  */
 function App() {
+  const { t } = useTranslation();
   const [apiAvailable, setApiAvailable] = useState(true);
   const [apiStatusMessage, setApiStatusMessage] = useState('');
   const checkAuth = useAuthStore((state) => state.checkAuth);
@@ -119,7 +122,7 @@ function App() {
       const detail = (event as CustomEvent<{ available: boolean; message?: string }>).detail;
       if (!detail) return;
       setApiAvailable(detail.available);
-      setApiStatusMessage(detail.message || 'API connection issue detected');
+      setApiStatusMessage(detail.message || t('app.apiConnectionIssueDetected'));
     };
 
     /**
@@ -127,7 +130,7 @@ function App() {
      */
     const onOffline = () => {
       setApiAvailable(false);
-      setApiStatusMessage('Network offline. Reconnect to continue syncing data.');
+      setApiStatusMessage(t('app.networkOfflineReconnectToContinue'));
     };
 
     /**
@@ -147,19 +150,19 @@ function App() {
       window.removeEventListener('offline', onOffline);
       window.removeEventListener('online', onOnline);
     };
-  }, []);
+  }, [t]);
 
   return (
     <ErrorBoundary>
     <BrowserRouter>
       {!apiAvailable && (
         <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2 text-sm flex items-center justify-between">
-          <span>{apiStatusMessage || 'API unavailable. Some data may be outdated.'}</span>
+          <span>{apiStatusMessage || t('app.apiUnavailableSomeDataMayBeOutdated')}</span>
           <button
             onClick={() => window.location.reload()}
             className="ml-4 px-2 py-1 rounded-sm border border-amber-400 hover:bg-amber-100"
           >
-            Retry
+            {t('common.retry')}
           </button>
         </div>
       )}
@@ -172,7 +175,7 @@ function App() {
           element={
             <ProtectedRoute>
               <Layout>
-                <Suspense fallback={<div className="min-h-[16rem] flex items-center justify-center text-sm text-slate-500">Loading workspace…</div>}>
+                <Suspense fallback={<div className="min-h-[16rem] flex items-center justify-center text-sm text-slate-500">{t('app.loadingWorkspace')}</div>}>
                 <Routes>
                   <Route path="/" element={<Dashboard />} />
                   <Route path="/modules" element={<Modules />} />

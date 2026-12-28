@@ -72,8 +72,9 @@ function MiniSparkline({
   buckets: PipelineRunSummary['trendBuckets'];
   height?: number;
 }) {
+  const { t } = useTranslation();
   const max = Math.max(1, ...buckets.map((b) => b.totalRuns));
-  if (buckets.length === 0) return <div className="text-xs text-slate-400">No data</div>;
+  if (buckets.length === 0) return <div className="text-xs text-slate-400">{t('dashboard.noData')}</div>;
   return (
     <div className="flex items-end gap-px" style={{ height }}>
       {buckets.map((b, i) => {
@@ -92,7 +93,7 @@ function MiniSparkline({
             key={i}
             className={`flex-1 rounded-t ${bg} min-h-[2px]`}
             style={{ height: `${Math.max(8, Math.round(ratio * 100))}%` }}
-            title={`${new Date(b.bucketStart).toLocaleString()} · ${b.totalRuns} runs (${b.failedRuns} failed)`}
+            title={t('dashboard.runsFailed', { bucketStart: new Date(b.bucketStart).toLocaleString(), totalRuns: b.totalRuns, failedRuns: b.failedRuns })}
           />
         );
       })}
@@ -386,13 +387,13 @@ export default function Dashboard() {
               to="/pipelines"
               className="px-4 py-2 bg-white text-primary-700 rounded-lg hover:bg-primary-50 transition-colors font-medium text-sm shadow-xs"
             >
-              + New Pipeline
+              {t('dashboard.newPipeline')}
             </Link>
             <Link
               to="/modules"
               className="px-4 py-2 bg-white/10 hover:bg-white/20 border border-white/20 text-white rounded-lg transition-colors font-medium text-sm"
             >
-              + New Module
+              {t('dashboard.newModule')}
             </Link>
           </div>
         </div>
@@ -407,7 +408,7 @@ export default function Dashboard() {
       {/* ── Multi-tenant overview (only when user has multiple tenants) ──────── */}
       {tenantContexts.length > 1 && (
         <section>
-          <SectionHeading>All Workspaces</SectionHeading>
+          <SectionHeading>{t('dashboard.allWorkspaces')}</SectionHeading>
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
             {tenantStats.map((ts) => {
               const isSelected = ts.tenantId === tenantId;
@@ -441,12 +442,12 @@ export default function Dashboard() {
                         onClick={() => handleSwitchTenant(ts.tenantId)}
                         className="text-xs text-primary-600 dark:text-primary-400 hover:underline"
                       >
-                        Switch →
+                        {t('dashboard.switch')}
                       </button>
                     )}
                     {isSelected && (
                       <span className="text-xs bg-primary-100 dark:bg-primary-900/40 text-primary-700 dark:text-primary-300 px-2 py-0.5 rounded-full font-medium">
-                        Active
+                        {t('common.active')}
                       </span>
                     )}
                   </div>
@@ -465,20 +466,20 @@ export default function Dashboard() {
                         </div>
                         <div className="text-center">
                           <p className="text-lg font-bold text-emerald-600 dark:text-emerald-400">{ts.activePipelineCount}</p>
-                          <p className="text-[10px] text-slate-400 uppercase tracking-wide">Active</p>
+                          <p className="text-[10px] text-slate-400 uppercase tracking-wide">{t('common.active')}</p>
                         </div>
                         <div className="text-center">
                           <p className={`text-lg font-bold ${rateColor(ts.successRate)}`}>
                             {fmtRate(ts.successRate)}
                           </p>
-                          <p className="text-[10px] text-slate-400 uppercase tracking-wide">Success</p>
+                          <p className="text-[10px] text-slate-400 uppercase tracking-wide">{t('common.success')}</p>
                         </div>
                       </div>
 
                       {ts.trendBuckets.length > 0 && (
                         <div className="border-t border-slate-100 dark:border-slate-800 pt-3">
                           <MiniSparkline buckets={ts.trendBuckets} height={24} />
-                          <p className="text-[10px] text-slate-400 mt-1">24h trend · {ts.totalRuns} runs</p>
+                          <p className="text-[10px] text-slate-400 mt-1">{t('dashboard.n24hTrendRuns', { totalRuns: ts.totalRuns })}</p>
                         </div>
                       )}
                     </>
@@ -494,43 +495,43 @@ export default function Dashboard() {
       <section>
         {tenantContexts.length > 1 && (
           <SectionHeading>
-            {currentTenantName} — Overview
+            {t('dashboard.overview2', { currentTenantName })}
           </SectionHeading>
         )}
         <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-4">
           <StatCard
-            label="Total Pipelines"
+            label={t('dashboard.totalPipelines')}
             value={summaryLoading ? '–' : pipelines.length}
             colorClass="text-slate-800 dark:text-slate-100"
             accentClass="from-slate-300 to-slate-400"
           />
           <StatCard
-            label="Active"
+            label={t('common.active')}
             value={summaryLoading ? '–' : activePipelines}
             colorClass="text-emerald-600 dark:text-emerald-400"
             accentClass="from-emerald-400 to-emerald-600"
           />
           <StatCard
-            label="Running Now"
+            label={t('dashboard.runningNow')}
             value={summaryLoading ? '–' : runningPipelines.length}
             colorClass={runningPipelines.length > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-slate-500'}
             accentClass={runningPipelines.length > 0 ? 'from-amber-400 to-amber-600' : 'from-slate-200 to-slate-300'}
           />
           <StatCard
-            label="Failed (latest)"
+            label={t('dashboard.failedLatest')}
             value={summaryLoading ? '–' : problematicPipelines.length}
             colorClass={problematicPipelines.length > 0 ? 'text-red-600 dark:text-red-400' : 'text-slate-500'}
             accentClass={problematicPipelines.length > 0 ? 'from-red-400 to-red-600' : 'from-slate-200 to-slate-300'}
           />
           <StatCard
-            label="Success Rate"
+            label={t('dashboard.successRate')}
             value={summaryLoading ? '–' : fmtRate(summary?.successRate)}
             sub={`${reliabilityWindow === 1 ? 'last hour' : reliabilityWindow === 24 ? 'last 24h' : 'last 7 days'}`}
             colorClass={rateColor(summary?.successRate)}
             accentClass="from-primary-400 to-primary-600"
           />
           <StatCard
-            label="Avg Duration"
+            label={t('dashboard.avgDuration')}
             value={summaryLoading ? '–' : fmt(summary?.avgDurationMs)}
             colorClass="text-slate-700 dark:text-slate-200"
             accentClass="from-violet-400 to-violet-600"
@@ -547,16 +548,16 @@ export default function Dashboard() {
               <div className="flex items-center gap-3">
                 {lastRefreshed && (
                   <span className="text-[10px] text-slate-400">
-                    Updated {lastRefreshed.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+                    {t('dashboard.updated', { lastRefreshed: lastRefreshed.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) })}
                   </span>
                 )}
                 <Link to="/pipelines" className="text-xs text-primary-600 dark:text-primary-400 hover:underline">
-                  View all →
+                  {t('dashboard.viewAll2')}
                 </Link>
               </div>
             }
           >
-            Recent Pipeline Runs
+            {t('dashboard.recentPipelineRuns')}
           </SectionHeading>
 
           {runsLoading ? (
@@ -574,7 +575,7 @@ export default function Dashboard() {
               </div>
               <p className="text-sm text-slate-500">{t('dashboard.noPipelineRunsYet')}</p>
               <Link to="/pipelines" className="mt-3 inline-block text-sm text-primary-600 dark:text-primary-400 hover:underline">
-                Create your first pipeline →
+                {t('dashboard.createYourFirstPipeline')}
               </Link>
             </div>
           ) : (
@@ -635,21 +636,21 @@ export default function Dashboard() {
 
             <div className="grid grid-cols-2 gap-3 text-sm mb-4">
               <div>
-                <p className="text-xs text-slate-500 dark:text-slate-400">Total Runs</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">{t('dashboard.totalRuns')}</p>
                 <p className="font-semibold text-slate-800 dark:text-slate-100">{summary?.totalRuns ?? 0}</p>
               </div>
               <div>
-                <p className="text-xs text-slate-500 dark:text-slate-400">Success Rate</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">{t('dashboard.successRate')}</p>
                 <p className={`font-semibold ${rateColor(summary?.successRate)}`}>
                   {fmtRate(summary?.successRate)}
                 </p>
               </div>
               <div>
-                <p className="text-xs text-slate-500 dark:text-slate-400">Failures</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">{t('dashboard.failures')}</p>
                 <p className="font-semibold text-slate-800 dark:text-slate-100">{summary?.failedRuns ?? 0}</p>
               </div>
               <div>
-                <p className="text-xs text-slate-500 dark:text-slate-400">In-flight</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">{t('dashboard.inFlight2')}</p>
                 <p className={`font-semibold ${(summary?.inFlightRuns ?? 0) > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-slate-800 dark:text-slate-100'}`}>
                   {summary?.inFlightRuns ?? 0}
                 </p>
@@ -660,7 +661,7 @@ export default function Dashboard() {
             <div className="rounded-lg border border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 p-2">
               <MiniSparkline buckets={summary?.trendBuckets ?? []} height={48} />
               <div className="flex items-center justify-between text-[10px] text-slate-400 mt-1">
-                <span>{reliabilityWindow === 1 ? 'Last hour' : reliabilityWindow === 24 ? 'Last 24 hours' : 'Last 7 days'}</span>
+                <span>{reliabilityWindow === 1 ? t('dashboard.lastHour') : reliabilityWindow === 24 ? t('dashboard.last24Hours') : t('dashboard.last7Days')}</span>
                 <span className="flex items-center gap-2">
                   <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-emerald-400 inline-block" />ok</span>
                   <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-amber-400 inline-block" />some</span>
@@ -703,7 +704,7 @@ export default function Dashboard() {
                   to="/pipelines?health=PROBLEMATIC"
                   className="btn-secondary block text-center text-sm mt-3"
                 >
-                  View problem view
+                  {t('dashboard.viewProblemView')}
                 </Link>
               )}
             </div>
@@ -716,12 +717,12 @@ export default function Dashboard() {
             </h2>
             <div className="grid grid-cols-2 gap-2">
               {[
-                { label: 'New Module', href: '/modules', primary: true },
-                { label: 'New Pipeline', href: '/pipelines', primary: false },
-                { label: 'Add Connector', href: '/connectors', primary: false },
-                { label: 'View Data', href: '/data', primary: false },
-                { label: 'Alerts', href: '/alerts', primary: false },
-                { label: 'Users', href: '/users', primary: false },
+                { label: t('dashboard.newModule2'), href: '/modules', primary: true },
+                { label: t('dashboard.newPipeline2'), href: '/pipelines', primary: false },
+                { label: t('dashboard.addConnector'), href: '/connectors', primary: false },
+                { label: t('dashboard.viewData'), href: '/data', primary: false },
+                { label: t('dashboard.alerts'), href: '/alerts', primary: false },
+                { label: t('dashboard.users'), href: '/users', primary: false },
               ].map((item) => (
                 <Link
                   key={item.href}
@@ -744,7 +745,7 @@ export default function Dashboard() {
               <SectionHeading
                 action={
                   <Link to="/pipelines" className="text-xs text-primary-600 dark:text-primary-400 hover:underline">
-                    All →
+                    {t('dashboard.all')}
                   </Link>
                 }
               >

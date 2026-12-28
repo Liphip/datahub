@@ -352,7 +352,7 @@ export default function Alerts() {
                             <button
                               onClick={() => copyChannelId(channel.id)}
                               className="ml-1 text-slate-500 hover:text-slate-800"
-                              title="Copy channel ID"
+                              title={t('alerts.copyChannelId')}
                             >
                               {copiedChannelId === channel.id ? '✓' : '⎘'}
                             </button>
@@ -483,13 +483,13 @@ export default function Alerts() {
                 >
                   <option value="WEBHOOK">Webhook</option>
                   <option value="SLACK">Slack</option>
-                  <option value="EMAIL">Email</option>
+                  <option value="EMAIL">{t('alerts.email')}</option>
                   <option value="REST">REST</option>
                   <option value="MQTT">MQTT</option>
                 </select>
               </div>
               <div className="mb-4 rounded-sm border border-slate-200 p-3">
-                <label className="block text-sm font-medium text-slate-700 mb-2">{newChannelType} Configuration</label>
+                <label className="block text-sm font-medium text-slate-700 mb-2">{t('alerts.configuration', { newChannelType })}</label>
                 <div className="space-y-3">
                   {(channelConfigSchema[newChannelType] || []).map((field) => (
                     <div key={field.key}>

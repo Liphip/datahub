@@ -118,6 +118,7 @@ const NODE_ICON: Record<NodeType, string> = {
  * Implements `DagNode` for this source unit.
  */
 function DagNode({ data, selected }: NodeProps<DagNodeType>) {
+  const { t } = useTranslation();
   const d = data as PipelineNodeData;
   const colors = NODE_COLORS[d.nodeType] ?? 'border-gray-400 bg-gray-50';
   const isSource = d.nodeType === 'IMPORT';
@@ -156,10 +157,10 @@ function DagNode({ data, selected }: NodeProps<DagNodeType>) {
           {d.label}
         </div>
         {d.connectorId && (
-          <div className="text-[10px] text-gray-400 mt-0.5 truncate max-w-[140px]">⚡ connector</div>
+          <div className="text-[10px] text-gray-400 mt-0.5 truncate max-w-[140px]">{t('pipelineEditor.connector')}</div>
         )}
         {d.passThrough && (
-          <div className="text-[10px] text-gray-500 mt-0.5 truncate max-w-[140px]">↦ pass-through</div>
+          <div className="text-[10px] text-gray-500 mt-0.5 truncate max-w-[140px]">{t('pipelineEditor.passThrough')}</div>
         )}
         {d.alertRule && (
           <div className="text-[10px] text-gray-500 mt-0.5 truncate max-w-[140px]">
@@ -300,6 +301,7 @@ function flowToGraph(
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export default function PipelineEditor() {
+  const { t } = useTranslation();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { user, selectedTenantId, tenantContexts } = useAuthStore();
@@ -414,13 +416,13 @@ export default function PipelineEditor() {
         }
       } catch (err) {
         console.error('Failed to load pipeline:', err);
-        showToast('Failed to load pipeline data', 'error');
+        showToast(t('pipelineEditor.failedToLoadPipelineData'), 'error');
       } finally {
         setLoading(false);
       }
     };
     fetchData();
-  }, [id, tenantId]);
+  }, [id, tenantId, t]);
 
   // ── React Flow handlers ────────────────────────────────────────────────────
 
@@ -513,7 +515,7 @@ export default function PipelineEditor() {
     }
     const nodeWithoutModule = nodes.find((n) => usesModule(n.data) && !n.data.moduleVersionId);
     if (nodeWithoutModule) {
-      showToast(`${nodeWithoutModule.data.label}: select a module version`, 'error');
+      showToast(t('pipelineEditor.selectAModuleVersion', { label: nodeWithoutModule.data.label }), 'error');
       setSelectedNodeId(nodeWithoutModule.id);
       return;
     }
@@ -524,16 +526,16 @@ export default function PipelineEditor() {
       if (id && id !== 'new') {
         const updated = await api.updatePipeline(id, payload);
         setPipeline(updated);
-        showToast('Pipeline saved', 'success');
+        showToast(t('pipelineEditor.pipelineSaved2'), 'success');
       } else {
         const created = await api.createPipeline(tenantId, name, { description, graphDefinition });
         navigate(`/pipelines/${created.id}`);
-        showToast('Pipeline created', 'success');
+        showToast(t('pipelineEditor.pipelineCreated'), 'success');
       }
     } catch (caught) {
       const err = caught as ApiError;
       console.error('Save failed:', err);
-      showToast(err?.response?.data?.error ?? 'Failed to save pipeline', 'error');
+      showToast(err?.response?.data?.error ?? t('pipelineEditor.failedSavePipeline'), 'error');
     } finally {
       setSaving(false);
     }
@@ -551,12 +553,12 @@ export default function PipelineEditor() {
       const run = await api.triggerPipeline(pipeline.id);
       setLatestRun(run);
       setRecentRuns((prev) => [run, ...prev].slice(0, 10));
-      showToast('Pipeline triggered', 'success');
+      showToast(t('pipelineEditor.pipelineTriggered2'), 'success');
       // poll run status
       pollRunStatus(run.id);
     } catch (caught) {
       const err = caught as ApiError;
-      showToast(err?.response?.data?.error ?? 'Failed to trigger pipeline', 'error');
+      showToast(err?.response?.data?.error ?? t('pipelineEditor.failedTriggerPipeline'), 'error');
     } finally {
       setTriggering(false);
     }
@@ -647,20 +649,20 @@ export default function PipelineEditor() {
       <div className="flex items-center justify-between px-4 py-2 bg-white border-b shrink-0">
         <div className="flex items-center gap-3">
           <button onClick={() => navigate('/pipelines')} className="text-gray-500 hover:text-gray-700 text-sm">
-            ← Pipelines
+            {t('pipelineEditor.pipelines')}
           </button>
           <input
             value={name}
             onChange={(e) => setName(e.target.value)}
             className="border rounded-sm px-2 py-1 text-sm font-semibold w-52"
-            placeholder="Pipeline name"
+            placeholder={t('pipelineEditor.pipelineName')}
             disabled={!canWritePipelines}
           />
           <input
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             className="border rounded-sm px-2 py-1 text-sm text-gray-500 w-72"
-            placeholder="Description (optional)"
+            placeholder={t('pipelineEditor.descriptionOptional')}
             disabled={!canWritePipelines}
           />
           <label className="flex items-center gap-1.5 text-sm cursor-pointer">
@@ -671,7 +673,7 @@ export default function PipelineEditor() {
               disabled={!canWritePipelines}
               className="rounded-sm"
             />
-            <span>Active</span>
+            <span>{t('common.active')}</span>
           </label>
         </div>
         <div className="flex items-center gap-2">
@@ -681,9 +683,9 @@ export default function PipelineEditor() {
               onClick={handleTrigger}
               disabled={triggering || !pipeline.isActive}
               className="btn-secondary text-sm"
-              title={!pipeline.isActive ? 'Activate the pipeline to trigger it' : undefined}
+              title={!pipeline.isActive ? t('pipelineEditor.activateThePipelineToTriggerIt') : undefined}
             >
-              {triggering ? 'Triggering…' : '▶ Run'}
+              {triggering ? t('pipelineEditor.triggering') : t('pipelineEditor.run')}
             </button>
           )}
           <button
@@ -691,7 +693,7 @@ export default function PipelineEditor() {
             disabled={saving || !canWritePipelines}
             className="btn-primary text-sm"
           >
-            {saving ? 'Saving…' : 'Save'}
+            {saving ? t('pipelineEditor.saving') : t('common.save')}
           </button>
         </div>
       </div>
@@ -699,7 +701,7 @@ export default function PipelineEditor() {
       {/* Node type toolbar */}
       {canWritePipelines && (
         <div className="flex items-center gap-2 px-4 py-1.5 bg-gray-50 border-b shrink-0 text-xs">
-          <span className="text-gray-400 mr-1">Add node:</span>
+          <span className="text-gray-400 mr-1">{t('pipelineEditor.addNode')}</span>
           {(['IMPORT', 'PROCESSING', 'MERGE', 'ALERT', 'EXPORT'] as NodeType[]).map((nt) => (
             <button
               key={nt}
@@ -714,7 +716,7 @@ export default function PipelineEditor() {
               onClick={deleteSelectedNode}
               className="ml-auto px-2 py-1 rounded-sm border border-red-300 bg-red-50 text-red-700 hover:bg-red-100 font-medium"
             >
-              Delete selected
+              {t('pipelineEditor.deleteSelected')}
             </button>
           )}
         </div>
@@ -743,7 +745,7 @@ export default function PipelineEditor() {
           {nodes.length === 0 && (
             <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
               <p className="text-gray-400 text-sm">
-                Add nodes using the toolbar above, then connect them by dragging from node handles.
+                {t('pipelineEditor.addNodesUsingTheToolbarAboveThenConnect')}
               </p>
             </div>
           )}
@@ -818,11 +820,11 @@ function NodeConfigPanel({
         <span className={`inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded-sm ${NODE_COLORS[data.nodeType]}`}>
           {NODE_ICON[data.nodeType]} {data.nodeType}
         </span>
-        <p className="text-[10px] text-gray-400 mt-1">Node ID: {nodeId}</p>
+        <p className="text-[10px] text-gray-400 mt-1">{t('pipelineEditor.nodeId', { nodeId })}</p>
       </div>
 
       <div>
-        <label className="block text-xs font-medium text-gray-600 mb-1">Label</label>
+        <label className="block text-xs font-medium text-gray-600 mb-1">{t('pipelineEditor.label')}</label>
         <input
           className="border rounded-sm px-2 py-1 text-sm w-full"
           value={data.label}
@@ -833,7 +835,7 @@ function NodeConfigPanel({
 
       {data.nodeType === 'ALERT' && (
         <div>
-          <label className="block text-xs font-medium text-gray-600 mb-1">Evaluation</label>
+          <label className="block text-xs font-medium text-gray-600 mb-1">{t('pipelineEditor.evaluation')}</label>
           <div className="grid grid-cols-2 gap-1 text-xs" role="radiogroup">
             {[
               { rule: true, label: t('pipelineEditor.stepBuiltInRule') },
@@ -862,7 +864,7 @@ function NodeConfigPanel({
 
       {(data.nodeType === 'PROCESSING' || data.nodeType === 'EXPORT') && (
         <div>
-          <label className="block text-xs font-medium text-gray-600 mb-1">Step</label>
+          <label className="block text-xs font-medium text-gray-600 mb-1">{t('pipelineEditor.step')}</label>
           <div className={`grid gap-1 text-xs ${data.nodeType === 'EXPORT' ? 'grid-cols-3' : 'grid-cols-2'}`} role="radiogroup">
             {(data.nodeType === 'PROCESSING'
               ? [
@@ -894,7 +896,7 @@ function NodeConfigPanel({
           </div>
           {data.nodeType === 'EXPORT' && data.passThrough && (
             <p className="text-[10px] text-gray-400 mt-1">
-              Records are delivered unchanged to the output connector, e.g. the enriched readings to a metering system.
+              {t('pipelineEditor.recordsAreDeliveredUnchangedToThe')}
             </p>
           )}
         </div>
@@ -909,7 +911,7 @@ function NodeConfigPanel({
 
       {data.nodeType === 'IMPORT' && (
         <div>
-          <label className="block text-xs font-medium text-gray-600 mb-1">Processing</label>
+          <label className="block text-xs font-medium text-gray-600 mb-1">{t('pipelineEditor.processing')}</label>
           <div className="grid grid-cols-2 gap-1 text-xs" role="radiogroup">
             {[
               { passThrough: true, label: t('pipelineEditor.stepPassThrough') },
@@ -933,12 +935,11 @@ function NodeConfigPanel({
           </div>
           {data.passThrough && (
             <p className="text-[10px] text-gray-400 mt-1">
-              Records are forwarded as received (JSON fields as sent by the device). Choose a Python module to parse
-              or reshape other formats.
+              {t('pipelineEditor.recordsAreForwardedAsReceivedJson')}
             </p>
           )}
           <label className="block mt-3">
-            <span className="block text-xs font-medium text-gray-600 mb-1">Deduplicate by (optional)</span>
+            <span className="block text-xs font-medium text-gray-600 mb-1">{t('pipelineEditor.deduplicateByOptional')}</span>
             <input
               className="border rounded-sm px-2 py-1 text-sm w-full"
               placeholder="device, ts"
@@ -951,8 +952,7 @@ function NodeConfigPanel({
             />
           </label>
           <p className="text-[10px] text-gray-400 mt-1">
-            Fields that identify a measurement. A record with the same values is processed only once, so data a
-            device or gateway resends is not counted twice. HTTP clients can send an Idempotency-Key header instead.
+            {t('pipelineEditor.fieldsThatIdentifyAMeasurementARecord')}
           </p>
         </div>
       )}
@@ -963,10 +963,10 @@ function NodeConfigPanel({
         <>
         <div>
           <label className="block text-xs font-medium text-gray-600 mb-1">
-            Module <span className="text-gray-400">({compatibleTypes.join('/')})</span>
+            {t('pipelineEditor.module')}{' '}<span className="text-gray-400">({compatibleTypes.join('/')})</span>
           </label>
           {filteredModules.length === 0 ? (
-            <p className="text-xs text-amber-600">No compatible modules available.</p>
+            <p className="text-xs text-amber-600">{t('pipelineEditor.noCompatibleModulesAvailable')}</p>
           ) : (
             <select
               className="border rounded-sm px-2 py-1 text-sm w-full"
@@ -978,7 +978,7 @@ function NodeConfigPanel({
               }}
               disabled={!canWrite}
             >
-              <option value="">— select module —</option>
+              <option value="">{t('pipelineEditor.selectModule2')}</option>
               {filteredModules.map((module) => (
                 <option key={module.id} value={module.id}>
                   {module.name} ({module.moduleType})
@@ -990,10 +990,10 @@ function NodeConfigPanel({
 
         <div>
           <label className="block text-xs font-medium text-gray-600 mb-1">
-            Module version
+            {t('pipelineEditor.moduleVersion')}
           </label>
           {filteredVersions.length === 0 ? (
-            <p className="text-xs text-amber-600">No versions available for the selected module.</p>
+            <p className="text-xs text-amber-600">{t('pipelineEditor.noVersionsAvailableForTheSelected')}</p>
           ) : (
             <select
               className="border rounded-sm px-2 py-1 text-sm w-full"
@@ -1001,7 +1001,7 @@ function NodeConfigPanel({
               onChange={(e) => onChange({ moduleVersionId: e.target.value || undefined })}
               disabled={!canWrite || !data.moduleId}
             >
-              <option value="">— select module version —</option>
+              <option value="">{t('pipelineEditor.selectModuleVersion')}</option>
               {filteredVersions.map((version) => (
                 <option key={version.id} value={version.id}>
                   v{version.version}{version.versionTag ? ` (${version.versionTag})` : ''}
@@ -1016,14 +1016,14 @@ function NodeConfigPanel({
       {data.nodeType === 'IMPORT' && (
         <div className="space-y-3">
           <div>
-            <label className="block text-xs font-medium text-gray-600 mb-1">Input connector</label>
+            <label className="block text-xs font-medium text-gray-600 mb-1">{t('pipelineEditor.inputConnector')}</label>
             <select
               className="border rounded-sm px-2 py-1 text-sm w-full"
               value={data.connectorId ?? ''}
               onChange={(e) => onChange({ connectorId: e.target.value || undefined })}
               disabled={!canWrite}
             >
-              <option value="">— select INPUT connector —</option>
+              <option value="">{t('pipelineEditor.selectInputConnector')}</option>
               {inputConnectors.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name} ({c.connectorType})
@@ -1031,12 +1031,12 @@ function NodeConfigPanel({
               ))}
             </select>
             <p className="text-[10px] text-gray-400 mt-1">
-              The platform will fetch data from this connector before your parse() runs.
+              {t('pipelineEditor.thePlatformWillFetchDataFromThisConnector')}
             </p>
           </div>
           {inputConnectors.find((c) => c.id === data.connectorId)?.connectorType === 'MQTT' && (
             <div>
-              <label className="block text-xs font-medium text-gray-600 mb-1">MQTT Topic</label>
+              <label className="block text-xs font-medium text-gray-600 mb-1">{t('pipelineEditor.mqttTopic')}</label>
               <input
                 className="border rounded-sm px-2 py-1 text-sm w-full"
                 value={data.mqttTopic ?? ''}
@@ -1045,7 +1045,7 @@ function NodeConfigPanel({
                 disabled={!canWrite}
               />
               <p className="text-[10px] text-gray-400 mt-1">
-                Topic to subscribe to (broker is defined in the connector).
+                {t('pipelineEditor.topicToSubscribeToBrokerIsDefined')}
               </p>
             </div>
           )}
@@ -1055,14 +1055,14 @@ function NodeConfigPanel({
       {data.nodeType === 'EXPORT' && !data.saveMetadata && (
         <div className="space-y-3">
           <div>
-            <label className="block text-xs font-medium text-gray-600 mb-1">Output connector</label>
+            <label className="block text-xs font-medium text-gray-600 mb-1">{t('pipelineEditor.outputConnector')}</label>
             <select
               className="border rounded-sm px-2 py-1 text-sm w-full"
               value={data.connectorId ?? ''}
               onChange={(e) => onChange({ connectorId: e.target.value || undefined })}
               disabled={!canWrite}
             >
-              <option value="">— select OUTPUT connector —</option>
+              <option value="">{t('pipelineEditor.selectOutputConnector')}</option>
               {outputConnectors.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name} ({c.connectorType})
@@ -1071,13 +1071,13 @@ function NodeConfigPanel({
             </select>
             <p className="text-[10px] text-gray-400 mt-1">
               {data.passThrough
-                ? 'The platform delivers the incoming records unchanged to this connector.'
-                : 'The platform will deliver your shape() result to this connector.'}
+                ? t('pipelineEditor.thePlatformDeliversTheIncomingRecords')
+                : t('pipelineEditor.thePlatformWillDeliverYourShapeResult')}
             </p>
           </div>
           {outputConnectors.find((c) => c.id === data.connectorId)?.connectorType === 'MQTT' && (
             <div>
-              <label className="block text-xs font-medium text-gray-600 mb-1">MQTT Topic</label>
+              <label className="block text-xs font-medium text-gray-600 mb-1">{t('pipelineEditor.mqttTopic')}</label>
               <input
                 className="border rounded-sm px-2 py-1 text-sm w-full"
                 value={data.mqttTopic ?? ''}
@@ -1086,7 +1086,7 @@ function NodeConfigPanel({
                 disabled={!canWrite}
               />
               <p className="text-[10px] text-gray-400 mt-1">
-                Topic to publish to (broker is defined in the connector).
+                {t('pipelineEditor.topicToPublishToBrokerIsDefinedIn')}
               </p>
             </div>
           )}
@@ -1095,26 +1095,26 @@ function NodeConfigPanel({
 
       {data.nodeType === 'PROCESSING' && (
         <p className="text-[10px] text-gray-400">
-          PROCESSING nodes take a single upstream input. Use MERGE to fan-in from multiple nodes.
+          {t('pipelineEditor.processingNodesTakeASingleUpstream')}
         </p>
       )}
 
       {data.nodeType === 'MERGE' && (
         <p className="text-[10px] text-gray-400">
-          Connect 2+ upstream nodes to the MERGE node's target handles. Your merge() receives a list of all upstream outputs.
+          {t('pipelineEditor.connect2UpstreamNodesToTheMergeNodes')}
         </p>
       )}
 
       {data.nodeType === 'ALERT' && (
         <div>
-          <label className="block text-xs font-medium text-gray-600 mb-1">Default alert channel</label>
+          <label className="block text-xs font-medium text-gray-600 mb-1">{t('pipelineEditor.defaultAlertChannel')}</label>
           <select
             className="border rounded-sm px-2 py-1 text-sm w-full"
             value={data.alertChannel ?? ''}
             onChange={(e) => onChange({ alertChannel: e.target.value || undefined })}
             disabled={!canWrite}
           >
-            <option value="">— first active tenant channel —</option>
+            <option value="">{t('pipelineEditor.firstActiveTenantChannel')}</option>
             {alertChannels.filter((c) => c.isActive).map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name} ({c.channelType})
@@ -1122,7 +1122,7 @@ function NodeConfigPanel({
             ))}
           </select>
           <p className="text-[10px] text-gray-400 mt-1">
-            ALERT is terminal. Alerts raised with alert_fn() go to this channel unless the call names another one.
+            {t('pipelineEditor.alertIsTerminalAlertsRaisedWithAlert')}
           </p>
         </div>
       )}
@@ -1170,11 +1170,12 @@ function RunLogPanel({
   recentRuns: PipelineRun[];
   pipelineId?: string;
 }) {
+  const { t } = useTranslation();
   if (!latestRun && recentRuns.length === 0) {
     return (
       <div className="p-4 text-sm text-gray-400">
-        <p className="font-medium text-gray-600 mb-1">Execution log</p>
-        <p>No runs yet. Select a node to configure it, or press Run.</p>
+        <p className="font-medium text-gray-600 mb-1">{t('pipelineEditor.executionLog')}</p>
+        <p>{t('pipelineEditor.noRunsYetSelectANodeToConfigureIt')}</p>
       </div>
     );
   }
@@ -1186,7 +1187,7 @@ function RunLogPanel({
         <div className="p-4 border-b space-y-2">
           <div className="flex items-start justify-between gap-2">
             <div>
-              <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">Latest run</p>
+              <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">{t('pipelineEditor.latestRun')}</p>
               <div className="flex items-center gap-2">
                 <span className={`w-2 h-2 rounded-full shrink-0 ${STATUS_DOT[latestRun.status] ?? 'bg-gray-400'}`} />
                 <span className={`text-sm font-bold ${STATUS_TEXT[latestRun.status] ?? 'text-gray-700'}`}>
@@ -1208,7 +1209,7 @@ function RunLogPanel({
                 to={`/pipelines/${pipelineId}/runs/${latestRun.id}`}
                 className="shrink-0 text-[11px] text-primary-600 hover:underline whitespace-nowrap"
               >
-                Full logs →
+                {t('pipelineEditor.fullLogs')}
               </Link>
             )}
           </div>
@@ -1247,7 +1248,7 @@ function RunLogPanel({
       {recentRuns.length > 0 && (
         <div className="flex-1 overflow-y-auto p-4">
           <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">
-            Recent runs ({recentRuns.length})
+            {t('pipelineEditor.recentRuns', { recentRuns: recentRuns.length })}
           </p>
           <div className="space-y-1">
             {recentRuns.map((run) => (

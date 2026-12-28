@@ -29,9 +29,9 @@ const inboxTypes = ['FILE', 'FTP', 'SFTP', 'EMAIL'] as const;
 const lakehouseTypes = ['S3', 'ICEBERG', 'JDBC'] as const;
 const pollingTypes = ['REST', ...inboxTypes, ...lakehouseTypes] as const;
 const typeLabels: Partial<Record<ConnectorType, string>> = {
-  S3: 'S3 storage (Parquet, CSV, JSON)',
-  ICEBERG: 'Iceberg table (REST catalog)',
-  JDBC: 'SQL table (Trino, PostgreSQL, Databricks, …)',
+  S3: 'connectors.s3StorageParquetCsvJson',
+  ICEBERG: 'connectors.icebergTableRestCatalog',
+  JDBC: 'connectors.sqlTableTrinoPostgresqlDatabricks',
 };
 
 const isInbox = (type: ConnectorType) => (inboxTypes as readonly string[]).includes(type);
@@ -61,20 +61,20 @@ const formatOptions = ['auto', 'csv', 'json', 'jsonl', 'text', 'binary'] as cons
 
 /** Fields shared by the file-like inboxes: which items are read and what happens afterwards. */
 const inboxItemFields: ConnectorConfigField[] = [
-  { key: 'pattern', label: 'File Name Pattern', placeholder: '*.csv', hint: 'Glob on the item name. Empty reads every file.' },
-  { key: 'format', label: 'Format', type: 'select', options: formatOptions, hint: 'auto decides by file extension and content. CSV and JSON lines become records.' },
+  { key: 'pattern', label: 'connectors.fileNamePattern', placeholder: '*.csv', hint: 'connectors.globOnTheItemNameEmptyReadsEveryFile' },
+  { key: 'format', label: 'connectors.format', type: 'select', options: formatOptions, hint: 'connectors.autoDecidesByFileExtensionAndContent' },
 ];
 
 const s3KeyFields: ConnectorConfigField[] = [
-  { key: 'accessKeyId', label: 'Access Key ID' },
-  { key: 'secretAccessKey', label: 'Secret Access Key', type: 'password', sensitive: true },
-  { key: 'pathStyle', label: 'Path-Style Addresses', type: 'select', options: ['true', 'false'], hint: 'Default: on when an endpoint is set, off for AWS.' },
+  { key: 'accessKeyId', label: 'connectors.accessKeyId' },
+  { key: 'secretAccessKey', label: 'connectors.secretAccessKey', type: 'password', sensitive: true },
+  { key: 'pathStyle', label: 'connectors.pathStyleAddresses', type: 'select', options: ['true', 'false'], hint: 'connectors.defaultOnWhenAnEndpointIsSetOffFor' },
 ];
 
 /** Lakehouse targets are written in batches: one write per record would leave countless tiny files. */
 const batchFields: ConnectorConfigField[] = [
-  { key: 'flushSeconds', label: 'Write Every (s)', type: 'number', only: 'OUTPUT', placeholder: '60', hint: 'Records are collected and written together, so they appear in the target after at most about this time.' },
-  { key: 'maxBatchRecords', label: 'Write at Records', type: 'number', only: 'OUTPUT', placeholder: '10000', hint: 'Writes earlier when this many records are waiting.' },
+  { key: 'flushSeconds', label: 'connectors.writeEveryS', type: 'number', only: 'OUTPUT', placeholder: '60', hint: 'connectors.recordsAreCollectedAndWrittenTogether' },
+  { key: 'maxBatchRecords', label: 'connectors.writeAtRecords', type: 'number', only: 'OUTPUT', placeholder: '10000', hint: 'connectors.writesEarlierWhenThisManyRecordsAre' },
 ];
 
 const fieldsFor = (type: ConnectorType, direction: string) =>
@@ -83,135 +83,135 @@ const fieldsFor = (type: ConnectorType, direction: string) =>
 const connectorConfigSchema: Record<ConnectorType, ConnectorConfigField[]> = {
   MQTT: [
     {
-      key: 'broker', label: 'Broker URL', type: 'url', required: true,
+      key: 'broker', label: 'connectors.brokerUrl', type: 'url', required: true,
       placeholder: 'mqtt://broker:1883  or  mqtts://broker:8883',
-      hint: 'Use mqtt:// for plain TCP (port 1883) or mqtts:// for TLS (port 8883). Port 8883 is auto-upgraded to TLS.',
+      hint: 'connectors.useMqttForPlainTcpPort1883OrMqtts',
     },
-    { key: 'clientId', label: 'Client ID', placeholder: 'dt-edge-ingest' },
-    { key: 'username', label: 'Username' },
-    { key: 'password', label: 'Password', type: 'password', sensitive: true },
+    { key: 'clientId', label: 'connectors.clientId', placeholder: 'dt-edge-ingest' },
+    { key: 'username', label: 'connectors.username' },
+    { key: 'password', label: 'connectors.password', type: 'password', sensitive: true },
   ],
   REST: [
-    { key: 'baseUrl', label: 'Base URL', type: 'url', required: true, placeholder: 'https://api.example.com' },
-    { key: 'path', label: 'Path', placeholder: '/ingest' },
-    { key: 'method', label: 'Method', placeholder: 'POST' },
-    { key: 'authToken', label: 'Auth Token', type: 'password', sensitive: true },
+    { key: 'baseUrl', label: 'connectors.baseUrl', type: 'url', required: true, placeholder: 'https://api.example.com' },
+    { key: 'path', label: 'connectors.path', placeholder: '/ingest' },
+    { key: 'method', label: 'connectors.method', placeholder: 'POST' },
+    { key: 'authToken', label: 'connectors.authToken', type: 'password', sensitive: true },
   ],
   WEBSOCKET: [
-    { key: 'url', label: 'WebSocket URL', type: 'url', required: true, placeholder: 'wss://stream.example.com/events' },
-    { key: 'path', label: 'Path', placeholder: '/socket' },
-    { key: 'authToken', label: 'Auth Token', type: 'password', sensitive: true },
+    { key: 'url', label: 'connectors.webSocketUrl', type: 'url', required: true, placeholder: 'wss://stream.example.com/events' },
+    { key: 'path', label: 'connectors.path', placeholder: '/socket' },
+    { key: 'authToken', label: 'connectors.authToken', type: 'password', sensitive: true },
   ],
   UDP: [
-    { key: 'host', label: 'Host', required: true, placeholder: 'udp-gateway.internal' },
-    { key: 'port', label: 'Port', type: 'number', required: true, placeholder: '5140' },
+    { key: 'host', label: 'connectors.host', required: true, placeholder: 'udp-gateway.internal' },
+    { key: 'port', label: 'connectors.port', type: 'number', required: true, placeholder: '5140' },
   ],
   FILE: [
     {
-      key: 'path', label: 'Directory', required: true, placeholder: 'inbox',
-      hint: 'Directory below the file connector base directory. Point it at a subfolder of that directory, not at a single file.',
+      key: 'path', label: 'connectors.directory', required: true, placeholder: 'inbox',
+      hint: 'connectors.directoryBelowTheFileConnectorBase',
     },
     ...inboxItemFields,
-    { key: 'afterRead', label: 'After Read', type: 'select', options: afterReadOptions, hint: 'move files into .processed, delete them, or keep them.' },
-    { key: 'minAgeSeconds', label: 'Minimum Age (s)', type: 'number', placeholder: '10', hint: 'Skip files modified less than this ago, so half-written files are not read.' },
+    { key: 'afterRead', label: 'connectors.afterRead', type: 'select', options: afterReadOptions, hint: 'connectors.moveFilesIntoProcessedDeleteThemOr' },
+    { key: 'minAgeSeconds', label: 'connectors.minimumAgeS', type: 'number', placeholder: '10', hint: 'connectors.skipFilesModifiedLessThanThisAgoSo' },
   ],
   FTP: [
-    { key: 'host', label: 'Host', required: true, placeholder: 'ftp.example.com' },
-    { key: 'port', label: 'Port', type: 'number', placeholder: '21' },
-    { key: 'tls', label: 'TLS', type: 'select', options: ['explicit', 'implicit', 'none'], hint: 'FTPS verifies the server certificate against the JVM truststore.' },
-    { key: 'username', label: 'Username', required: true, placeholder: 'anonymous' },
-    { key: 'password', label: 'Password', type: 'password', sensitive: true },
-    { key: 'path', label: 'Remote Directory', required: true, placeholder: '/upload' },
+    { key: 'host', label: 'connectors.host', required: true, placeholder: 'ftp.example.com' },
+    { key: 'port', label: 'connectors.port', type: 'number', placeholder: '21' },
+    { key: 'tls', label: 'TLS', type: 'select', options: ['explicit', 'implicit', 'none'], hint: 'connectors.ftpsVerifiesTheServerCertificateAgainst' },
+    { key: 'username', label: 'connectors.username', required: true, placeholder: 'anonymous' },
+    { key: 'password', label: 'connectors.password', type: 'password', sensitive: true },
+    { key: 'path', label: 'connectors.remoteDirectory', required: true, placeholder: '/upload' },
     ...inboxItemFields,
-    { key: 'afterRead', label: 'After Read', type: 'select', options: afterReadOptions },
-    { key: 'minAgeSeconds', label: 'Minimum Age (s)', type: 'number', placeholder: '10' },
+    { key: 'afterRead', label: 'connectors.afterRead', type: 'select', options: afterReadOptions },
+    { key: 'minAgeSeconds', label: 'connectors.minimumAgeS', type: 'number', placeholder: '10' },
   ],
   SFTP: [
-    { key: 'host', label: 'Host', required: true, placeholder: 'sftp.example.com' },
-    { key: 'port', label: 'Port', type: 'number', placeholder: '22' },
-    { key: 'username', label: 'Username', required: true },
-    { key: 'password', label: 'Password', type: 'password', sensitive: true },
+    { key: 'host', label: 'connectors.host', required: true, placeholder: 'sftp.example.com' },
+    { key: 'port', label: 'connectors.port', type: 'number', placeholder: '22' },
+    { key: 'username', label: 'connectors.username', required: true },
+    { key: 'password', label: 'connectors.password', type: 'password', sensitive: true },
     {
-      key: 'privateKey', label: 'Private Key', type: 'textarea', sensitive: true,
+      key: 'privateKey', label: 'connectors.privateKey', type: 'textarea', sensitive: true,
       placeholder: '-----BEGIN OPENSSH PRIVATE KEY-----',
-      hint: 'OpenSSH or PEM key text. Leave key and password empty to authenticate with neither.',
+      hint: 'connectors.opensshOrPemKeyTextLeaveKeyAndPassword',
     },
-    { key: 'passphrase', label: 'Key Passphrase', type: 'password', sensitive: true },
+    { key: 'passphrase', label: 'connectors.keyPassphrase', type: 'password', sensitive: true },
     {
-      key: 'hostKeyFingerprint', label: 'Host Key Fingerprint', placeholder: 'SHA256:base64…',
-      hint: 'Required. The server key is trusted only when it matches; the first connection reports the fingerprint the server presented.',
+      key: 'hostKeyFingerprint', label: 'connectors.hostKeyFingerprint', placeholder: 'SHA256:base64…',
+      hint: 'connectors.requiredTheServerKeyIsTrustedOnly',
     },
-    { key: 'path', label: 'Remote Directory', required: true, placeholder: '/upload' },
+    { key: 'path', label: 'connectors.remoteDirectory', required: true, placeholder: '/upload' },
     ...inboxItemFields,
-    { key: 'afterRead', label: 'After Read', type: 'select', options: afterReadOptions },
-    { key: 'minAgeSeconds', label: 'Minimum Age (s)', type: 'number', placeholder: '10' },
+    { key: 'afterRead', label: 'connectors.afterRead', type: 'select', options: afterReadOptions },
+    { key: 'minAgeSeconds', label: 'connectors.minimumAgeS', type: 'number', placeholder: '10' },
   ],
   EMAIL: [
-    { key: 'host', label: 'IMAP Host', required: true, placeholder: 'imap.example.com' },
-    { key: 'port', label: 'Port', type: 'number', placeholder: '993' },
-    { key: 'tls', label: 'TLS', type: 'select', options: ['implicit', 'starttls', 'none'], hint: 'implicit = port 993, starttls = port 143.' },
-    { key: 'username', label: 'Username', required: true },
-    { key: 'password', label: 'Password', type: 'password', sensitive: true },
-    { key: 'folder', label: 'Folder', placeholder: 'INBOX' },
+    { key: 'host', label: 'connectors.imapHost', required: true, placeholder: 'imap.example.com' },
+    { key: 'port', label: 'connectors.port', type: 'number', placeholder: '993' },
+    { key: 'tls', label: 'TLS', type: 'select', options: ['implicit', 'starttls', 'none'], hint: 'connectors.implicitPort993StarttlsPort143' },
+    { key: 'username', label: 'connectors.username', required: true },
+    { key: 'password', label: 'connectors.password', type: 'password', sensitive: true },
+    { key: 'folder', label: 'connectors.folder', placeholder: 'INBOX' },
     {
-      key: 'content', label: 'Read', type: 'select', options: ['attachments', 'body'],
-      hint: 'attachments parses every attachment (filtered by the pattern); body takes the plain text part.',
+      key: 'content', label: 'connectors.read', type: 'select', options: ['attachments', 'body'],
+      hint: 'connectors.attachmentsParsesEveryAttachmentFiltered',
     },
-    { key: 'pattern', label: 'Attachment Pattern', placeholder: '*.csv' },
-    { key: 'afterRead', label: 'After Read', type: 'select', options: ['seen', 'move', 'delete', 'keep'], hint: 'Messages are read with PEEK; only this step changes the mailbox.' },
+    { key: 'pattern', label: 'connectors.attachmentPattern', placeholder: '*.csv' },
+    { key: 'afterRead', label: 'connectors.afterRead', type: 'select', options: ['seen', 'move', 'delete', 'keep'], hint: 'connectors.messagesAreReadWithPeekOnlyThisStep' },
   ],
   S3: [
-    { key: 'endpoint', label: 'Endpoint', type: 'url', placeholder: 'https://s3.example.com', hint: 'Leave empty for AWS. Any storage with the S3 API works, e.g. SeaweedFS, Ceph, Cloudflare R2 or Google Cloud Storage with HMAC keys.' },
-    { key: 'region', label: 'Region', placeholder: 'us-east-1' },
-    { key: 'bucket', label: 'Bucket', required: true },
-    { key: 'prefix', label: 'Folder', placeholder: 'raw/readings', hint: 'Objects are read or written below this prefix.' },
+    { key: 'endpoint', label: 'connectors.endpoint', type: 'url', placeholder: 'https://s3.example.com', hint: 'connectors.leaveEmptyForAwsAnyStorageWithThe' },
+    { key: 'region', label: 'connectors.region', placeholder: 'us-east-1' },
+    { key: 'bucket', label: 'connectors.bucket', required: true },
+    { key: 'prefix', label: 'connectors.folder', placeholder: 'raw/readings', hint: 'connectors.objectsAreReadOrWrittenBelowThisPrefix' },
     ...s3KeyFields,
-    { key: 'format', label: 'Format', type: 'select', options: ['parquet', 'jsonl', 'csv'] },
-    { key: 'timestampField', label: 'Timestamp Field', only: 'OUTPUT', placeholder: 'time', hint: 'Record field stored as a timestamp in Parquet. Numbers are stored as double, nested values as JSON text.' },
-    { key: 'partitionByDay', label: 'Folder per Day', type: 'select', options: ['true', 'false'], only: 'OUTPUT', hint: 'Writes into date=YYYY-MM-DD folders.' },
+    { key: 'format', label: 'connectors.format', type: 'select', options: ['parquet', 'jsonl', 'csv'] },
+    { key: 'timestampField', label: 'connectors.timestampField', only: 'OUTPUT', placeholder: 'time', hint: 'connectors.recordFieldStoredAsATimestampInParquet' },
+    { key: 'partitionByDay', label: 'connectors.folderPerDay', type: 'select', options: ['true', 'false'], only: 'OUTPUT', hint: 'connectors.writesIntoDateYyyyMmDdFolders' },
     ...batchFields,
-    { key: 'pattern', label: 'File Name Pattern', only: 'INPUT', placeholder: '*.parquet' },
-    { key: 'afterRead', label: 'After Read', type: 'select', options: ['keep', 'move', 'delete'], only: 'INPUT', hint: 'keep leaves the object; it is read again only when its content changes.' },
-    { key: 'minAgeSeconds', label: 'Minimum Age (s)', type: 'number', only: 'INPUT', placeholder: '10' },
+    { key: 'pattern', label: 'connectors.fileNamePattern', only: 'INPUT', placeholder: '*.parquet' },
+    { key: 'afterRead', label: 'connectors.afterRead', type: 'select', options: ['keep', 'move', 'delete'], only: 'INPUT', hint: 'connectors.keepLeavesTheObjectItIsReadAgainOnly' },
+    { key: 'minAgeSeconds', label: 'connectors.minimumAgeS', type: 'number', only: 'INPUT', placeholder: '10' },
   ],
   ICEBERG: [
-    { key: 'catalogUri', label: 'Catalog URL', type: 'url', required: true, placeholder: 'https://catalog.example.com/api/catalog', hint: 'An Iceberg REST catalog, e.g. Polaris, Lakekeeper, Nessie, Unity Catalog or AWS Glue.' },
-    { key: 'warehouse', label: 'Warehouse', placeholder: 'analytics' },
-    { key: 'table', label: 'Table', required: true, placeholder: 'plant.readings' },
-    { key: 'auth', label: 'Catalog Sign-in', type: 'select', options: ['none', 'oauth2', 'token', 'sigv4'], hint: 'oauth2 uses client ID and secret, token a bearer token, sigv4 signs with the access key below (AWS).' },
-    { key: 'clientId', label: 'Client ID' },
-    { key: 'clientSecret', label: 'Client Secret', type: 'password', sensitive: true },
-    { key: 'oauthServerUri', label: 'OAuth Token URL', type: 'url' },
-    { key: 'scope', label: 'OAuth Scope', placeholder: 'PRINCIPAL_ROLE:ALL' },
-    { key: 'token', label: 'Bearer Token', type: 'password', sensitive: true },
-    { key: 's3Endpoint', label: 'Storage Endpoint', type: 'url', placeholder: 'https://s3.example.com', hint: 'S3 endpoint of the table files. Leave empty when the catalog supplies it, or for AWS.' },
-    { key: 'region', label: 'Region', placeholder: 'us-east-1' },
-    ...s3KeyFields.map((field) => ({ ...field, hint: field.key === 'accessKeyId' ? 'Leave empty when the catalog hands out storage credentials.' : field.hint })),
-    { key: 'tableMode', label: 'Table Changes', type: 'select', options: ['existing', 'manage'], only: 'OUTPUT', hint: 'existing never changes the table and rejects unknown fields. manage creates the table and adds columns for new fields.' },
-    { key: 'timestampField', label: 'Timestamp Field', only: 'OUTPUT', placeholder: 'time', hint: 'Used when the table is created: stored as a timestamp and partitioned by day.' },
+    { key: 'catalogUri', label: 'connectors.catalogUrl', type: 'url', required: true, placeholder: 'https://catalog.example.com/api/catalog', hint: 'connectors.anIcebergRestCatalogEGPolarisLakekeeper' },
+    { key: 'warehouse', label: 'connectors.warehouse', placeholder: 'analytics' },
+    { key: 'table', label: 'connectors.table', required: true, placeholder: 'plant.readings' },
+    { key: 'auth', label: 'connectors.catalogSignIn', type: 'select', options: ['none', 'oauth2', 'token', 'sigv4'], hint: 'connectors.oauth2UsesClientIdAndSecretTokenA' },
+    { key: 'clientId', label: 'connectors.clientId' },
+    { key: 'clientSecret', label: 'connectors.clientSecret', type: 'password', sensitive: true },
+    { key: 'oauthServerUri', label: 'connectors.oauthTokenUrl', type: 'url' },
+    { key: 'scope', label: 'connectors.oauthScope', placeholder: 'PRINCIPAL_ROLE:ALL' },
+    { key: 'token', label: 'connectors.bearerToken', type: 'password', sensitive: true },
+    { key: 's3Endpoint', label: 'connectors.storageEndpoint', type: 'url', placeholder: 'https://s3.example.com', hint: 'connectors.s3EndpointOfTheTableFilesLeaveEmpty' },
+    { key: 'region', label: 'connectors.region', placeholder: 'us-east-1' },
+    ...s3KeyFields.map((field) => ({ ...field, hint: field.key === 'accessKeyId' ? 'connectors.leaveEmptyWhenTheCatalogHandsOutStorage' : field.hint })),
+    { key: 'tableMode', label: 'connectors.tableChanges', type: 'select', options: ['existing', 'manage'], only: 'OUTPUT', hint: 'connectors.existingNeverChangesTheTableAndRejects' },
+    { key: 'timestampField', label: 'connectors.timestampField', only: 'OUTPUT', placeholder: 'time', hint: 'connectors.usedWhenTheTableIsCreatedStoredAs' },
     ...batchFields,
-    { key: 'since', label: 'Read From', only: 'INPUT', placeholder: '2026-01-01T00:00:00Z', hint: 'Reads data appended after this time. Empty: from the creation of this connector.' },
+    { key: 'since', label: 'connectors.readFrom', only: 'INPUT', placeholder: '2026-01-01T00:00:00Z', hint: 'connectors.readsDataAppendedAfterThisTimeEmpty' },
   ],
   JDBC: [
-    { key: 'engine', label: 'Engine', type: 'select', required: true, options: ['trino', 'postgresql', 'databricks', 'snowflake', 'arrow-flight-sql'], hint: 'Trino and PostgreSQL work at once. For the others an administrator installs the JDBC driver; arrow-flight-sql is Dremio.' },
-    { key: 'host', label: 'Host', required: true, placeholder: 'trino.example.com' },
-    { key: 'port', label: 'Port', type: 'number' },
-    { key: 'database', label: 'Database', placeholder: 'catalog/schema', hint: 'Trino: catalog/schema.' },
-    { key: 'table', label: 'Table', required: true, placeholder: 'schema.readings', hint: 'The table must exist.' },
+    { key: 'engine', label: 'connectors.engine', type: 'select', required: true, options: ['trino', 'postgresql', 'databricks', 'snowflake', 'arrow-flight-sql'], hint: 'connectors.trinoAndPostgresqlWorkAtOnceForThe' },
+    { key: 'host', label: 'connectors.host', required: true, placeholder: 'trino.example.com' },
+    { key: 'port', label: 'connectors.port', type: 'number' },
+    { key: 'database', label: 'connectors.database', placeholder: 'catalog/schema', hint: 'connectors.trinoCatalogSchema' },
+    { key: 'table', label: 'connectors.table', required: true, placeholder: 'schema.readings', hint: 'connectors.theTableMustExist' },
     { key: 'tls', label: 'TLS', type: 'select', options: ['true', 'false'] },
-    { key: 'username', label: 'Username' },
-    { key: 'password', label: 'Password or Token', type: 'password', sensitive: true },
-    { key: 'httpPath', label: 'HTTP Path (Databricks)' },
-    { key: 'warehouse', label: 'Warehouse (Snowflake)' },
-    { key: 'cursorColumn', label: 'Growing Column', only: 'INPUT', required: true, placeholder: 'id', hint: 'A column that only grows, e.g. a serial number or an insert time. Each poll reads the rows after the last value.' },
-    { key: 'startAt', label: 'Start After', only: 'INPUT', hint: 'First value to skip. Empty reads the table from the beginning.' },
-    { key: 'lagSeconds', label: 'Wait for Late Rows (s)', type: 'number', only: 'INPUT', hint: 'Only for a timestamp column: rows younger than this are read later.' },
-    { key: 'batchColumn', label: 'Batch Column', only: 'OUTPUT', hint: 'Optional text column for a write id. Without it, a connection lost at the wrong moment can insert a batch twice.' },
+    { key: 'username', label: 'connectors.username' },
+    { key: 'password', label: 'connectors.passwordOrToken', type: 'password', sensitive: true },
+    { key: 'httpPath', label: 'connectors.httpPathDatabricks' },
+    { key: 'warehouse', label: 'connectors.warehouseSnowflake' },
+    { key: 'cursorColumn', label: 'connectors.growingColumn', only: 'INPUT', required: true, placeholder: 'id', hint: 'connectors.aColumnThatOnlyGrowsEGASerial' },
+    { key: 'startAt', label: 'connectors.startAfter', only: 'INPUT', hint: 'connectors.firstValueToSkipEmptyReadsTheTable' },
+    { key: 'lagSeconds', label: 'connectors.waitForLateRowsS', type: 'number', only: 'INPUT', hint: 'connectors.onlyForATimestampColumnRowsYounger' },
+    { key: 'batchColumn', label: 'connectors.batchColumn', only: 'OUTPUT', hint: 'connectors.optionalTextColumnForAWriteIdWithout' },
     ...batchFields,
   ],
   CUSTOM: [
-    { key: 'handler', label: 'Handler ID', placeholder: 'custom.transform.v1' },
-    { key: 'endpoint', label: 'Endpoint', placeholder: 'plugin://transformers/default' },
+    { key: 'handler', label: 'connectors.handlerId', placeholder: 'custom.transform.v1' },
+    { key: 'endpoint', label: 'connectors.endpoint', placeholder: 'plugin://transformers/default' },
   ],
 };
 
@@ -239,6 +239,9 @@ const sensitiveKeysOf = (type: ConnectorType) =>
 
 export default function Connectors() {
   const { t } = useTranslation();
+  /** Schema texts are translation keys, except for terms and sample values that are the same everywhere. */
+  const fieldText = (text?: string) => (text?.startsWith('connectors.') || text?.startsWith('common.') ? t(text) : text);
+  const typeLabel = (type: ConnectorType) => fieldText(typeLabels[type]) ?? type;
   const navigate = useNavigate();
   const { user, selectedTenantId, tenantContexts } = useAuthStore();
   const abilities = user?.abilities || [];
@@ -349,7 +352,7 @@ export default function Connectors() {
    */
   const statusDot = (agg: 'OK' | 'WARN' | 'ERROR' | 'UNKNOWN') => {
     const colors = { OK: 'bg-green-500', WARN: 'bg-amber-400', ERROR: 'bg-red-500', UNKNOWN: 'bg-gray-300' };
-    const titles = { OK: 'Healthy', WARN: 'Warning', ERROR: 'Error', UNKNOWN: 'Status unknown' };
+    const titles = { OK: t('connectors.healthy'), WARN: t('common.warning'), ERROR: t('common.error'), UNKNOWN: t('connectors.statusUnknown') };
     return (
       <span
         className={`inline-block w-2.5 h-2.5 rounded-full ${colors[agg]} shrink-0`}
@@ -439,14 +442,14 @@ export default function Connectors() {
         setError('');
       } catch (err) {
         console.error('Error fetching connectors:', err);
-        setError('Failed to load connectors');
+        setError(t('connectors.failedToLoadConnectors'));
       } finally {
         setLoading(false);
       }
     };
 
     fetchConnectors();
-  }, [tenantId, filterType, filterDirection, filterActive, filterQuery, canReadConnectors, canManageBrokerUsers, canReadBrokerUsers]);
+  }, [tenantId, filterType, filterDirection, filterActive, filterQuery, canReadConnectors, canManageBrokerUsers, canReadBrokerUsers, t]);
 
   // Periodically refresh connector statuses (every 15s)
   /**
@@ -499,7 +502,7 @@ export default function Connectors() {
       .map((topic) => topic.trim())
       .filter(Boolean);
     if (allowedTopics.length === 0) {
-      setError('At least one allowed topic is required for MQTT broker credentials');
+      setError(t('connectors.atLeastOneTopicRequired'));
       return;
     }
 
@@ -530,10 +533,10 @@ export default function Connectors() {
       await loadConnectors(tenantId);
       setShowBrokerModal(false);
       setEditingBrokerCredential(null);
-      showToast(editingBrokerCredential ? 'Broker credential updated' : 'Broker credential created', 'success');
+      showToast(editingBrokerCredential ? t('connectors.brokerCredentialUpdated') : t('connectors.brokerCredentialCreated'), 'success');
     } catch (caught) {
       const err = caught as ApiError;
-      setError(err?.response?.data?.error || 'Failed to save broker credential');
+      setError(err?.response?.data?.error || t('connectors.failedSaveBrokerCredential'));
     } finally {
       setSavingBrokerCredential(false);
     }
@@ -546,7 +549,7 @@ export default function Connectors() {
     if (!tenantId) return;
     const activeReferences = brokerCredentials.find((credential) => credential.id === id)?.referenceCount || 0;
     if (activeReferences > 0) {
-      setError('Cannot delete this broker credential while MQTT connectors still reference it');
+      setError(t('connectors.cannotDeleteBrokerCredential'));
       return;
     }
     setDeletingBrokerCredentialId(id);
@@ -554,10 +557,10 @@ export default function Connectors() {
       await api.deleteMqttBrokerCredential(id);
       await loadBrokerCredentials(tenantId);
       await loadConnectors(tenantId);
-      showToast('Broker credential deleted', 'success');
+      showToast(t('connectors.brokerCredentialDeleted'), 'success');
     } catch (caught) {
       const err = caught as ApiError;
-      setError(err?.response?.data?.error || 'Failed to delete broker credential');
+      setError(err?.response?.data?.error || t('connectors.failedDeleteBrokerCredential'));
     } finally {
       setDeletingBrokerCredentialId(null);
     }
@@ -572,10 +575,10 @@ export default function Connectors() {
       const rotated = await api.rotateMqttBrokerCredentialPassword(credential.id);
       setRevealedBrokerPassword(rotated.password || '');
       if (tenantId) await loadBrokerCredentials(tenantId);
-      showToast('Broker credential password rotated', 'success');
+      showToast(t('connectors.brokerCredentialRotated'), 'success');
     } catch (caught) {
       const err = caught as ApiError;
-      setError(err?.response?.data?.error || 'Failed to rotate broker credential password');
+      setError(err?.response?.data?.error || t('connectors.failedRotateBrokerCredential'));
     } finally {
       setRotatingBrokerCredentialId(null);
     }
@@ -637,7 +640,7 @@ export default function Connectors() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!canWriteConnectors) {
-      showToast('You do not have permission to manage connectors', 'error');
+      showToast(t('connectors.youDoNotHavePermissionToManageConnectors'), 'error');
       return;
     }
     if (!tenantId) return;
@@ -649,9 +652,9 @@ export default function Connectors() {
         const requiredMissing = fieldsFor(formData.connectorType, formData.direction)
           // Credential fields stay blank when editing; the stored secret is kept.
           .filter((field) => field.required && !field.sensitive && !formData.config[field.key]?.trim())
-          .map((field) => field.label);
+          .map((field) => fieldText(field.label));
         if (requiredMissing.length > 0) {
-          setError(`Missing required config fields: ${requiredMissing.join(', ')}`);
+          setError(t('connectors.missingRequiredConfigFields', { requiredMissing: requiredMissing.join(', ') }));
           return;
         }
 
@@ -671,9 +674,9 @@ export default function Connectors() {
       } else {
         const requiredMissing = fieldsFor(formData.connectorType, formData.direction)
           .filter((field) => field.required && !formData.config[field.key]?.trim())
-          .map((field) => field.label);
+          .map((field) => fieldText(field.label));
         if (requiredMissing.length > 0) {
-          setError(`Missing required config fields: ${requiredMissing.join(', ')}`);
+          setError(t('connectors.missingRequiredConfigFields', { requiredMissing: requiredMissing.join(', ') }));
           return;
         }
 
@@ -705,11 +708,11 @@ export default function Connectors() {
       await loadConnectors(tenantId);
       await loadBrokerCredentials(tenantId);
       setError('');
-      showToast(editingConnector ? 'Connector updated' : 'Connector created', 'success');
+      showToast(editingConnector ? t('connectors.connectorUpdated') : t('connectors.connectorCreated'), 'success');
     } catch (err) {
       const apiError = err as ApiError;
       setError(apiError?.response?.data?.error || (err instanceof Error ? err.message : '')
-        || (editingConnector ? 'Failed to update connector' : 'Failed to create connector'));
+        || (editingConnector ? t('connectors.failedUpdateConnector') : t('connectors.failedCreateConnector')));
     } finally {
       setSavingConnector(false);
     }
@@ -720,12 +723,12 @@ export default function Connectors() {
    */
   const handleDelete = async (id: string) => {
     if (!canDeleteConnectors) {
-      showToast('You do not have permission to delete connectors', 'error');
+      showToast(t('connectors.youDoNotHavePermissionToDeleteConnectors'), 'error');
       return;
     }
     const referenceCount = connectors.find((connector) => connector.id === id)?.pipelineReferenceCount || 0;
     if (referenceCount > 0) {
-      setError(`Connector is referenced by ${referenceCount} pipeline node(s). Remove those references before deleting.`);
+      setError(t('connectors.connectorIsReferencedByPipelineNode', { referenceCount }));
       return;
     }
     setDeletingId(id);
@@ -737,11 +740,11 @@ export default function Connectors() {
       }
       setConfirmDeleteId(null);
       setError('');
-      showToast('Connector deleted', 'success');
+      showToast(t('connectors.connectorDeleted'), 'success');
     } catch (caught) {
       const err = caught as ApiError;
       console.error('Error deleting connector:', err);
-      setError(err?.response?.data?.error || 'Failed to delete connector');
+      setError(err?.response?.data?.error || t('connectors.failedDeleteConnector'));
     } finally {
       setDeletingId(null);
     }
@@ -757,7 +760,7 @@ export default function Connectors() {
         ? await api.disconnectConnector(connector.id, options?.forceDisconnect === true)
         : await api.connectConnector(connector.id);
       setConnectors((prev) => prev.map((c) => (c.id === connector.id ? { ...c, ...updated } : c)));
-      showToast(connector.isActive ? 'Connector disabled' : 'Connector enabled', 'success');
+      showToast(connector.isActive ? t('connectors.connectorDisabled') : t('connectors.connectorEnabled'), 'success');
     } catch (caught) {
       const err = caught as ApiError;
       if (connector.isActive && err?.response?.status === 409 && options?.forceDisconnect !== true) {
@@ -765,12 +768,12 @@ export default function Connectors() {
           const impact = await api.getConnectorImpact(connector.id, impactWindowHours, { activeOnly: true, riskAtLeast: impactRiskAtLeast });
           setDisconnectImpactModal(impact);
           setPendingDisconnectConnector(connector);
-          showToast('Disconnect requires confirmation due to active pipeline dependencies', 'error');
+          showToast(t('connectors.disconnectRequiresConfirmationDue'), 'error');
         } catch {
-          showToast(err?.response?.data?.error || 'Failed to disconnect connector', 'error');
+          showToast(err?.response?.data?.error || t('connectors.failedDisconnectConnector'), 'error');
         }
       } else {
-        showToast(connector.isActive ? 'Failed to disconnect connector' : 'Failed to connect connector', 'error');
+        showToast(connector.isActive ? t('connectors.failedDisconnectConnector') : t('connectors.failedConnectConnector'), 'error');
       }
     } finally {
       setTogglingId(null);
@@ -782,7 +785,7 @@ export default function Connectors() {
    */
   const handleToggleConnection = async (connector: Connector) => {
     if (!canWriteConnectors) {
-      showToast('You do not have permission to change connector state', 'error');
+      showToast(t('connectors.youDoNotHavePermissionToChangeConnector'), 'error');
       return;
     }
 
@@ -814,17 +817,17 @@ export default function Connectors() {
       const result = await api.testConnector(connector.id);
       // ok=false means the config is valid but the broker/endpoint rejected the connection
       if (result.ok === false) {
-        showToast(result.message || 'Connection test failed', 'error');
+        showToast(result.message || t('connectors.connectionTestFailed'), 'error');
       } else {
-        showToast(result.message || 'Connector test succeeded', 'success');
+        showToast(result.message || t('connectors.connectorTestSucceeded'), 'success');
       }
     } catch (caught) {
       const err = caught as ApiError;
       const missing = err?.response?.data?.details?.missing;
       if (Array.isArray(missing) && missing.length > 0) {
-        showToast(`Missing config: ${missing.join(', ')}`, 'error');
+        showToast(t('connectors.missingConfig', { missing: missing.join(', ') }), 'error');
       } else {
-        showToast(err?.response?.data?.error || 'Connector test failed', 'error');
+        showToast(err?.response?.data?.error || t('connectors.connectorTestFailed'), 'error');
       }
     } finally {
       setTestingId(null);
@@ -852,7 +855,7 @@ export default function Connectors() {
     const connector = cloneSource;
     if (!connector) return;
     if (!canWriteConnectors) {
-      showToast('You do not have permission to clone connectors', 'error');
+      showToast(t('connectors.youDoNotHavePermissionToCloneConnectors'), 'error');
       return;
     }
     setCloningId(connector.id);
@@ -867,12 +870,12 @@ export default function Connectors() {
         }
       );
       if (tenantId) await loadConnectors(tenantId);
-      showToast(cloned.message || 'Connector cloned as disconnected copy', 'success');
+      showToast(cloned.message || t('connectors.connectorCloned'), 'success');
       setShowCloneModal(false);
       setCloneSource(null);
     } catch (caught) {
       const err = caught as ApiError;
-      setError(err?.response?.data?.error || 'Failed to clone connector');
+      setError(err?.response?.data?.error || t('connectors.failedCloneConnector'));
     } finally {
       setCloningId(null);
     }
@@ -888,7 +891,7 @@ export default function Connectors() {
       setUsageModal(usage);
     } catch (caught) {
       const err = caught as ApiError;
-      setError(err?.response?.data?.error || 'Failed to load connector usage');
+      setError(err?.response?.data?.error || t('connectors.failedLoadUsage'));
     } finally {
       setLoadingUsageId(null);
     }
@@ -913,7 +916,7 @@ export default function Connectors() {
       setImpactModal(impact);
     } catch (caught) {
       const err = caught as ApiError;
-      setError(err?.response?.data?.error || 'Failed to load connector impact');
+      setError(err?.response?.data?.error || t('connectors.failedLoadImpact'));
     } finally {
       setLoadingImpactId(null);
     }
@@ -931,7 +934,7 @@ export default function Connectors() {
     } catch (caught) {
       const err = caught as ApiError;
       setInboxModal(null);
-      setError(err?.response?.data?.error || 'Failed to load inbox items');
+      setError(err?.response?.data?.error || t('connectors.failedToLoadInboxItems'));
     } finally {
       setLoadingInbox(false);
     }
@@ -943,17 +946,17 @@ export default function Connectors() {
   const handleRetryInboxItem = async (item: ConnectorInboxItem) => {
     if (!inboxModal) return;
     if (!canWriteConnectors) {
-      showToast('You do not have permission to manage connectors', 'error');
+      showToast(t('connectors.youDoNotHavePermissionToManageConnectors'), 'error');
       return;
     }
     setRetryingInboxItemId(item.id);
     try {
       await api.retryConnectorInboxItem(inboxModal.id, item.id);
       setInboxItems((prev) => prev.filter((row) => row.id !== item.id));
-      showToast(`${item.name} will be read again on the next poll`, 'success');
+      showToast(t('connectors.willBeReadAgainOnTheNextPoll', { name: item.name }), 'success');
     } catch (caught) {
       const err = caught as ApiError;
-      showToast(err?.response?.data?.error || 'Failed to retry inbox item', 'error');
+      showToast(err?.response?.data?.error || t('connectors.failedToRetryInboxItem'), 'error');
     } finally {
       setRetryingInboxItemId(null);
     }
@@ -1044,7 +1047,7 @@ export default function Connectors() {
     return (
       <div className="px-4 py-6 sm:px-0">
         <div className="card text-center py-12">
-          <p className="text-gray-500">You do not have permission to view connectors for this tenant.</p>
+          <p className="text-gray-500">{t('connectors.permissionView')}</p>
         </div>
       </div>
     );
@@ -1064,14 +1067,14 @@ export default function Connectors() {
         <div className="mb-4 rounded-sm border border-amber-300 bg-amber-50 px-4 py-3 text-amber-900">
           <div className="flex items-center justify-between gap-3">
             <div>
-              <div className="font-semibold text-sm">MQTT broker password (shown once)</div>
+              <div className="font-semibold text-sm">{t('connectors.mqttPasswordNote')}</div>
               <code className="text-xs break-all">{revealedBrokerPassword}</code>
             </div>
             <button
               onClick={() => setRevealedBrokerPassword('')}
               className="text-xs underline"
             >
-              Hide
+              {t('connectors.hide')}
             </button>
           </div>
         </div>
@@ -1081,7 +1084,7 @@ export default function Connectors() {
         <div>
           <h1 className="text-2xl font-bold text-gray-900">{t('connectors.title')}</h1>
           <p className="mt-1 text-sm text-gray-600">
-            Manage protocol interface definitions (MQTT, REST, WebSocket, UDP, FTP, SFTP, e-mail, directories) and to lakehouses (S3, Iceberg, SQL)
+            {t('connectors.manageProtocolInterfaceDefinitions')}
           </p>
         </div>
         {canWriteConnectors && (
@@ -1089,7 +1092,7 @@ export default function Connectors() {
             onClick={handleOpenCreate}
             className="btn-primary"
           >
-            Create Connector
+            {t('connectors.createConnector')}
           </button>
         )}
       </div>
@@ -1097,38 +1100,38 @@ export default function Connectors() {
       <div className="card mb-4">
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Type Filter</label>
+            <label className="block text-sm font-medium text-gray-700 mb-1">{t('connectors.typeFilter')}</label>
             <select value={filterType} onChange={(e) => setFilterType(e.target.value)} className="input">
-              <option value="ALL">All types</option>
+              <option value="ALL">{t('connectors.allTypes')}</option>
               {connectorTypes.map((type) => (
                 <option key={type} value={type}>{type}</option>
               ))}
             </select>
           </div>
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Direction Filter</label>
+            <label className="block text-sm font-medium text-gray-700 mb-1">{t('connectors.directionFilter')}</label>
             <select value={filterDirection} onChange={(e) => setFilterDirection(e.target.value)} className="input">
-              <option value="ALL">All directions</option>
+              <option value="ALL">{t('connectors.allDirections')}</option>
               {directions.map((direction) => (
                 <option key={direction} value={direction}>{direction}</option>
               ))}
             </select>
           </div>
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Status Filter</label>
+            <label className="block text-sm font-medium text-gray-700 mb-1">{t('connectors.statusFilter')}</label>
             <select value={filterActive} onChange={(e) => setFilterActive(e.target.value as 'ALL' | 'ACTIVE' | 'INACTIVE')} className="input">
-              <option value="ALL">All statuses</option>
-              <option value="ACTIVE">Active</option>
-              <option value="INACTIVE">Inactive</option>
+              <option value="ALL">{t('connectors.allStatuses')}</option>
+              <option value="ACTIVE">{t('connectors.connectedStatus')}</option>
+              <option value="INACTIVE">{t('connectors.disconnectedStatus')}</option>
             </select>
           </div>
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Search</label>
+            <label className="block text-sm font-medium text-gray-700 mb-1">{t('common.search')}</label>
             <input
               value={filterQuery}
               onChange={(e) => setFilterQuery(e.target.value)}
               className="input"
-              placeholder="Name or description"
+              placeholder={t('connectors.searchPlaceholder')}
             />
           </div>
         </div>
@@ -1145,15 +1148,15 @@ export default function Connectors() {
           <svg className="mx-auto h-12 w-12 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
           </svg>
-          <h3 className="mt-2 text-sm font-medium text-gray-900">No connectors</h3>
-          <p className="mt-1 text-sm text-gray-500">Get started by creating your first connector.</p>
+          <h3 className="mt-2 text-sm font-medium text-gray-900">{t('connectors.noConnectors2')}</h3>
+          <p className="mt-1 text-sm text-gray-500">{t('connectors.getStarted')}</p>
           {canWriteConnectors && (
             <div className="mt-6">
               <button
                 onClick={handleOpenCreate}
                 className="btn-primary"
               >
-                Create Connector
+                {t('connectors.createConnector')}
               </button>
             </div>
           )}
@@ -1189,23 +1192,23 @@ export default function Connectors() {
 
               {connector.connectorType === 'MQTT' && typeof connector.config?.brokerCredentialId === 'string' && connector.config.brokerCredentialId && (
                 <p className="text-xs text-blue-700 mb-2">
-                  Broker User ID: <code>{connector.config.brokerCredentialId}</code>
+                  {t('connectors.brokerUserId')}{' '}<code>{connector.config.brokerCredentialId}</code>
                 </p>
               )}
 
               {(isInbox(connector.connectorType) || Boolean((connector.config?.secretRefs as Record<string, unknown> | undefined))) && (
                 <p className="text-xs text-slate-600 mb-2">
-                  {isInbox(connector.connectorType) && <>Reads waiting items, then acknowledges them at the source.</>}
+                  {isInbox(connector.connectorType) && <>{t('connectors.readsWaitingItemsThenAcknowledges')}</>}
                   {Boolean((connector.config?.secretRefs as Record<string, unknown> | undefined)) && (
-                    <>{(isInbox(connector.connectorType) ? ' ' : '')}Credentials are stored as secrets.</>
+                    <>{t('connectors.credentialsAreStoredAsSecrets')}</>
                   )}
                 </p>
               )}
               
               <div className="text-xs text-gray-500 mb-3">
-                Created: {new Date(connector.createdAt).toLocaleDateString()}
+                {t('connectors.created2', { createdAt: new Date(connector.createdAt).toLocaleDateString() })}
                 <div>
-                  Used in {connector.pipelineReferenceCount || 0} pipeline node(s)
+                  {t('connectors.usedInPipelineNodeS', { pipelineReferenceCount: connector.pipelineReferenceCount || 0 })}
                 </div>
               </div>
               
@@ -1215,25 +1218,25 @@ export default function Connectors() {
                   disabled={testingId === connector.id}
                   className="text-indigo-600 hover:text-indigo-800 text-sm disabled:opacity-40"
                 >
-                  {testingId === connector.id ? 'Testing...' : 'Test'}
+                  {testingId === connector.id ? 'Testing...' : t('connectors.test')}
                 </button>
                 <button
                   onClick={() => handleViewUsage(connector)}
                   disabled={loadingUsageId === connector.id}
                   className="text-slate-700 hover:text-slate-900 text-sm disabled:opacity-40"
                 >
-                  {loadingUsageId === connector.id ? 'Loading...' : 'Usage'}
+                  {loadingUsageId === connector.id ? 'Loading...' : t('connectors.usage')}
                 </button>
                 <button
                   onClick={() => handleViewImpact(connector)}
                   disabled={loadingImpactId === connector.id}
                   className="text-amber-700 hover:text-amber-900 text-sm disabled:opacity-40"
                 >
-                  {loadingImpactId === connector.id ? 'Loading...' : 'Impact'}
+                  {loadingImpactId === connector.id ? 'Loading...' : t('connectors.impact')}
                 </button>
                 {isLakehouse(connector.connectorType) && connector.direction === 'OUTPUT' && (
                   <button onClick={() => setRejectedConnector(connector)} className="text-sky-700 hover:text-sky-900 text-sm">
-                    Rejected
+                    {t('connectors.rejected')}
                   </button>
                 )}
                 {(isInbox(connector.connectorType) || isLakehouse(connector.connectorType)) && connector.direction === 'INPUT' && (
@@ -1241,7 +1244,7 @@ export default function Connectors() {
                     onClick={() => handleViewInbox(connector)}
                     className="text-sky-700 hover:text-sky-900 text-sm"
                   >
-                    Items
+                    {t('connectors.items')}
                   </button>
                 )}
                 {canWriteConnectors && (
@@ -1250,17 +1253,17 @@ export default function Connectors() {
                     disabled={togglingId === connector.id}
                     className="text-emerald-700 hover:text-emerald-900 text-sm disabled:opacity-40"
                   >
-                    {togglingId === connector.id ? 'Working...' : connector.isActive ? 'Disable' : 'Enable'}
+                    {togglingId === connector.id ? 'Working...' : connector.isActive ? t('common.disable') : t('common.enable')}
                   </button>
                 )}
                 {canWriteConnectors && (
                   <button
                     onClick={() => openCloneModal(connector)}
                     disabled={cloningId === connector.id}
-                    title="Clone as disconnected copy (sensitive config removed)"
+                    title={t('connectors.cloneAsDisconnected')}
                     className="text-violet-700 hover:text-violet-900 text-sm disabled:opacity-40"
                   >
-                    Clone
+                    {t('connectors.clone')}
                   </button>
                 )}
                 {canWriteConnectors && (
@@ -1268,18 +1271,18 @@ export default function Connectors() {
                     onClick={() => handleEdit(connector)}
                     className="text-blue-600 hover:text-blue-800 text-sm"
                   >
-                    Edit
+                    {t('common.edit')}
                   </button>
                 )}
                 {canDeleteConnectors && (confirmDeleteId === connector.id ? (
                   <>
-                    <span className="text-xs text-gray-500">Delete?</span>
+                    <span className="text-xs text-gray-500">{t('connectors.delete')}</span>
                     <button
                       onClick={() => handleDelete(connector.id)}
                       disabled={deletingId === connector.id}
                       className="text-red-600 hover:text-red-800 text-sm"
                     >
-                      {deletingId === connector.id ? 'Deleting...' : 'Yes'}
+                      {deletingId === connector.id ? 'Deleting...' : t('common.yes')}
                     </button>
                     <button
                       onClick={() => setConfirmDeleteId(null)}
@@ -1292,10 +1295,10 @@ export default function Connectors() {
                   <button
                     onClick={() => setConfirmDeleteId(connector.id)}
                     disabled={(connector.pipelineReferenceCount || 0) > 0}
-                    title={(connector.pipelineReferenceCount || 0) > 0 ? 'Remove pipeline references before deleting this connector' : undefined}
+                    title={(connector.pipelineReferenceCount || 0) > 0 ? t('connectors.removePipelineReferencesBeforeDeleting') : undefined}
                     className="text-red-600 hover:text-red-800 text-sm"
                   >
-                    Delete
+                    {t('common.delete')}
                   </button>
                 ))}
               </div>
@@ -1325,25 +1328,25 @@ export default function Connectors() {
           <div className="bg-white rounded-lg p-6 max-w-2xl w-full mx-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-start justify-between mb-4 gap-3">
               <div>
-                <h2 className="text-xl font-bold">Connector Usage</h2>
+                <h2 className="text-xl font-bold">{t('connectors.connectorUsage')}</h2>
                 <p className="text-sm text-gray-600">
-                  {usageModal.connectorName} is referenced by {usageModal.referenceCount} pipeline node(s).
+                  {t('connectors.isReferencedByPipelineNodeS', { connectorName: usageModal.connectorName, referenceCount: usageModal.referenceCount })}
                 </p>
               </div>
-              <button className="btn-secondary" onClick={() => setUsageModal(null)}>Close</button>
+              <button className="btn-secondary" onClick={() => setUsageModal(null)}>{t('common.close')}</button>
             </div>
             {usageModal.references.length === 0 ? (
-              <p className="text-sm text-gray-500">No pipeline references found.</p>
+              <p className="text-sm text-gray-500">{t('connectors.noPipelineReferences')}</p>
             ) : (
               <div className="overflow-x-auto">
                 <table className="min-w-full text-sm">
                   <thead>
                     <tr className="text-left border-b border-gray-200">
                       <th className="py-2 pr-3">Pipeline</th>
-                      <th className="py-2 pr-3">State</th>
-                      <th className="py-2 pr-3">Node ID</th>
-                      <th className="py-2 pr-3">Node Type</th>
-                      <th className="py-2 text-right">Action</th>
+                      <th className="py-2 pr-3">{t('connectors.state')}</th>
+                      <th className="py-2 pr-3">{t('connectors.nodeId')}</th>
+                      <th className="py-2 pr-3">{t('connectors.nodeType')}</th>
+                      <th className="py-2 text-right">{t('connectors.action')}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1355,7 +1358,7 @@ export default function Connectors() {
                         </td>
                         <td className="py-2 pr-3">
                           <span className={`px-2 py-0.5 rounded-sm text-xs ${reference.pipelineIsActive ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-700'}`}>
-                            {reference.pipelineIsActive ? 'Active' : 'Inactive'}
+                            {reference.pipelineIsActive ? t('connectors.connectedStatus') : t('connectors.disconnectedStatus')}
                           </span>
                         </td>
                         <td className="py-2 pr-3"><code>{reference.nodeId}</code></td>
@@ -1368,7 +1371,7 @@ export default function Connectors() {
                               navigate(`/pipelines/${reference.pipelineId}`);
                             }}
                           >
-                            Open Pipeline
+                            {t('connectors.openPipeline')}
                           </button>
                         </td>
                       </tr>
@@ -1386,15 +1389,15 @@ export default function Connectors() {
           <div className="bg-white rounded-lg p-6 max-w-3xl w-full mx-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-start justify-between mb-4 gap-3">
               <div>
-                <h2 className="text-xl font-bold">Connector Impact</h2>
+                <h2 className="text-xl font-bold">{t('connectors.connectorImpact')}</h2>
                 <p className="text-sm text-gray-600">
-                  {impactModal.connectorName} impacts {impactModal.impactedPipelineCount} pipeline(s), {impactModal.referenceCount} node reference(s) over last {impactModal.sinceHours || impactWindowHours}h.
+                  {t('connectors.impactsPipelineSNodeReferenceSOver', { connectorName: impactModal.connectorName, impactedPipelineCount: impactModal.impactedPipelineCount, referenceCount: impactModal.referenceCount, sinceHours: impactModal.sinceHours || impactWindowHours })}
                 </p>
               </div>
-              <button className="btn-secondary" onClick={() => setImpactModal(null)}>Close</button>
+              <button className="btn-secondary" onClick={() => setImpactModal(null)}>{t('common.close')}</button>
             </div>
             <div className="mb-3 flex items-center gap-2">
-              <span className="text-xs text-gray-600">Window:</span>
+              <span className="text-xs text-gray-600">{t('connectors.window')}</span>
               {([1, 24, 168] as const).map((hours) => (
                 <button
                   key={hours}
@@ -1411,7 +1414,7 @@ export default function Connectors() {
                 ))}
             </div>
             <div className="mb-3 flex flex-wrap items-center gap-2 text-xs">
-              <span className="text-gray-600">Filters:</span>
+              <span className="text-gray-600">{t('connectors.filters')}</span>
               <button
                 className={`px-2 py-0.5 rounded-sm border ${impactActiveOnly ? 'border-indigo-500 text-indigo-700 bg-white' : 'border-slate-300 text-slate-700 bg-slate-50'}`}
                 onClick={async () => {
@@ -1421,7 +1424,7 @@ export default function Connectors() {
                   await handleViewImpact(connector, impactWindowHours, { activeOnly: !impactActiveOnly, riskAtLeast: impactRiskAtLeast });
                 }}
               >
-                {impactActiveOnly ? 'Active only' : 'All pipelines'}
+                {impactActiveOnly ? t('connectors.activeOnly') : t('connectors.allPipelines')}
               </button>
               {(['LOW', 'MEDIUM', 'HIGH'] as const).map((level) => (
                 <button
@@ -1440,32 +1443,32 @@ export default function Connectors() {
             </div>
             <div className="mb-3 flex flex-wrap gap-3 text-xs text-gray-700">
               <span>
-                High risk: <strong>{impactModal.highRiskCount ?? impactModal.impactedPipelines.filter((p) => p.riskLevel === 'HIGH').length}</strong>
+                {t('connectors.highRisk')}{' '}<strong>{impactModal.highRiskCount ?? impactModal.impactedPipelines.filter((p) => p.riskLevel === 'HIGH').length}</strong>
               </span>
               <span>
-                Medium risk: <strong>{impactModal.mediumRiskCount ?? impactModal.impactedPipelines.filter((p) => p.riskLevel === 'MEDIUM').length}</strong>
+                {t('connectors.mediumRisk')}{' '}<strong>{impactModal.mediumRiskCount ?? impactModal.impactedPipelines.filter((p) => p.riskLevel === 'MEDIUM').length}</strong>
               </span>
               <span>
-                Low risk: <strong>{impactModal.lowRiskCount ?? impactModal.impactedPipelines.filter((p) => p.riskLevel === 'LOW').length}</strong>
+                {t('connectors.lowRisk')}{' '}<strong>{impactModal.lowRiskCount ?? impactModal.impactedPipelines.filter((p) => p.riskLevel === 'LOW').length}</strong>
               </span>
               <span>
-                Active impacted: <strong>{impactModal.activeImpactedPipelineCount ?? impactModal.impactedPipelines.filter((p) => p.pipelineIsActive).length}</strong>
+                {t('connectors.activeImpact')}{' '}<strong>{impactModal.activeImpactedPipelineCount ?? impactModal.impactedPipelines.filter((p) => p.pipelineIsActive).length}</strong>
               </span>
             </div>
             {impactModal.impactedPipelines.length === 0 ? (
-              <p className="text-sm text-gray-500">No impacted pipelines found.</p>
+              <p className="text-sm text-gray-500">{t('connectors.noImpactPipelines')}</p>
             ) : (
               <div className="overflow-x-auto">
                 <table className="min-w-full text-sm">
                   <thead>
                     <tr className="text-left border-b border-gray-200">
                       <th className="py-2 pr-3">Pipeline</th>
-                      <th className="py-2 pr-3">Risk</th>
-                      <th className="py-2 pr-3">State</th>
-                      <th className="py-2 pr-3">Node refs</th>
-                      <th className="py-2 pr-3">Recent health</th>
-                      <th className="py-2 pr-3">Latest run</th>
-                      <th className="py-2 text-right">Action</th>
+                      <th className="py-2 pr-3">{t('connectors.risk')}</th>
+                      <th className="py-2 pr-3">{t('connectors.state')}</th>
+                      <th className="py-2 pr-3">{t('connectors.nodeRefs')}</th>
+                      <th className="py-2 pr-3">{t('connectors.recentHealth')}</th>
+                      <th className="py-2 pr-3">{t('connectors.latestRun')}</th>
+                      <th className="py-2 text-right">{t('connectors.action')}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1491,15 +1494,15 @@ export default function Connectors() {
                         </td>
                         <td className="py-2 pr-3">
                           <span className={`px-2 py-0.5 rounded-sm text-xs ${pipeline.pipelineIsActive ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-700'}`}>
-                            {pipeline.pipelineIsActive ? 'Active' : 'Inactive'}
+                            {pipeline.pipelineIsActive ? t('connectors.connectedStatus') : t('connectors.disconnectedStatus')}
                           </span>
                         </td>
                         <td className="py-2 pr-3">{pipeline.nodeReferenceCount}</td>
                         <td className="py-2 pr-3 text-xs">
-                          <div>Runs: <strong>{pipeline.recentRuns ?? 0}</strong></div>
-                          <div>Failed: <strong>{pipeline.recentFailedRuns ?? 0}</strong></div>
-                          <div>In-flight: <strong>{pipeline.recentInFlightRuns ?? 0}</strong></div>
-                          <div>Success: <strong>{Math.round((pipeline.recentSuccessRate ?? 0) * 100)}%</strong></div>
+                          <div>{t('connectors.runs')}{' '}<strong>{pipeline.recentRuns ?? 0}</strong></div>
+                          <div>{t('connectors.failed')}{' '}<strong>{pipeline.recentFailedRuns ?? 0}</strong></div>
+                          <div>{t('connectors.inFlight')}{' '}<strong>{pipeline.recentInFlightRuns ?? 0}</strong></div>
+                          <div>{t('connectors.success')}{' '}<strong>{Math.round((pipeline.recentSuccessRate ?? 0) * 100)}%</strong></div>
                         </td>
                         <td className="py-2 pr-3">
                           {pipeline.latestRunStatus ? (
@@ -1510,12 +1513,12 @@ export default function Connectors() {
                               </div>
                               {pipeline.latestFailedRunId && (
                                 <div className="text-red-700" title={pipeline.latestFailedRunErrorMessage || ''}>
-                                  Latest failure: {pipeline.latestFailedRunStartedAt ? new Date(pipeline.latestFailedRunStartedAt).toLocaleString() : 'unknown'}
+                                  {t('connectors.latestFailure2', { latestFailedRunStartedAt: pipeline.latestFailedRunStartedAt ? new Date(pipeline.latestFailedRunStartedAt).toLocaleString() : 'unknown' })}
                                 </div>
                               )}
                             </div>
                           ) : (
-                            <span className="text-xs text-gray-500">No runs</span>
+                            <span className="text-xs text-gray-500">{t('connectors.noRuns')}</span>
                           )}
                         </td>
                         <td className="py-2 text-right">
@@ -1527,7 +1530,7 @@ export default function Connectors() {
                                 navigate(`/pipelines/${pipeline.pipelineId}`);
                               }}
                             >
-                              Edit
+                              {t('common.edit')}
                             </button>
                             <button
                               className="text-amber-700 hover:text-amber-900 text-xs"
@@ -1539,7 +1542,7 @@ export default function Connectors() {
                                 navigate(`/pipelines?${params.toString()}`);
                               }}
                             >
-                              Triage Runs
+                              {t('connectors.triageRuns')}
                             </button>
                           </div>
                         </td>
@@ -1556,26 +1559,25 @@ export default function Connectors() {
       {disconnectImpactModal && pendingDisconnectConnector && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
           <div className="bg-white rounded-lg p-6 max-w-2xl w-full mx-4 max-h-[90vh] overflow-y-auto">
-            <h2 className="text-xl font-bold mb-2">Confirm Disconnect</h2>
+            <h2 className="text-xl font-bold mb-2">{t('connectors.confirmDisconnect')}</h2>
             <p className="text-sm text-gray-700 mb-3">
-              Disconnecting <strong>{pendingDisconnectConnector.name}</strong> affects
-              {' '}<strong>{disconnectImpactModal.activeImpactedPipelineCount || 0}</strong> active pipeline(s).
+              {t('connectors.disconnectingAffectsActivePipeline', { name: pendingDisconnectConnector.name, activeImpactedPipelineCount: disconnectImpactModal.activeImpactedPipelineCount || 0 })}
             </p>
             <div className="grid grid-cols-3 gap-2 mb-4 text-xs">
               <div className="rounded-sm border border-red-200 bg-red-50 p-2 text-red-800">
-                High risk: <strong>{disconnectImpactModal.highRiskCount || 0}</strong>
+                {t('connectors.highRisk')}{' '}<strong>{disconnectImpactModal.highRiskCount || 0}</strong>
               </div>
               <div className="rounded-sm border border-amber-200 bg-amber-50 p-2 text-amber-800">
-                Medium risk: <strong>{disconnectImpactModal.mediumRiskCount || 0}</strong>
+                {t('connectors.mediumRisk')}{' '}<strong>{disconnectImpactModal.mediumRiskCount || 0}</strong>
               </div>
               <div className="rounded-sm border border-emerald-200 bg-emerald-50 p-2 text-emerald-800">
-                Low risk: <strong>{disconnectImpactModal.lowRiskCount || 0}</strong>
+                {t('connectors.lowRisk')}{' '}<strong>{disconnectImpactModal.lowRiskCount || 0}</strong>
               </div>
             </div>
             <div className="max-h-48 overflow-y-auto border border-gray-200 rounded-sm p-2 text-xs text-gray-700 mb-4">
               {disconnectImpactModal.impactedPipelines.slice(0, 8).map((pipeline) => (
                 <div key={pipeline.pipelineId} className="py-1 border-b border-gray-100 last:border-0">
-                  <strong>{pipeline.pipelineName}</strong> - {pipeline.riskLevel || 'LOW'} risk, latest {pipeline.latestRunStatus || 'N/A'}
+                  <strong>{pipeline.pipelineName}</strong> {t('connectors.riskLatest', { riskLevel: pipeline.riskLevel || 'LOW', latestRunStatus: pipeline.latestRunStatus || 'N/A' })}
                 </div>
               ))}
             </div>
@@ -1587,7 +1589,7 @@ export default function Connectors() {
                   setPendingDisconnectConnector(null);
                 }}
               >
-                Cancel
+                {t('common.cancel')}
               </button>
               <button
                 className="btn-primary bg-red-600 hover:bg-red-700"
@@ -1598,7 +1600,7 @@ export default function Connectors() {
                   if (target) await performToggleConnection(target, { forceDisconnect: true });
                 }}
               >
-                Disconnect Anyway
+                {t('connectors.disconnectAnyway')}
               </button>
             </div>
           </div>
@@ -1614,34 +1616,32 @@ export default function Connectors() {
           <div className="bg-white rounded-lg p-6 max-w-4xl w-full mx-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-start justify-between mb-4 gap-3">
               <div>
-                <h2 className="text-xl font-bold">Read Items — {inboxModal.name}</h2>
+                <h2 className="text-xl font-bold">{t('connectors.readItems', { name: inboxModal.name })}</h2>
                 <p className="text-sm text-gray-600">
-                  Every item this connector has read, newest first. An item is acknowledged at the source
-                  only after its data is in the queue, so nothing is lost. FAILED items stay at the source
-                  and can be read again after the settings were fixed.
+                  {t('connectors.everyItemThisConnectorHasReadNewest')}
                 </p>
               </div>
-              <button className="btn-secondary" onClick={() => setInboxModal(null)}>Close</button>
+              <button className="btn-secondary" onClick={() => setInboxModal(null)}>{t('common.close')}</button>
             </div>
             {loadingInbox ? (
-              <p className="text-sm text-gray-500">Loading items…</p>
+              <p className="text-sm text-gray-500">{t('connectors.loadingItems')}</p>
             ) : inboxItems.length === 0 ? (
               <p className="text-sm text-gray-500">
-                Nothing read yet. Items appear here after the first poll finds something at the source.
+                {t('connectors.nothingReadYetItemsAppearHereAfter')}
               </p>
             ) : (
               <div className="overflow-x-auto max-h-96">
                 <table className="min-w-full text-sm">
                   <thead>
                     <tr className="text-left border-b border-gray-200">
-                      <th className="py-2 pr-3">Item</th>
-                      <th className="py-2 pr-3">Size</th>
-                      <th className="py-2 pr-3">State</th>
-                      <th className="py-2 pr-3">Chunks</th>
-                      <th className="py-2 pr-3">Records</th>
-                      <th className="py-2 pr-3">Seen</th>
-                      <th className="py-2 pr-3">Acknowledged</th>
-                      <th className="py-2 text-right">Action</th>
+                      <th className="py-2 pr-3">{t('connectors.item')}</th>
+                      <th className="py-2 pr-3">{t('connectors.size')}</th>
+                      <th className="py-2 pr-3">{t('connectors.state')}</th>
+                      <th className="py-2 pr-3">{t('connectors.chunks')}</th>
+                      <th className="py-2 pr-3">{t('connectors.records')}</th>
+                      <th className="py-2 pr-3">{t('connectors.seen')}</th>
+                      <th className="py-2 pr-3">{t('connectors.acknowledged')}</th>
+                      <th className="py-2 text-right">{t('connectors.action')}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1674,7 +1674,7 @@ export default function Connectors() {
                               disabled={!canWriteConnectors || retryingInboxItemId === item.id}
                               onClick={() => void handleRetryInboxItem(item)}
                             >
-                              {retryingInboxItemId === item.id ? 'Retrying…' : 'Retry on next poll'}
+                              {retryingInboxItemId === item.id ? t('connectors.retrying') : t('connectors.retryOnNextPoll')}
                             </button>
                           )}
                         </td>
@@ -1692,26 +1692,26 @@ export default function Connectors() {
         <div className="card mt-6">
           <div className="flex items-start justify-between mb-3 gap-3">
             <div>
-              <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">Integrated MQTT Broker Users</h2>
+              <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">{t('connectors.integratedMqttUsers')}</h2>
               <p className="text-sm text-slate-600 dark:text-slate-300">
-                Tenant-scoped broker credentials for the bundled Mosquitto broker. These are separate from app login users.
+                {t('connectors.brokerUsersDescription')}
               </p>
             </div>
-            <button onClick={openCreateBrokerCredential} className="btn-primary text-sm">Create Broker User</button>
+            <button onClick={openCreateBrokerCredential} className="btn-primary text-sm">{t('connectors.createBrokerUser2')}</button>
           </div>
 
           {brokerCredentials.length === 0 ? (
-            <p className="text-sm text-slate-500">No MQTT broker users configured for this tenant.</p>
+            <p className="text-sm text-slate-500">{t('connectors.noBrokerUsers')}</p>
           ) : (
             <div className="overflow-x-auto">
               <table className="min-w-full divide-y divide-slate-200 dark:divide-slate-700 text-sm">
                 <thead className="bg-slate-50 dark:bg-slate-800">
                   <tr>
-                    <th className="px-3 py-2 text-left font-medium text-slate-600 dark:text-slate-300">Name</th>
-                    <th className="px-3 py-2 text-left font-medium text-slate-600 dark:text-slate-300">Username</th>
-                    <th className="px-3 py-2 text-left font-medium text-slate-600 dark:text-slate-300">Allowed Topics</th>
-                    <th className="px-3 py-2 text-left font-medium text-slate-600 dark:text-slate-300">Status</th>
-                    <th className="px-3 py-2 text-right font-medium text-slate-600 dark:text-slate-300">Actions</th>
+                    <th className="px-3 py-2 text-left font-medium text-slate-600 dark:text-slate-300">{t('common.name')}</th>
+                    <th className="px-3 py-2 text-left font-medium text-slate-600 dark:text-slate-300">{t('connectors.username')}</th>
+                    <th className="px-3 py-2 text-left font-medium text-slate-600 dark:text-slate-300">{t('connectors.allowedTopics')}</th>
+                    <th className="px-3 py-2 text-left font-medium text-slate-600 dark:text-slate-300">{t('common.status')}</th>
+                    <th className="px-3 py-2 text-right font-medium text-slate-600 dark:text-slate-300">{t('common.actions')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -1730,30 +1730,30 @@ export default function Connectors() {
                       </td>
                       <td className="px-3 py-2">
                         <span className={`text-xs px-2 py-0.5 rounded-sm ${credential.isActive ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-700'}`}>
-                          {credential.isActive ? 'Active' : 'Inactive'}
+                          {credential.isActive ? t('connectors.connectedStatus') : t('connectors.disconnectedStatus')}
                         </span>
                         <div className="text-xs text-slate-500 mt-1">
-                          In use by {credential.referenceCount || 0} connector(s)
+                          {t('connectors.inUseByConnectorS', { referenceCount: credential.referenceCount || 0 })}
                         </div>
                       </td>
                       <td className="px-3 py-2 text-right space-x-2">
                         <button className="text-indigo-700 hover:text-indigo-900" onClick={() => openEditBrokerCredential(credential)}>
-                          Edit
+                          {t('common.edit')}
                         </button>
                         <button
                           className="text-emerald-700 hover:text-emerald-900"
                           onClick={() => handleRotateBrokerCredentialPassword(credential)}
                           disabled={rotatingBrokerCredentialId === credential.id}
                         >
-                          {rotatingBrokerCredentialId === credential.id ? 'Rotating...' : 'Rotate Password'}
+                          {rotatingBrokerCredentialId === credential.id ? 'Rotating...' : t('connectors.rotatePassword')}
                         </button>
                         <button
                           className="text-red-700 hover:text-red-900"
                           onClick={() => handleDeleteBrokerCredential(credential.id)}
                           disabled={deletingBrokerCredentialId === credential.id || (credential.referenceCount || 0) > 0}
-                          title={(credential.referenceCount || 0) > 0 ? 'Remove connector references before deleting' : undefined}
+                          title={(credential.referenceCount || 0) > 0 ? t('connectors.removeConnectorReferencesBeforeDeleting') : undefined}
                         >
-                          {deletingBrokerCredentialId === credential.id ? 'Deleting...' : 'Delete'}
+                          {deletingBrokerCredentialId === credential.id ? 'Deleting...' : t('common.delete')}
                         </button>
                       </td>
                     </tr>
@@ -1769,7 +1769,7 @@ export default function Connectors() {
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
           <div className="bg-white rounded-lg p-6 max-w-md w-full mx-4 max-h-[90vh] overflow-y-auto">
             <h2 className="text-xl font-bold mb-4">
-              {editingConnector ? 'Edit Connector' : 'Create Connector'}
+              {editingConnector ? t('connectors.editConnector') : t('connectors.createConnector')}
             </h2>
             
             <ComponentTabs tenantId={tenantId} resourceType="connector" resourceId={editingConnector?.id} onClose={() => setShowModal(false)}>
@@ -1777,7 +1777,7 @@ export default function Connectors() {
               <div className="space-y-4">
                 <div>
                   <label htmlFor="connector-name" className="block text-sm font-medium text-gray-700 mb-1">
-                    Name
+                    {t('common.name')}
                   </label>
                   <input
                     id="connector-name"
@@ -1786,13 +1786,13 @@ export default function Connectors() {
                     value={formData.name}
                     onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                     className="input"
-                    placeholder="My MQTT Broker"
+                    placeholder={t('connectors.myMqttBroker')}
                   />
                 </div>
                 
                 <div>
                   <label htmlFor="connector-type" className="block text-sm font-medium text-gray-700 mb-1">
-                    Type
+                    {t('common.type')}
                   </label>
                   <select
                     id="connector-type"
@@ -1811,14 +1811,14 @@ export default function Connectors() {
                     className="input"
                   >
                     {connectorTypes.map((type) => (
-                      <option key={type} value={type}>{typeLabels[type] ?? type}{isInbox(type) ? ' (inbox)' : ''}</option>
+                      <option key={type} value={type}>{isInbox(type) ? t('connectors.inbox', { type: typeLabel(type) }) : typeLabel(type)}</option>
                     ))}
                   </select>
                 </div>
                 
                 <div>
                   <label htmlFor="connector-direction" className="block text-sm font-medium text-gray-700 mb-1">
-                    Direction
+                    {t('connectors.direction')}
                   </label>
                   <select
                     id="connector-direction"
@@ -1826,7 +1826,7 @@ export default function Connectors() {
                     onChange={(e) => setFormData({ ...formData, direction: e.target.value as Connector['direction'] })}
                     className="input"
                     disabled={isInbox(formData.connectorType)}
-                    title={isInbox(formData.connectorType) ? 'Inbox connectors only receive data' : undefined}
+                    title={isInbox(formData.connectorType) ? t('connectors.inboxConnectorsOnlyReceiveData') : undefined}
                   >
                     {directions.map((dir) => (
                       <option key={dir} value={dir}>{dir}</option>
@@ -1836,17 +1836,17 @@ export default function Connectors() {
                 
                 <div className="rounded-sm border border-slate-200 dark:border-slate-700 p-3">
                   <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-2">
-                    {formData.connectorType} Configuration
+                    {t('connectors.configuration', { connectorType: formData.connectorType })}
                   </label>
                   {formData.connectorType === 'MQTT' && (
                     <div className="mb-3 rounded-sm border border-blue-200 dark:border-blue-900 bg-blue-50 dark:bg-blue-950/30 p-2">
                       <p className="text-xs text-blue-900 dark:text-blue-200 mb-2">
-                        Quick setup: use the integrated broker or localhost, then adjust as needed.
+                        {t('connectors.mqttQuickSetup')}
                       </p>
                       {brokerCredentials.length > 0 && (
                         <div className="mb-2">
                           <label className="block text-xs font-medium text-blue-900 dark:text-blue-200 mb-1">
-                            Broker User Credential
+                            {t('connectors.brokerUserCredential')}
                           </label>
                           <select
                             className="input text-sm"
@@ -1868,7 +1868,7 @@ export default function Connectors() {
                               }));
                             }}
                           >
-                            <option value="">No broker credential</option>
+                            <option value="">{t('connectors.noBrokerCredential')}</option>
                             {brokerCredentials.map((credential) => (
                               <option key={credential.id} value={credential.id}>
                                 {credential.name} ({credential.username})
@@ -1876,11 +1876,11 @@ export default function Connectors() {
                             ))}
                           </select>
                           <p className="text-[11px] text-blue-800 dark:text-blue-300 mt-1">
-                            Uses tenant-scoped MQTT broker users managed below.
+                            {t('connectors.usesTenantScopedMqttBrokerUsersManaged')}
                           </p>
                           {!!(formData.config.brokerCredentialId || '').trim() && (
                             <p className="text-[11px] text-blue-800 dark:text-blue-300 mt-1">
-                              Username/password fields are locked and managed by the selected broker credential.
+                              {t('connectors.usernamePasswordFieldsAreLockedAnd')}
                             </p>
                           )}
                         </div>
@@ -1891,19 +1891,19 @@ export default function Connectors() {
                           onClick={() => applyMqttPreset('internal')}
                           className="px-2 py-1 text-xs rounded-sm border border-blue-300 text-blue-800 bg-white hover:bg-blue-100"
                         >
-                          Use {mqttDefaults?.integratedBrokerLabel || 'Integrated Broker'}
+                          {t('connectors.use', { integratedBrokerLabel: mqttDefaults?.integratedBrokerLabel || t('connectors.integratedBroker') })}
                         </button>
                         <button
                           type="button"
                           onClick={() => applyMqttPreset('external')}
                           className="px-2 py-1 text-xs rounded-sm border border-blue-300 text-blue-800 bg-white hover:bg-blue-100"
                         >
-                          Use Localhost
+                          {t('connectors.useLocalhost')}
                         </button>
                       </div>
                       <div className="mt-2 text-[11px] text-blue-800 dark:text-blue-300">
-                        <div>Internal: <code>{mqttDefaults?.internalBrokerUrl || 'mqtt://mosquitto:1883'}</code></div>
-                        <div>External: <code>{mqttDefaults?.externalBrokerUrl || 'mqtt://localhost:1883'}</code></div>
+                        <div>{t('connectors.internal2')}{' '}<code>{mqttDefaults?.internalBrokerUrl || 'mqtt://mosquitto:1883'}</code></div>
+                        <div>{t('connectors.external2')}{' '}<code>{mqttDefaults?.externalBrokerUrl || 'mqtt://localhost:1883'}</code></div>
                       </div>
                     </div>
                   )}
@@ -1916,15 +1916,15 @@ export default function Connectors() {
                       const stored = Boolean(field.sensitive) && hasSecret(editingConnector?.config, field.key);
                       const placeholder = stored
                         ? 'stored as a secret — leave empty to keep'
-                        : field.placeholder;
+                        : fieldText(field.placeholder);
                       return (
                         <div key={field.key}>
                           <div className="flex items-baseline gap-1 mb-1">
                             <label htmlFor={`connector-${field.key}`} className="block text-sm text-slate-600 dark:text-slate-300">
-                              {field.label}
+                              {fieldText(field.label)}
                             </label>
                             {field.required && <span className="text-sm text-red-600" title="required">*</span>}
-                            {stored && <span className="text-xs text-emerald-700">secret stored</span>}
+                            {stored && <span className="text-xs text-emerald-700">{t('connectors.secretStored')}</span>}
                           </div>
                           {field.type === 'select' ? (
                             <select
@@ -1936,7 +1936,7 @@ export default function Connectors() {
                               })}
                               className="input"
                             >
-                              <option value="">platform default</option>
+                              <option value="">{t('connectors.platformDefault')}</option>
                               {(field.options || []).map((option) => (
                                 <option key={option} value={option}>{option}</option>
                               ))}
@@ -1969,19 +1969,17 @@ export default function Connectors() {
                               disabled={locked}
                             />
                           )}
-                          {field.hint && <p className="text-xs text-slate-500 mt-1">{field.hint}</p>}
+                          {field.hint && <p className="text-xs text-slate-500 mt-1">{fieldText(field.hint)}</p>}
                         </div>
                       );
                     })}
                   </div>
                   <p className="mt-2 text-xs text-slate-500">
-                    Direction: <strong>{formData.direction}</strong> — INPUT connectors receive data; OUTPUT connectors deliver data.
+                    {t('connectors.directionInputConnectorsReceiveData', { direction: formData.direction })}
                   </p>
                   {isInbox(formData.connectorType) && formData.direction === 'INPUT' && (
                     <p className="mt-2 text-xs text-blue-800 dark:text-blue-300">
-                      Fire-and-forget: every waiting item is queued first and acknowledged at the source afterwards,
-                      so a sender that only drops a file or sends a mail loses nothing. Failed items are listed in
-                      the item ledger of this connector.
+                      {t('connectors.fireAndForgetEveryWaitingItemIsQueued')}
                     </p>
                   )}
                   {formData.direction === 'INPUT' && supportsPolling(formData.connectorType) && (
@@ -1994,17 +1992,17 @@ export default function Connectors() {
                             onChange={(e) => setFormData((prev) => ({ ...prev, pollingEnabled: e.target.checked }))}
                             className="rounded-sm"
                           />
-                          <span className="font-medium text-gray-700">Enable polling</span>
+                          <span className="font-medium text-gray-700">{t('connectors.enablePolling')}</span>
                         </label>
                         <span className="text-xs text-slate-400">
                           {isInbox(formData.connectorType)
-                            ? '(platform reads the waiting items on this interval)'
-                            : '(platform periodically fetches from this connector)'}
+                            ? t('connectors.platformReadsTheWaitingItemsOnThis')
+                            : t('connectors.platformPeriodicallyFetchesFromThis')}
                         </span>
                       </div>
                       {formData.pollingEnabled && (
                         <div>
-                          <label className="block text-xs font-medium text-gray-600 mb-1">Poll interval (seconds)</label>
+                          <label className="block text-xs font-medium text-gray-600 mb-1">{t('connectors.pollIntervalSeconds')}</label>
                           <input
                             type="number"
                             min={5}
@@ -2021,14 +2019,14 @@ export default function Connectors() {
                 
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Description
+                    {t('connectors.description')}
                   </label>
                   <textarea
                     value={formData.description}
                     onChange={(e) => setFormData({ ...formData, description: e.target.value })}
                     className="input"
                     rows={2}
-                    placeholder="Optional description"
+                    placeholder={t('connectors.descriptionPlaceholder')}
                   />
                 </div>
               </div>
@@ -2037,18 +2035,18 @@ export default function Connectors() {
               {editingConnector && (
                 <div className="mt-4 rounded-sm border border-slate-200 p-3">
                   <div className="flex items-center justify-between mb-2">
-                    <span className="text-sm font-medium text-slate-700">Runtime status</span>
+                    <span className="text-sm font-medium text-slate-700">{t('connectors.runtimeStatus')}</span>
                     <button
                       type="button"
                       onClick={() => loadModalStatus(editingConnector.id)}
                       disabled={loadingModalStatus}
                       className="text-xs text-slate-500 hover:text-slate-700 disabled:opacity-40"
                     >
-                      {loadingModalStatus ? 'Refreshing…' : '↻ Refresh'}
+                      {loadingModalStatus ? t('connectors.refreshing') : t('connectors.refresh')}
                     </button>
                   </div>
                   {loadingModalStatus && !modalStatus ? (
-                    <p className="text-xs text-slate-400">Loading…</p>
+                    <p className="text-xs text-slate-400">{t('connectors.loading')}</p>
                   ) : modalStatus ? (
                     <div className="space-y-1">
                       {modalStatus.checks.map((check: StatusCheck, i: number) => (
@@ -2070,7 +2068,7 @@ export default function Connectors() {
                       ))}
                     </div>
                   ) : (
-                    <p className="text-xs text-slate-400">No status available</p>
+                    <p className="text-xs text-slate-400">{t('connectors.noStatusAvailable')}</p>
                   )}
                 </div>
               )}
@@ -2084,14 +2082,14 @@ export default function Connectors() {
                   }}
                   className="btn-secondary"
                 >
-                  Cancel
+                  {t('common.cancel')}
                 </button>
                 <button
                   type="submit"
                   disabled={savingConnector}
                   className="btn-primary"
                 >
-                  {savingConnector ? 'Saving...' : editingConnector ? 'Save Changes' : 'Create'}
+                  {savingConnector ? 'Saving...' : editingConnector ? t('connectors.saveChanges') : t('common.create')}
                 </button>
               </div>
             </form>
@@ -2103,13 +2101,13 @@ export default function Connectors() {
       {showCloneModal && cloneSource && canWriteConnectors && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
           <div className="bg-white rounded-lg p-6 max-w-md w-full mx-4 max-h-[90vh] overflow-y-auto">
-            <h2 className="text-xl font-bold mb-4">Clone Connector</h2>
+            <h2 className="text-xl font-bold mb-4">{t('connectors.cloneConnector')}</h2>
             <div className="space-y-4">
               <div className="text-sm text-gray-600">
-                Cloning <strong>{cloneSource.name}</strong>. New connector starts disconnected.
+                {t('connectors.cloningTheNewConnectorStartsDisconnected', { name: cloneSource.name })}
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Name</label>
+                <label className="block text-sm font-medium text-gray-700 mb-1">{t('common.name')}</label>
                 <input
                   className="input"
                   value={cloneForm.name}
@@ -2117,7 +2115,7 @@ export default function Connectors() {
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Direction</label>
+                <label className="block text-sm font-medium text-gray-700 mb-1">{t('connectors.direction')}</label>
                 <select
                   className="input"
                   value={cloneForm.direction}
@@ -2129,7 +2127,7 @@ export default function Connectors() {
                 </select>
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Description</label>
+                <label className="block text-sm font-medium text-gray-700 mb-1">{t('connectors.description')}</label>
                 <textarea
                   className="input"
                   rows={2}
@@ -2143,10 +2141,10 @@ export default function Connectors() {
                   checked={cloneForm.keepSecrets}
                   onChange={(e) => setCloneForm((prev) => ({ ...prev, keepSecrets: e.target.checked }))}
                 />
-                Keep sensitive config (tokens/passwords)
+                {t('connectors.keepSensitiveConfig')}
               </label>
               <p className="text-xs text-gray-500">
-                Recommended: keep this unchecked so cloned connectors are safer by default.
+                {t('connectors.recommendedKeepThisUncheckedSoCloned')}
               </p>
             </div>
             <div className="mt-6 flex justify-end gap-2">
@@ -2157,14 +2155,14 @@ export default function Connectors() {
                   setCloneSource(null);
                 }}
               >
-                Cancel
+                {t('common.cancel')}
               </button>
               <button
                 className="btn-primary"
                 onClick={() => void handleCloneConnector()}
                 disabled={cloningId === cloneSource.id}
               >
-                {cloningId === cloneSource.id ? 'Cloning...' : 'Clone Connector'}
+                {cloningId === cloneSource.id ? 'Cloning...' : t('connectors.cloneConnector')}
               </button>
             </div>
           </div>
@@ -2175,25 +2173,25 @@ export default function Connectors() {
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
           <div className="bg-white dark:bg-slate-900 rounded-lg p-6 max-w-lg w-full mx-4 max-h-[90vh] overflow-y-auto">
             <h2 className="text-xl font-bold mb-4 text-slate-900 dark:text-slate-100">
-              {editingBrokerCredential ? 'Edit MQTT Broker User' : 'Create MQTT Broker User'}
+              {editingBrokerCredential ? t('connectors.editBrokerUser') : t('connectors.createBrokerUser')}
             </h2>
             <form onSubmit={handleSaveBrokerCredential} className="space-y-4">
               <div>
-                <label className="block text-sm font-medium mb-1">Display Name</label>
+                <label className="block text-sm font-medium mb-1">{t('connectors.displayName')}</label>
                 <input className="input" value={brokerForm.name} onChange={(e) => setBrokerForm((prev) => ({ ...prev, name: e.target.value }))} required />
               </div>
               <div>
-                <label className="block text-sm font-medium mb-1">Broker Username</label>
+                <label className="block text-sm font-medium mb-1">{t('connectors.brokerUsername')}</label>
                 <input
                   className="input"
                   value={brokerForm.username}
                   onChange={(e) => setBrokerForm((prev) => ({ ...prev, username: e.target.value }))}
-                  placeholder="optional; auto-generated if empty"
+                  placeholder={t('connectors.autoGenerate')}
                   disabled={Boolean(editingBrokerCredential)}
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium mb-1">Password {editingBrokerCredential ? '(leave blank to keep current)' : '(optional auto-generate)'}</label>
+                <label className="block text-sm font-medium mb-1">{editingBrokerCredential ? t('connectors.passwordLeaveBlankToKeepCurrent') : t('connectors.passwordOptionalGeneratedWhenEmpty')}</label>
                 <input
                   className="input"
                   type="password"
@@ -2202,7 +2200,7 @@ export default function Connectors() {
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium mb-1">Allowed Topics (one per line or comma separated)</label>
+                <label className="block text-sm font-medium mb-1">{t('connectors.allowedTopicsOnePerLineOrCommaSeparated')}</label>
                 <textarea
                   className="input"
                   rows={4}
@@ -2217,7 +2215,7 @@ export default function Connectors() {
                   checked={brokerForm.isActive}
                   onChange={(e) => setBrokerForm((prev) => ({ ...prev, isActive: e.target.checked }))}
                 />
-                Credential is active
+                {t('connectors.credentialActive')}
               </label>
 
               <div className="flex justify-end gap-2 pt-2">
@@ -2229,10 +2227,10 @@ export default function Connectors() {
                     setEditingBrokerCredential(null);
                   }}
                 >
-                  Cancel
+                  {t('common.cancel')}
                 </button>
                 <button type="submit" className="btn-primary" disabled={savingBrokerCredential}>
-                  {savingBrokerCredential ? 'Saving...' : editingBrokerCredential ? 'Save Changes' : 'Create User'}
+                  {savingBrokerCredential ? 'Saving...' : editingBrokerCredential ? t('connectors.saveChanges') : t('connectors.createUser')}
                 </button>
               </div>
             </form>

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useParams, useNavigate, Link } from 'react-router';
 import api from '../services/api';
 import type { PipelineRun, Pipeline } from '../types';
@@ -83,6 +84,7 @@ function ModuleLogCard({ log, index }: {
   log: NonNullable<PipelineRun['moduleLogs']>[0];
   index: number;
 }) {
+  const { t } = useTranslation();
   const [expanded, setExpanded] = useState(true);
 
   const stageLabel = log.stage?.toUpperCase() ?? 'MODULE';
@@ -106,7 +108,7 @@ function ModuleLogCard({ log, index }: {
             {icon} {stageLabel}
           </span>
           <span className="font-medium text-gray-800 truncate">
-            {log.moduleName ?? log.moduleVersionId ?? 'Unknown module'}
+            {log.moduleName ?? log.moduleVersionId ?? t('runDetail.unknownModule')}
           </span>
           {log.connector && (
             <span className="text-xs text-gray-400 truncate hidden sm:block">
@@ -134,7 +136,7 @@ function ModuleLogCard({ log, index }: {
           {/* Error message */}
           {log.error && (
             <div className="px-4 py-3">
-              <p className="text-xs font-semibold text-red-600 mb-1">Error</p>
+              <p className="text-xs font-semibold text-red-600 mb-1">{t('common.error')}</p>
               <p className="text-sm text-red-700 wrap-break-word font-mono">{log.error}</p>
             </div>
           )}
@@ -143,7 +145,7 @@ function ModuleLogCard({ log, index }: {
           {log.result != null && (
             <div className="px-4 py-3">
               <p className="text-xs font-semibold text-gray-600 mb-1.5">
-                Return value
+                {t('runDetail.returnValue')}
                 <span className="ml-2 font-normal text-gray-400">
                   ({Array.isArray(log.result) ? `array[${(log.result as unknown[]).length}]` : typeof log.result})
                 </span>
@@ -162,7 +164,7 @@ function ModuleLogCard({ log, index }: {
             </div>
           ) : (
             !log.error && log.result == null && (
-              <div className="px-4 py-2 text-xs text-gray-400 italic">No output</div>
+              <div className="px-4 py-2 text-xs text-gray-400 italic">{t('runDetail.noOutput')}</div>
             )
           )}
 
@@ -179,18 +181,18 @@ function ModuleLogCard({ log, index }: {
           {/* Connector info */}
           {log.connector && (
             <div className="px-4 py-2 flex flex-wrap gap-x-6 gap-y-1 text-xs text-gray-500 bg-white">
-              <span className="font-medium text-gray-500">Connector</span>
-              {log.connector.connectorType && <span><span className="font-medium text-gray-600">Type:</span> {log.connector.connectorType}</span>}
-              {log.connector.name && <span><span className="font-medium text-gray-600">Name:</span> {log.connector.name}</span>}
+              <span className="font-medium text-gray-500">{t('runDetail.connector')}</span>
+              {log.connector.connectorType && <span><span className="font-medium text-gray-600">{t('runDetail.type')}</span> {log.connector.connectorType}</span>}
+              {log.connector.name && <span><span className="font-medium text-gray-600">{t('runDetail.name')}</span> {log.connector.name}</span>}
               {log.connector.topic && <span><span className="font-medium text-gray-600">Topic:</span> {log.connector.topic}</span>}
-              {log.connector.broker && <span><span className="font-medium text-gray-600">Broker:</span> {log.connector.broker}</span>}
+              {log.connector.broker && <span><span className="font-medium text-gray-600">{t('runDetail.broker')}</span> {log.connector.broker}</span>}
             </div>
           )}
 
           {/* exit code */}
           {log.exitCode != null && log.exitCode !== 0 && (
             <div className="px-4 py-2 text-xs text-gray-500">
-              Exit code: <span className="font-mono text-red-600">{log.exitCode}</span>
+              {t('runDetail.exitCode')}{' '}<span className="font-mono text-red-600">{log.exitCode}</span>
             </div>
           )}
         </div>
@@ -200,6 +202,7 @@ function ModuleLogCard({ log, index }: {
 }
 
 export default function RunDetail() {
+  const { t } = useTranslation();
   const { id: pipelineId, runId } = useParams<{ id: string; runId: string }>();
   const navigate = useNavigate();
   const [run, setRun] = useState<PipelineRun | null>(() => (runId ? runCache.get(runId) ?? null : null));
@@ -226,7 +229,7 @@ export default function RunDetail() {
         setRun(runData);
         setPipeline(pipelineData);
       } catch {
-        if (!runCache.has(runId)) setError('Failed to load run details');
+        if (!runCache.has(runId)) setError(t('runDetail.failedToLoadRunDetails'));
       } finally {
         setLoading(false);
       }
@@ -245,7 +248,7 @@ export default function RunDetail() {
       } catch { clearInterval(timer); }
     }, 2500);
     return () => clearInterval(timer);
-  }, [pipelineId, runId]);
+  }, [pipelineId, runId, t]);
 
   if (loading) {
     return (
@@ -258,8 +261,8 @@ export default function RunDetail() {
   if (error || !run) {
     return (
       <div className="p-6">
-        <p className="text-red-600">{error || 'Run not found'}</p>
-        <button onClick={() => navigate(-1)} className="mt-3 text-primary-600 hover:underline text-sm">← Back</button>
+        <p className="text-red-600">{error || t('runDetail.runNotFound')}</p>
+        <button onClick={() => navigate(-1)} className="mt-3 text-primary-600 hover:underline text-sm">{t('runDetail.back')}</button>
       </div>
     );
   }
@@ -286,7 +289,7 @@ export default function RunDetail() {
           </>
         )}
         <span className="text-gray-700 font-medium truncate max-w-xs" title={runId}>
-          Run {runId?.slice(0, 8)}…
+          {t('runDetail.run', { runId: runId?.slice(0, 8) })}
         </span>
       </nav>
 
@@ -295,7 +298,7 @@ export default function RunDetail() {
         <div className="flex items-start justify-between gap-4 flex-wrap">
           <div>
             <h1 className="text-lg font-semibold text-gray-900 mb-1">
-              {pipeline?.name ?? 'Pipeline'} — Run
+              {t('runDetail.run2', { name: pipeline?.name ?? 'Pipeline' })}
             </h1>
             <p className="text-xs text-gray-400 font-mono">{runId}</p>
           </div>
@@ -303,7 +306,7 @@ export default function RunDetail() {
             {run.status === 'RUNNING' && (
               <span className="flex items-center gap-1.5 text-xs text-blue-600">
                 <span className="w-2 h-2 rounded-full bg-blue-500 animate-pulse" />
-                Running…
+                {t('runDetail.running')}
               </span>
             )}
             <span className={`text-sm font-bold px-3 py-1 rounded-sm border ${statusClass}`}>
@@ -314,21 +317,21 @@ export default function RunDetail() {
 
         <div className="mt-4 grid grid-cols-2 sm:grid-cols-4 gap-4 text-sm">
           <div>
-            <p className="text-xs text-gray-400 uppercase tracking-wide mb-0.5">Started</p>
+            <p className="text-xs text-gray-400 uppercase tracking-wide mb-0.5">{t('runDetail.started')}</p>
             <p className="text-gray-700">{new Date(run.startedAt).toLocaleString()}</p>
           </div>
           {run.completedAt && (
             <div>
-              <p className="text-xs text-gray-400 uppercase tracking-wide mb-0.5">Completed</p>
+              <p className="text-xs text-gray-400 uppercase tracking-wide mb-0.5">{t('runDetail.completed')}</p>
               <p className="text-gray-700">{new Date(run.completedAt).toLocaleString()}</p>
             </div>
           )}
           <div>
-            <p className="text-xs text-gray-400 uppercase tracking-wide mb-0.5">Duration</p>
+            <p className="text-xs text-gray-400 uppercase tracking-wide mb-0.5">{t('runDetail.duration')}</p>
             <p className="text-gray-700 font-mono">{formatDuration(run.durationMs)}</p>
           </div>
           <div>
-            <p className="text-xs text-gray-400 uppercase tracking-wide mb-0.5">Trigger</p>
+            <p className="text-xs text-gray-400 uppercase tracking-wide mb-0.5">{t('runDetail.trigger')}</p>
             <p className="text-gray-700">{run.triggerType}</p>
           </div>
         </div>
@@ -352,7 +355,7 @@ export default function RunDetail() {
 
         {run.errorMessage && (
           <div className="mt-4 p-3 bg-red-50 border border-red-200 rounded-sm">
-            <p className="text-sm font-semibold text-red-700 mb-0.5">Pipeline error</p>
+            <p className="text-sm font-semibold text-red-700 mb-0.5">{t('runDetail.pipelineError')}</p>
             <p className="text-sm text-red-600 wrap-break-word font-mono">{run.errorMessage}</p>
           </div>
         )}
@@ -367,10 +370,10 @@ export default function RunDetail() {
       {/* Module logs */}
       <div>
         <h2 className="text-sm font-semibold text-gray-700 uppercase tracking-wide mb-3">
-          Module logs ({logs.length})
+          {t('runDetail.moduleLogs', { logs: logs.length })}
         </h2>
         {logs.length === 0 ? (
-          <p className="text-sm text-gray-400 italic">No module logs recorded for this run.</p>
+          <p className="text-sm text-gray-400 italic">{t('runDetail.noModuleLogsRecordedForThisRun')}</p>
         ) : (
           <div className="space-y-3">
             {logs.map((log, i) => (
@@ -384,7 +387,7 @@ export default function RunDetail() {
       {executionLog.length > 0 && (
         <div>
           <h2 className="text-sm font-semibold text-gray-700 uppercase tracking-wide mb-3">
-            Execution log
+            {t('runDetail.executionLog')}
           </h2>
           <pre className="text-xs bg-gray-900 text-gray-200 rounded-sm p-4 overflow-x-auto whitespace-pre-wrap break-all max-h-64 overflow-y-auto font-mono leading-relaxed">
             {executionLog.join('\n')}
@@ -398,7 +401,7 @@ export default function RunDetail() {
           onClick={() => navigate(`/pipelines/${pipelineId}`)}
           className="text-sm text-primary-600 hover:underline"
         >
-          ← Back to pipeline editor
+          {t('runDetail.backToPipelineEditor')}
         </button>
       </div>
     </div>
