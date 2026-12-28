@@ -1,5 +1,10 @@
 import axios, { AxiosError, AxiosInstance } from 'axios';
-import type { AuthResponse, User, Tenant, TenantLineageDefaults, TenantLineageDefaultsDiagnostics, TenantLineageDiagnosticsPolicy, CodeModule, ModuleVersion, Pipeline, PipelineRun, PipelineRunLineage, TenantPipelineRun, PipelineRunSummary, TenantRunSummary, AlertChannel, AlertHistory, DataSummaryResponse, DataTableRegistrationResult, Connector, ConnectorImpactSummary, ConnectorInboxItem, ConnectorReferenceSummary, ConnectorStatus, RejectedDelivery, Role, Membership, TenantContext, BrokerCredential, MetadataType, MetadataTemplate, SecretReference, AuthorizationExplanation, ApiKey, AuditChainReport, AuditFilter, AuditNote, AuditPage, DeadLetter, MetadataObjectSummary, MetadataObjectDetail, SaveMetadataMapping } from '../types';
+import type { AuthResponse, User, Tenant, TenantLineageDefaults, TenantLineageDefaultsDiagnostics, TenantLineageDiagnosticsPolicy, CodeModule, ModuleVersion, Pipeline, PipelineRun, PipelineRunLineage, TenantPipelineRun, PipelineRunSummary, TenantRunSummary, AlertChannel, AlertHistory, DataSummaryResponse, DataTableRegistrationResult, Connector, ConnectorImpactSummary, ConnectorInboxItem, ConnectorReferenceSummary, ConnectorStatus, RejectedDelivery, Role, Membership, TenantContext, BrokerCredential, MetadataType, MetadataTemplate, SecretReference, AuthorizationExplanation, ApiKey, AuditChainReport, AuditFilter, AuditNote, AuditPage, DeadLetter, MetadataObjectSummary, MetadataObjectDetail, SaveMetadataMapping,
+  ConnectionRequest,
+  ExternalConnection,
+  GrantedConnections,
+  SaveConnectionGrant,
+} from '../types';
 
 /** Error shape returned by backend endpoints (`{ error, missing }` JSON bodies). */
 export type ApiError = AxiosError<{ error?: string; message?: string; code?: string; details?: { missing?: string[] } & Record<string, unknown> }>;
@@ -908,7 +913,7 @@ class ApiService {
   /**
    * Creates or persists the requested state.
    */
-  async createConnector(tenantId: string, name: string, connectorType: string, direction: string, config?: Record<string, unknown>, description?: string, options?: { pollingEnabled?: boolean; pollingIntervalSeconds?: number }): Promise<Connector> {
+  async createConnector(tenantId: string, name: string, connectorType: string, direction: string, config?: Record<string, unknown>, description?: string, options?: { pollingEnabled?: boolean; pollingIntervalSeconds?: number; connectionId?: string | null }): Promise<Connector> {
     const response = await this.client.post<Connector>(`/connectors?tenantId=${tenantId}`, {
       name,
       connectorType,
@@ -917,8 +922,57 @@ class ApiService {
       description,
       pollingEnabled: options?.pollingEnabled ?? false,
       pollingIntervalSeconds: options?.pollingIntervalSeconds ?? 60,
+      connectionId: options?.connectionId ?? null,
     });
     return response.data;
+  }
+
+  async getGrantedConnections(tenantId: string): Promise<GrantedConnections> {
+    return (await this.client.get<GrantedConnections>('/connections/granted', { params: { tenantId } })).data;
+  }
+
+  async getConnections(): Promise<ExternalConnection[]> {
+    return (await this.client.get<ExternalConnection[]>('/connections')).data;
+  }
+
+  /** Per type, the settings that connectors keep to themselves. */
+  async getConnectionTypes(): Promise<Record<string, string[]>> {
+    return (await this.client.get<Record<string, string[]>>('/connections/types')).data;
+  }
+
+  async saveConnection(id: string | null, body: Record<string, unknown>): Promise<ExternalConnection> {
+    return (id
+      ? await this.client.patch<ExternalConnection>(`/connections/${id}`, body)
+      : await this.client.post<ExternalConnection>('/connections', body)).data;
+  }
+
+  async deleteConnection(id: string): Promise<void> {
+    await this.client.delete(`/connections/${id}`);
+  }
+
+  async testConnection(id: string): Promise<{ ok: boolean; message: string }> {
+    return (await this.client.post<{ ok: boolean; message: string }>(`/connections/${id}/test`)).data;
+  }
+
+  async grantConnection(id: string, tenantId: string, grant: SaveConnectionGrant): Promise<ExternalConnection> {
+    return (await this.client.put<ExternalConnection>(`/connections/${id}/grants/${tenantId}`, grant)).data;
+  }
+
+  async revokeConnection(id: string, tenantId: string): Promise<void> {
+    await this.client.delete(`/connections/${id}/grants/${tenantId}`);
+  }
+
+  /** Without a tenant: the requests of all tenants. */
+  async getConnectionRequests(params: { tenantId?: string; status?: ConnectionRequest['status'] }): Promise<ConnectionRequest[]> {
+    return (await this.client.get<ConnectionRequest[]>('/connections/requests', { params })).data;
+  }
+
+  async requestConnection(tenantId: string, body: Pick<ConnectionRequest, 'connectorType' | 'subject' | 'details'>): Promise<ConnectionRequest> {
+    return (await this.client.post<ConnectionRequest>('/connections/requests', body, { params: { tenantId } })).data;
+  }
+
+  async answerConnectionRequest(id: string, action: 'grant' | 'reject' | 'withdraw', body: SaveConnectionGrant & { connectionId?: string; answer?: string } = {}): Promise<ConnectionRequest> {
+    return (await this.client.post<ConnectionRequest>(`/connections/requests/${id}/${action}`, body)).data;
   }
 
   /**

@@ -771,11 +771,14 @@ Change against version 1.1: **=** unchanged, **~** wording changed (idea kept), 
 | EXP-07, EXP-08 | = | | Done |
 | EXP-09 | + | "Send as is" (2026-09-28). | Done (§14a example, `Energy14aExampleTest`) |
 | CON-01 | ~ | File split into FILE, FTP/FTPS, SFTP and EMAIL (IMAP) pull inputs. | Done |
-| CON-02 | ~ | "BOTH" realised through connections usable in both directions. | Partial |
+| CON-02 | ~ | "BOTH" realised through connections usable in both directions. | Done |
 | CON-03, CON-04 | ~ | Follows CON-02. | Done |
 | CON-05 | ~ | Credentials are no longer injected into containers. | Done |
 | CON-06 – CON-08 | = | | Done |
-| CON-09 – CON-12 | + | Persona model: IT provisions connections, departments use them. | Open |
+| CON-09 | + | Persona model: IT provisions connections, departments use them. | Done (connectors with settings of their own stay possible until `DATATURNTABLE_REQUIRE_CONNECTIONS=true`) |
+| CON-10 | + | | Done (prefix scope, direction, validity; no rate limit per grant) |
+| CON-11 | + | | Done (request, answer, grant and withdrawal in the UI and the audit trail; no notification by e-mail) |
+| CON-12 | + | | Open |
 | CON-13 – CON-16 | + | Polling controls, per-type configuration forms, `minAge` guard and post-read action for pull inputs (decision of 2026-09-27). | Done for single-node (sources, ledger, retry, UI forms, last-run and next-run in the connector status; the last-run state is held in memory by the instance that owns the connector lease and starts empty after a failover) |
 | CON-17 | + | Former FR-017. | Done (`ConnectorRevision`) |
 | CON-18 | + | Former FR-019. | Done (inline credentials rejected; UI stores them as secrets) |
@@ -803,7 +806,7 @@ Change against version 1.1: **=** unchanged, **~** wording changed (idea kept), 
 | UI-11 | ~ | Moved to MVP (implemented). | Done |
 | UI-12 – UI-14 | = | | Done |
 | UI-15, UI-16, UI-18, UI-19 | + | Single UI, Grafana for users, system area, in-app docs. | Open |
-| UI-17 | + | Component activity. | Done (tabs in the edit dialogs of tenants, connectors, roles and alert channels; an activity dialog for pipelines, modules, memberships, API keys, data tables, metadata types and objects). Dashboards live in Grafana and have none; connections follow with CON-09 |
+| UI-17 | + | Component activity. | Done (tabs in the edit dialogs of tenants, connectors, roles and alert channels; an activity dialog for pipelines, modules, memberships, API keys, data tables, metadata types and objects). Dashboards live in Grafana and have none; the trail of a connection is in the audit view |
 | UI-20 | + | UI texts exist in English and German. | Done (`i18n.test.ts`: both languages have the same keys and placeholders, every used key exists, and no component contains text that bypasses the translations, checked on the syntax tree). Codes such as run states and messages from the API are English |
 | UI-21 | + | Accessibility. | Open |
 | API-01, API-02 | ~ | API-02 names the data API path. | Done |

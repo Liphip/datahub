@@ -19,6 +19,7 @@ vi.mock('../../services/api', () => ({
     getConnectors: vi.fn(async () => []),
     getMqttConnectorDefaults: vi.fn(async () => null),
     getMqttBrokerCredentials: vi.fn(async () => []),
+    getGrantedConnections: vi.fn(async () => ({ required: false, items: [] })),
     getConnectorStatuses: vi.fn(async () => ({})),
     getConnectorInboxItems: vi.fn(async () => []),
     retryConnectorInboxItem: vi.fn(async () => undefined),
@@ -212,5 +213,24 @@ describe('Connectors page: pull inputs', () => {
     fireEvent.click(screen.getByRole('button', { name: /retry on next poll/i }))
     await waitFor(() => expect(api.retryConnectorInboxItem).toHaveBeenCalledWith('c1', 'i1'))
     await waitFor(() => expect(screen.queryByText('broken.csv')).not.toBeInTheDocument())
+  })
+
+  it('offers only the open settings when a granted connection is used', async () => {
+    vi.mocked(api.getGrantedConnections).mockResolvedValue({ required: false, items: [
+      { id: 'c1', name: 'ERP', connectorType: 'REST', scopePrefix: 'v1', isUsable: true, tenantFields: ['method', 'path'] },
+    ] })
+    await renderPage()
+    await openCreateModal()
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'orders' } })
+    fireEvent.change(screen.getByLabelText('Type'), { target: { value: 'REST' } })
+    fireEvent.change(screen.getByLabelText('Base URL'), { target: { value: 'https://own.example.com' } })
+    fireEvent.change(await screen.findByLabelText('Connection'), { target: { value: 'c1' } })
+    expect(screen.queryByLabelText('Base URL')).toBeNull()
+    fireEvent.change(screen.getByLabelText('Path'), { target: { value: 'v1/orders' } })
+    fireEvent.submit(screen.getByLabelText('Path').closest('form')!)
+    await waitFor(() => expect(createConnector).toHaveBeenCalled())
+    const call = createConnector.mock.calls[0]
+    expect(call[4]).toEqual({ path: 'v1/orders' })
+    expect(call[6]).toMatchObject({ connectionId: 'c1' })
   })
 })

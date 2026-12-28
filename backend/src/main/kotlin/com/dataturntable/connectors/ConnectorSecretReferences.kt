@@ -4,6 +4,12 @@ import java.util.UUID
 
 /** Reference metadata is safe to return to editors; credential values never belong here. */
 object ConnectorSecretReferences {
+    private val CREDENTIALS = setOf("password", "token", "authtoken", "apikey", "authorization", "secret", "clientsecret", "privatekey",
+        "passphrase", "secretaccesskey", "sessiontoken")
+
+    /** Whether a setting of this name holds a credential, whatever its spelling. */
+    fun isCredential(field: String): Boolean = field.replace(Regex("[^A-Za-z0-9]"), "").lowercase() in CREDENTIALS
+
     fun validationError(value: Any?): String? {
         val refs = value as? Map<*, *> ?: return "Connector secretRefs must be a JSON object"
         for ((field, raw) in refs) {

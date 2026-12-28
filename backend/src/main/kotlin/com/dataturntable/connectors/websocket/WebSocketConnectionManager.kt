@@ -1,6 +1,7 @@
 package com.dataturntable.connectors.websocket
 
 import com.dataturntable.config.RuntimeRoleConfig
+import com.dataturntable.connectors.ConnectionUnavailableException
 import com.dataturntable.connectors.Connector
 import com.dataturntable.connectors.ConnectorLeaseService
 import com.dataturntable.connectors.ConnectorMetrics
@@ -81,6 +82,14 @@ class WebSocketConnectionManager {
 
     /** connectorId → active WebSocket connection */
     private val connections = ConcurrentHashMap<UUID, WebSocket>()
+
+    private data class ConnectionSettings(val fencingToken: Long, val config: Map<String, Any?>)
+
+    /** What each open socket was connected with; compared on every lease check. Holds credentials, so never log it. */
+    private val connectedWith = ConcurrentHashMap<UUID, ConnectionSettings>()
+
+    /** Pings sent since the peer last answered one. */
+    private val unansweredPings = ConcurrentHashMap<UUID, Int>()
 
     /** connectorId → last connection error */
     private val connectionErrors = ConcurrentHashMap<UUID, String>()
@@ -175,6 +184,7 @@ class WebSocketConnectionManager {
                     leaseTokens[connectorId] = claim.fencingToken
                     connectConnector(connectorId, claim.fencingToken)
                 } catch (e: Exception) {
+                    if (e is ConnectionUnavailableException) ownedConnectorIds -= connectorId
                     LOG.errorf("Failed to connect WebSocket connector %s: %s", connectorId, redactor.text(e.message))
                 }
             }
@@ -203,6 +213,7 @@ class WebSocketConnectionManager {
                 disconnectConnector(connectorId)
             }
         } catch (e: Exception) {
+            if (e is ConnectionUnavailableException) disconnectConnector(connectorId)
             LOG.errorf("Failed to refresh WebSocket connector %s: %s", connectorId, redactor.text(e.message))
         }
     }
@@ -215,6 +226,8 @@ class WebSocketConnectionManager {
             try { ws.sendClose(WebSocket.NORMAL_CLOSURE, "disconnected").get(2, TimeUnit.SECONDS) } catch (_: Exception) {}
             LOG.infof("Disconnected WebSocket connector %s", connectorId)
         }
+        connectedWith.remove(connectorId)
+        unansweredPings.remove(connectorId)
         leaseTokens.remove(connectorId)
         if (releaseLease) {
             connectorLeaseService.release(connectorId)
@@ -223,25 +236,14 @@ class WebSocketConnectionManager {
 
     /**
      * Send a JSON payload to a WebSocket OUTPUT connector.
-     * Creates a temporary connection if no persistent connection exists.
+     * Opens a connection for this message.
      */
     fun send(connectorId: UUID, decryptedConfig: Map<String, Any?>, payloadJson: String) {
         val startedAt = System.nanoTime()
         val url = buildWsUrl(decryptedConfig)
             ?: run { LOG.warnf("WebSocket OUTPUT connector %s has no URL", connectorId); return }
 
-        // Try reusing an existing INPUT connection to the same URL
-        val existing = connections.values.firstOrNull()
-        if (existing != null && !existing.isInputClosed) {
-            try {
-                existing.sendText(payloadJson, true).get(10, TimeUnit.SECONDS)
-                connectorMetrics.recordOperation("WEBSOCKET", "OUTPUT", "send", "success", startedAt)
-                LOG.infof("WebSocket OUTPUT: sent %d bytes via existing connection for connector %s", payloadJson.length, connectorId)
-                return
-            } catch (_: Exception) { /* fall through to fresh connection */ }
-        }
-
-        // Create a one-shot connection
+        // Always a connection of its own: open ones belong to other connectors, also of other tenants.
         val done = CompletableFuture<Void>()
         val listener = object : WebSocket.Listener {
             override fun onOpen(ws: WebSocket) {
@@ -290,6 +292,18 @@ class WebSocketConnectionManager {
         val url = buildWsUrl(config)
             ?: run { LOG.warnf("WebSocket connector %s has no URL — skipping", connectorId); return }
 
+        // Called on every lease check: a live connection with the same settings stays as it is.
+        val settings = ConnectionSettings(fencingToken, config)
+        val open = connections[connectorId]
+        if (open != null && !open.isInputClosed && !open.isOutputClosed && connectedWith[connectorId] == settings) {
+            val unanswered = unansweredPings.merge(connectorId, 1, Int::plus) ?: 1
+            if (unanswered <= MAX_UNANSWERED_PINGS) {
+                open.sendPing(ByteBuffer.allocate(0))
+                return
+            }
+            LOG.warnf("WebSocket connector %s: the peer no longer answers, reconnecting", connectorId)
+        }
+
         // Replace only the socket; this caller already holds a fresh lease claim.
         disconnectConnector(connectorId, releaseLease = false)
 
@@ -336,25 +350,27 @@ class WebSocketConnectionManager {
             }
 
             override fun onClose(ws: WebSocket, statusCode: Int, reason: String): CompletionStage<*>? {
+                // Not the current socket: it was closed on purpose or already replaced.
+                if (!connections.remove(connectorId, ws)) return null
                 LOG.infof("WebSocket connector %s closed (%d: %s) — will attempt reconnect", connectorId, statusCode, reason)
-                connections.remove(connectorId)
                 connectionErrors[connectorId] = "Closed (code $statusCode: $reason)"
                 connectorMetrics.connectionCounter("websocket", "closed").increment()
-                // Schedule reconnect after 5s
-                Thread.sleep(5000)
-                val renewed = connectorLeaseService.acquireOrRenew(connectorId)
-                if (renewed != null) {
-                    leaseTokens[connectorId] = renewed.fencingToken
-                    try { connectConnector(connectorId, renewed.fencingToken) } catch (_: Exception) {}
-                }
+                reconnectSoon(connectorId)
+                return null
+            }
+
+            override fun onPong(ws: WebSocket, message: ByteBuffer): CompletionStage<*>? {
+                unansweredPings.remove(connectorId)
+                ws.request(1)
                 return null
             }
 
             override fun onError(ws: WebSocket, error: Throwable) {
+                if (!connections.remove(connectorId, ws)) return
                 LOG.warnf("WebSocket connector %s error: %s", connectorId, redactor.text(error.message))
-                connections.remove(connectorId)
                 connectionErrors[connectorId] = redactor.text(error.message) ?: "WebSocket error"
                 connectorMetrics.connectionCounter("websocket", "failure").increment()
+                reconnectSoon(connectorId)
             }
         }
 
@@ -367,12 +383,22 @@ class WebSocketConnectionManager {
                 .buildAsync(URI.create(url).also { u -> u.host?.let(destinationPolicy::check) }, listener)
                 .get(15, TimeUnit.SECONDS)
             connections[connectorId] = ws
+            connectedWith[connectorId] = settings
         } catch (e: Exception) {
             connectionErrors[connectorId] = redactor.text(e.message) ?: "Failed to connect"
             connectorMetrics.connectionCounter("websocket", "failure").increment()
             LOG.errorf("WebSocket connector %s failed to connect to %s: %s", connectorId, redactor.text(url), redactor.text(e.message))
             throw e
         }
+    }
+
+    /** Goes through [refreshConnector], which leaves a connector alone that was switched off meanwhile. */
+    private fun reconnectSoon(connectorId: UUID) {
+        runCatching { reconcileExecutor.schedule({ refreshConnector(connectorId) }, 1, TimeUnit.SECONDS) }
+    }
+
+    private companion object {
+        const val MAX_UNANSWERED_PINGS = 3
     }
 
     /**

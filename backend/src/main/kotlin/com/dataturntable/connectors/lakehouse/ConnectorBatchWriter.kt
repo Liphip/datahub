@@ -1,6 +1,7 @@
 package com.dataturntable.connectors.lakehouse
 
 import com.dataturntable.config.RuntimeRoleConfig
+import com.dataturntable.connectors.ConnectionUnavailableException
 import com.dataturntable.connectors.Connector
 import com.dataturntable.connectors.Connector.ConnectorType
 import com.dataturntable.connectors.ConnectorRuntimeService
@@ -129,7 +130,7 @@ class ConnectorBatchWriter {
         if (hasOpenBatch(connectorId)) return
         val connector = em.find(Connector::class.java, connectorId) ?: return
         if (!connector.isActive) return
-        val config = runtime.get().decryptConfig(connector)
+        val config = usableConfig(connector) ?: return
         val maxRecords = config.int("maxBatchRecords", 10_000).coerceIn(1, 100_000)
         val flushSeconds = config.int("flushSeconds", 60).coerceIn(1, 86_400).toLong()
         val rows = em.createQuery("SELECT d.id, d.records, d.createdAt FROM ConnectorDelivery d WHERE d.connectorId = :c AND d.status = 'BUFFERED' ORDER BY d.createdAt, d.id", Array<Any?>::class.java)
@@ -159,6 +160,13 @@ class ConnectorBatchWriter {
             .setParameter("until", Instant.now().plus(claimTimeout)).setParameter("id", batchId).setParameter("now", now).executeUpdate() == 1
     }
 
+    /** Null while the connection of the connector is not granted or switched off: the data waits, like for a connector that is switched off. */
+    private fun usableConfig(connector: Connector): Map<String, Any?>? = try {
+        runtime.get().decryptConfig(connector)
+    } catch (_: ConnectionUnavailableException) {
+        null
+    }
+
     private class Loaded(val connector: Connector, val config: Map<String, Any?>, val createdAt: Instant, val deliveries: List<ConnectorDelivery>)
 
     private fun writeBatch(batchId: UUID): Boolean {
@@ -166,8 +174,9 @@ class ConnectorBatchWriter {
             val batch = em.find(ConnectorDeliveryBatch::class.java, batchId) ?: return@call null
             val connector = em.find(Connector::class.java, batch.connectorId) ?: return@call null
             // Switched off while the batch was waiting: keep the data, do not count an attempt.
-            if (!connector.isActive) { batch.claimedUntil = null; batch.attempts--; return@call null }
-            Loaded(connector, runtime.get().decryptConfig(connector), batch.createdAt,
+            val config = if (connector.isActive) usableConfig(connector) else null
+            if (config == null) { batch.claimedUntil = null; batch.attempts--; return@call null }
+            Loaded(connector, config, batch.createdAt,
                 em.createQuery("SELECT d FROM ConnectorDelivery d WHERE d.batchId = :b AND d.status = 'BUFFERED' ORDER BY d.createdAt, d.id", ConnectorDelivery::class.java).setParameter("b", batchId).resultList)
         } ?: return false
         val type = loaded.connector.connectorType!!.name

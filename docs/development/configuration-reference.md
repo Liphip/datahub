@@ -24,6 +24,7 @@ defaults are convenient, not production secrets. Update this page in the same ch
 | `DATATURNTABLE_JWT_PUBLIC_KEY_LOCATION` | none | Matching SPKI public key for verifying tokens. Required |
 | `CONNECTOR_CONFIG_KEY` | none | Base64 of exactly 32 bytes; AES key for connector configurations and secrets at rest. Required with the `prod` profile (startup fails without it); without it outside `prod`, values are stored unencrypted |
 | `DATATURNTABLE_CONNECTORS_ALLOWED_NETWORKS` | empty | Comma-separated CIDR list of internal networks connectors may reach, e.g. `10.20.0.0/16,192.168.5.0/24`. Empty: loopback, private, link-local and multicast destinations are refused; cloud metadata endpoints are refused always (NFR-S9) |
+| `DATATURNTABLE_REQUIRE_CONNECTIONS` | `false` | `true`: tenants can create connectors only on connections that a system administrator granted them (CON-09). Existing connectors with settings of their own keep running |
 
 ## Runtime roles and connectors
 

@@ -1,7 +1,10 @@
 package com.dataturntable.connectors.lakehouse
 
+import com.dataturntable.connectors.ConnectionGrant
+import com.dataturntable.connectors.ConnectionService
 import com.dataturntable.connectors.Connector
 import com.dataturntable.connectors.ConnectorRuntimeService
+import com.dataturntable.connectors.ExternalConnection
 import com.dataturntable.test.TestAuthHelpers
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.sun.net.httpserver.HttpServer
@@ -17,6 +20,7 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import java.net.InetSocketAddress
@@ -29,6 +33,7 @@ import java.util.concurrent.ConcurrentHashMap
 class ConnectorBatchWriterTest {
     @Inject lateinit var writer: ConnectorBatchWriter
     @Inject lateinit var runtime: ConnectorRuntimeService
+    @Inject lateinit var connections: ConnectionService
     @Inject lateinit var em: EntityManager
 
     private val mapper = ObjectMapper()
@@ -117,6 +122,26 @@ class ConnectorBatchWriterTest {
         QuarkusTransaction.requiringNew().run { em.find(Connector::class.java, c.id).isActive = false }
         assertEquals(0, writer.flush(Instant.now().plusSeconds(61)))
         assertEquals(1, writer.status(c.id!!).waitingRecords)
+    }
+
+    @Test
+    fun `data waits while the grant of its connection has ended`() {
+        val c = connector()
+        deliver(c, mapOf("v" to 1), "a")
+        val grant = QuarkusTransaction.requiringNew().call {
+            val connection = ExternalConnection().apply { name = "lake ${UUID.randomUUID()}"; connectorType = Connector.ConnectorType.S3
+                config = connections.seal(mapOf("endpoint" to "http://127.0.0.1:${server.address.port}", "bucket" to "granted", "accessKeyId" to "k", "secretAccessKey" to "s")) }
+            em.persist(connection)
+            em.find(Connector::class.java, c.id).apply { connectionId = connection.id; config = mapper.writeValueAsString(mapOf("format" to "jsonl", "partitionByDay" to false)) }
+            ConnectionGrant().apply { this.connection = connection; tenant = em.find(com.dataturntable.tenant.Tenant::class.java, UUID.fromString(tenantId)); validUntil = Instant.now().minusSeconds(5) }
+                .also { em.persist(it) }.id
+        }
+        assertEquals(0, writer.flush(Instant.now().plusSeconds(61)))
+        assertEquals(1, writer.status(c.id!!).waitingRecords)
+        assertNull(writer.status(c.id!!).lastError)
+        QuarkusTransaction.requiringNew().run { em.find(ConnectionGrant::class.java, grant).validUntil = null }
+        assertEquals(1, writer.flush(Instant.now().plusSeconds(61)))
+        assertTrue(objects.keys.single().startsWith("/granted/"), "${objects.keys}")
     }
 
     @Test

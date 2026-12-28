@@ -1,6 +1,9 @@
 package com.dataturntable.connectors.mqtt
 
 import com.dataturntable.config.RuntimeRoleConfig
+import com.dataturntable.connectors.ConnectionScope
+import com.dataturntable.connectors.ConnectionService
+import com.dataturntable.connectors.ConnectionUnavailableException
 import com.dataturntable.connectors.Connector
 import com.dataturntable.connectors.ConnectorLeaseService
 import com.dataturntable.connectors.ConnectorMetrics
@@ -120,6 +123,11 @@ class MqttConnectionManager {
         )
     }
 
+    private data class ConnectionSettings(val fencingToken: Long, val config: Map<String, Any?>, val topics: List<String>)
+
+    /** What each open client was connected with; compared on every lease check. Holds credentials, so never log it. */
+    private val connectedWith = java.util.concurrent.ConcurrentHashMap<UUID, ConnectionSettings>()
+
     // ── Lifecycle ─────────────────────────────────────────────────────────────
 
     /**
@@ -183,6 +191,8 @@ class MqttConnectionManager {
                     leaseTokens[connectorId] = claim.fencingToken
                     connectAndSubscribe(connectorId, claim.fencingToken)
                 } catch (e: Exception) {
+                    // The grant ended: the open connection must not outlive it.
+                    if (e is ConnectionUnavailableException) ownedConnectorIds -= connectorId
                     clientErrors[connectorId] = connectionError(e)
                     LOG.errorf("Failed to connect MQTT connector %s: %s", connectorId, clientErrors[connectorId])
                 }
@@ -218,6 +228,7 @@ class MqttConnectionManager {
                 disconnectConnector(connectorId)
             }
         } catch (e: Exception) {
+            if (e is ConnectionUnavailableException) disconnectConnector(connectorId)
             clientErrors[connectorId] = connectionError(e)
             LOG.errorf("Failed to refresh MQTT connector %s: %s", connectorId, clientErrors[connectorId])
         }
@@ -245,6 +256,7 @@ class MqttConnectionManager {
             LOG.infof("Disconnected MQTT client for connector %s", connectorId)
         }
         subscribedTopicsMap.remove(connectorId)
+        connectedWith.remove(connectorId)
         leaseTokens.remove(connectorId)
         if (releaseLease && runtimeRoleConfig.ownsIngestRuntime()) {
             connectorLeaseService.release(connectorId)
@@ -263,6 +275,9 @@ class MqttConnectionManager {
             ?: decryptedConfig["mqttTopic"]?.toString()?.trim()
             ?: decryptedConfig["topic"]?.toString()?.trim()
             ?: run { LOG.warnf("MQTT OUTPUT connector %s has no topic configured", connectorId); return }
+
+        val prefix = decryptedConfig[ConnectionService.TOPIC_PREFIX] as? String
+        if (!ConnectionScope.topicAllowed(prefix, topic)) throw ConnectionUnavailableException("Topic '$topic' is outside the granted scope '$prefix'")
 
         val clientId = "dt-out-${connectorId.toString().take(8)}-${System.currentTimeMillis() % 10000}"
         val client = MqttClient(brokerUrl, clientId, MemoryPersistence())
@@ -301,7 +316,14 @@ class MqttConnectionManager {
             ?: run { LOG.warnf("MQTT connector %s has no broker URL — skipping", connectorId); return }
 
         val entries = routingTable[connectorId] ?: emptyList()
-        val topics = entries.map { it.topicPattern }.distinct()
+        val prefix = config[ConnectionService.TOPIC_PREFIX] as? String
+        val (topics, refused) = entries.map { it.topicPattern }.distinct().partition { ConnectionScope.topicAllowed(prefix, it) }
+        if (refused.isNotEmpty()) LOG.warnf("MQTT connector %s: topics %s are outside the granted scope '%s'", connectorId, refused, prefix)
+
+        // Called on every lease check: an open connection with the same settings stays as it is.
+        val settings = ConnectionSettings(fencingToken, config, topics)
+        if (clients[connectorId]?.isConnected == true && connectedWith[connectorId] == settings) return
+
         if (topics.isEmpty()) {
             LOG.infof("MQTT connector %s has no pipeline topic subscriptions yet — connecting to broker without subscriptions", connectorId)
         }
@@ -324,6 +346,7 @@ class MqttConnectionManager {
             client.connect(opts)
             subscribeTopics(connectorId, client, topics)
             clients[connectorId] = client
+            connectedWith[connectorId] = settings
             subscribedTopicsMap[connectorId] = topics
             clientErrors.remove(connectorId)
             connectorMetrics.connectionCounter("mqtt", "success").increment()

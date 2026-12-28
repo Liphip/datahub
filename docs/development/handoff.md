@@ -2038,7 +2038,7 @@ Monaco release can replace.
   owner's decision and was not added.
 - `DC_NVD_API_KEY` is still missing, so the dependency scan in CI is red. Owner: "skip it for now"
   (2026-12-28). Ask again only shortly before the release; do not remove the scan.
-- Next, in this order: connection grants (CON-09 – CON-12),
+- Next, in this order: broker credentials (CON-12),
   system area (OPS, UI-18), Grafana data source (INT-01), hypertables (STR-01).
 
 ### Second half of the day: the whole Compose stack, permissions, sessions, keys
@@ -2077,3 +2077,20 @@ password logins per account; the specification promised a limit, but there was n
   `src/__tests__/hardcodedText.ts` is the detector. Add terms that are the same in every language to its list
   instead of translating them. Texts in lookup tables outside a component are keys (`connectorConfigSchema`)
   and translated where they are shown.
+
+### Night: connections (CON-09 – CON-11), and what came up on the way
+
+- `ConnectionService.effective` puts connector and connection together. It is called in one place,
+  `ConnectorSecretReferenceResolver.resolve`, which every runtime path uses. `ConnectionScope` holds the list of
+  fields a tenant may set. Never add a field there that decides where credentials are sent.
+- **Security bug fixed:** `WebSocketConnectionManager.send` used any WebSocket that was open, so the output of one
+  tenant could go to the server of another tenant. Each output opens its own connection now.
+- The lease check every 10 seconds closed and reopened every MQTT and WebSocket connection. Unchanged connections stay
+  open; WebSockets are pinged and replaced after three unanswered pings.
+- An MQTT connector could name a broker credential of another tenant. The lookup is by tenant now.
+- In a split deployment (Compose, Kubernetes) the UI showed every active MQTT, WebSocket and polling connector as
+  not connected, because the control API asked its own process. The ingest service reports the state now
+  (`ConnectorRuntimeStatusStore`, V12).
+- Verified on the Compose stack: created and granted in the browser, connector connected to Mosquitto and stayed connected,
+  a topic outside the scope refused, revocation closed the connection.
+- Open: no rate limit per grant, no e-mail for requests.

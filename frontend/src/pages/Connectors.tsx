@@ -1,11 +1,15 @@
 import ComponentTabs from '../components/ComponentTabs';
+import ConfigFields from '../components/ConfigFields';
 import RejectedRecords from '../components/RejectedRecords';
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { useAuthStore } from '../stores/auth';
 import api, { type ApiError } from '../services/api';
 import { hasSecret, withSecretRefs } from '../lib/secrets';
+import {
+  connectorTypes, directions, fieldsFor, initialConfigByType, isInbox, isLakehouse, sensitiveKeysOf, supportsPolling, typeLabels, type ConnectorType,
+} from '../lib/connectorFields';
 import type {
   Connector,
   BrokerCredential,
@@ -13,229 +17,9 @@ import type {
   ConnectorInboxItem,
   ConnectorReferenceSummary,
   ConnectorStatus,
+  GrantedConnections,
   StatusCheck,
 } from '../types';
-
-const connectorTypes = ['MQTT', 'REST', 'WEBSOCKET', 'UDP', 'FILE', 'FTP', 'SFTP', 'EMAIL', 'S3', 'ICEBERG', 'JDBC', 'CUSTOM'] as const;
-const directions = ['INPUT', 'OUTPUT'] as const;
-/**
- * Defines the type `ConnectorType`, the contract implemented by this source unit.
- */
-type ConnectorType = typeof connectorTypes[number];
-
-/** Pull connectors polled as inboxes: the platform reads items and acknowledges them at the source. */
-const inboxTypes = ['FILE', 'FTP', 'SFTP', 'EMAIL'] as const;
-/** Third-party lakehouses: read like an inbox, written in batches. */
-const lakehouseTypes = ['S3', 'ICEBERG', 'JDBC'] as const;
-const pollingTypes = ['REST', ...inboxTypes, ...lakehouseTypes] as const;
-const typeLabels: Partial<Record<ConnectorType, string>> = {
-  S3: 'connectors.s3StorageParquetCsvJson',
-  ICEBERG: 'connectors.icebergTableRestCatalog',
-  JDBC: 'connectors.sqlTableTrinoPostgresqlDatabricks',
-};
-
-const isInbox = (type: ConnectorType) => (inboxTypes as readonly string[]).includes(type);
-const isLakehouse = (type: ConnectorType) => (lakehouseTypes as readonly string[]).includes(type);
-const supportsPolling = (type: ConnectorType) => (pollingTypes as readonly string[]).includes(type);
-
-/**
- * Defines the type `ConnectorConfigField`, the contract implemented by this source unit.
- */
-type ConnectorConfigField = {
-  key: string;
-  label: string;
-  type?: 'text' | 'url' | 'number' | 'password' | 'select' | 'textarea';
-  placeholder?: string;
-  required?: boolean;
-  hint?: string;
-  /** Fixed choices for `select`; the first entry is the platform default. */
-  options?: readonly string[];
-  /** The value is stored as a secret and the connector keeps only a reference. */
-  sensitive?: boolean;
-  /** The field only applies to connectors of this direction. */
-  only?: 'INPUT' | 'OUTPUT';
-};
-
-const afterReadOptions = ['move', 'delete', 'keep'] as const;
-const formatOptions = ['auto', 'csv', 'json', 'jsonl', 'text', 'binary'] as const;
-
-/** Fields shared by the file-like inboxes: which items are read and what happens afterwards. */
-const inboxItemFields: ConnectorConfigField[] = [
-  { key: 'pattern', label: 'connectors.fileNamePattern', placeholder: '*.csv', hint: 'connectors.globOnTheItemNameEmptyReadsEveryFile' },
-  { key: 'format', label: 'connectors.format', type: 'select', options: formatOptions, hint: 'connectors.autoDecidesByFileExtensionAndContent' },
-];
-
-const s3KeyFields: ConnectorConfigField[] = [
-  { key: 'accessKeyId', label: 'connectors.accessKeyId' },
-  { key: 'secretAccessKey', label: 'connectors.secretAccessKey', type: 'password', sensitive: true },
-  { key: 'pathStyle', label: 'connectors.pathStyleAddresses', type: 'select', options: ['true', 'false'], hint: 'connectors.defaultOnWhenAnEndpointIsSetOffFor' },
-];
-
-/** Lakehouse targets are written in batches: one write per record would leave countless tiny files. */
-const batchFields: ConnectorConfigField[] = [
-  { key: 'flushSeconds', label: 'connectors.writeEveryS', type: 'number', only: 'OUTPUT', placeholder: '60', hint: 'connectors.recordsAreCollectedAndWrittenTogether' },
-  { key: 'maxBatchRecords', label: 'connectors.writeAtRecords', type: 'number', only: 'OUTPUT', placeholder: '10000', hint: 'connectors.writesEarlierWhenThisManyRecordsAre' },
-];
-
-const fieldsFor = (type: ConnectorType, direction: string) =>
-  (connectorConfigSchema[type] || []).filter((field) => !field.only || field.only === direction);
-
-const connectorConfigSchema: Record<ConnectorType, ConnectorConfigField[]> = {
-  MQTT: [
-    {
-      key: 'broker', label: 'connectors.brokerUrl', type: 'url', required: true,
-      placeholder: 'mqtt://broker:1883  or  mqtts://broker:8883',
-      hint: 'connectors.useMqttForPlainTcpPort1883OrMqtts',
-    },
-    { key: 'clientId', label: 'connectors.clientId', placeholder: 'dt-edge-ingest' },
-    { key: 'username', label: 'connectors.username' },
-    { key: 'password', label: 'connectors.password', type: 'password', sensitive: true },
-  ],
-  REST: [
-    { key: 'baseUrl', label: 'connectors.baseUrl', type: 'url', required: true, placeholder: 'https://api.example.com' },
-    { key: 'path', label: 'connectors.path', placeholder: '/ingest' },
-    { key: 'method', label: 'connectors.method', placeholder: 'POST' },
-    { key: 'authToken', label: 'connectors.authToken', type: 'password', sensitive: true },
-  ],
-  WEBSOCKET: [
-    { key: 'url', label: 'connectors.webSocketUrl', type: 'url', required: true, placeholder: 'wss://stream.example.com/events' },
-    { key: 'path', label: 'connectors.path', placeholder: '/socket' },
-    { key: 'authToken', label: 'connectors.authToken', type: 'password', sensitive: true },
-  ],
-  UDP: [
-    { key: 'host', label: 'connectors.host', required: true, placeholder: 'udp-gateway.internal' },
-    { key: 'port', label: 'connectors.port', type: 'number', required: true, placeholder: '5140' },
-  ],
-  FILE: [
-    {
-      key: 'path', label: 'connectors.directory', required: true, placeholder: 'inbox',
-      hint: 'connectors.directoryBelowTheFileConnectorBase',
-    },
-    ...inboxItemFields,
-    { key: 'afterRead', label: 'connectors.afterRead', type: 'select', options: afterReadOptions, hint: 'connectors.moveFilesIntoProcessedDeleteThemOr' },
-    { key: 'minAgeSeconds', label: 'connectors.minimumAgeS', type: 'number', placeholder: '10', hint: 'connectors.skipFilesModifiedLessThanThisAgoSo' },
-  ],
-  FTP: [
-    { key: 'host', label: 'connectors.host', required: true, placeholder: 'ftp.example.com' },
-    { key: 'port', label: 'connectors.port', type: 'number', placeholder: '21' },
-    { key: 'tls', label: 'TLS', type: 'select', options: ['explicit', 'implicit', 'none'], hint: 'connectors.ftpsVerifiesTheServerCertificateAgainst' },
-    { key: 'username', label: 'connectors.username', required: true, placeholder: 'anonymous' },
-    { key: 'password', label: 'connectors.password', type: 'password', sensitive: true },
-    { key: 'path', label: 'connectors.remoteDirectory', required: true, placeholder: '/upload' },
-    ...inboxItemFields,
-    { key: 'afterRead', label: 'connectors.afterRead', type: 'select', options: afterReadOptions },
-    { key: 'minAgeSeconds', label: 'connectors.minimumAgeS', type: 'number', placeholder: '10' },
-  ],
-  SFTP: [
-    { key: 'host', label: 'connectors.host', required: true, placeholder: 'sftp.example.com' },
-    { key: 'port', label: 'connectors.port', type: 'number', placeholder: '22' },
-    { key: 'username', label: 'connectors.username', required: true },
-    { key: 'password', label: 'connectors.password', type: 'password', sensitive: true },
-    {
-      key: 'privateKey', label: 'connectors.privateKey', type: 'textarea', sensitive: true,
-      placeholder: '-----BEGIN OPENSSH PRIVATE KEY-----',
-      hint: 'connectors.opensshOrPemKeyTextLeaveKeyAndPassword',
-    },
-    { key: 'passphrase', label: 'connectors.keyPassphrase', type: 'password', sensitive: true },
-    {
-      key: 'hostKeyFingerprint', label: 'connectors.hostKeyFingerprint', placeholder: 'SHA256:base64…',
-      hint: 'connectors.requiredTheServerKeyIsTrustedOnly',
-    },
-    { key: 'path', label: 'connectors.remoteDirectory', required: true, placeholder: '/upload' },
-    ...inboxItemFields,
-    { key: 'afterRead', label: 'connectors.afterRead', type: 'select', options: afterReadOptions },
-    { key: 'minAgeSeconds', label: 'connectors.minimumAgeS', type: 'number', placeholder: '10' },
-  ],
-  EMAIL: [
-    { key: 'host', label: 'connectors.imapHost', required: true, placeholder: 'imap.example.com' },
-    { key: 'port', label: 'connectors.port', type: 'number', placeholder: '993' },
-    { key: 'tls', label: 'TLS', type: 'select', options: ['implicit', 'starttls', 'none'], hint: 'connectors.implicitPort993StarttlsPort143' },
-    { key: 'username', label: 'connectors.username', required: true },
-    { key: 'password', label: 'connectors.password', type: 'password', sensitive: true },
-    { key: 'folder', label: 'connectors.folder', placeholder: 'INBOX' },
-    {
-      key: 'content', label: 'connectors.read', type: 'select', options: ['attachments', 'body'],
-      hint: 'connectors.attachmentsParsesEveryAttachmentFiltered',
-    },
-    { key: 'pattern', label: 'connectors.attachmentPattern', placeholder: '*.csv' },
-    { key: 'afterRead', label: 'connectors.afterRead', type: 'select', options: ['seen', 'move', 'delete', 'keep'], hint: 'connectors.messagesAreReadWithPeekOnlyThisStep' },
-  ],
-  S3: [
-    { key: 'endpoint', label: 'connectors.endpoint', type: 'url', placeholder: 'https://s3.example.com', hint: 'connectors.leaveEmptyForAwsAnyStorageWithThe' },
-    { key: 'region', label: 'connectors.region', placeholder: 'us-east-1' },
-    { key: 'bucket', label: 'connectors.bucket', required: true },
-    { key: 'prefix', label: 'connectors.folder', placeholder: 'raw/readings', hint: 'connectors.objectsAreReadOrWrittenBelowThisPrefix' },
-    ...s3KeyFields,
-    { key: 'format', label: 'connectors.format', type: 'select', options: ['parquet', 'jsonl', 'csv'] },
-    { key: 'timestampField', label: 'connectors.timestampField', only: 'OUTPUT', placeholder: 'time', hint: 'connectors.recordFieldStoredAsATimestampInParquet' },
-    { key: 'partitionByDay', label: 'connectors.folderPerDay', type: 'select', options: ['true', 'false'], only: 'OUTPUT', hint: 'connectors.writesIntoDateYyyyMmDdFolders' },
-    ...batchFields,
-    { key: 'pattern', label: 'connectors.fileNamePattern', only: 'INPUT', placeholder: '*.parquet' },
-    { key: 'afterRead', label: 'connectors.afterRead', type: 'select', options: ['keep', 'move', 'delete'], only: 'INPUT', hint: 'connectors.keepLeavesTheObjectItIsReadAgainOnly' },
-    { key: 'minAgeSeconds', label: 'connectors.minimumAgeS', type: 'number', only: 'INPUT', placeholder: '10' },
-  ],
-  ICEBERG: [
-    { key: 'catalogUri', label: 'connectors.catalogUrl', type: 'url', required: true, placeholder: 'https://catalog.example.com/api/catalog', hint: 'connectors.anIcebergRestCatalogEGPolarisLakekeeper' },
-    { key: 'warehouse', label: 'connectors.warehouse', placeholder: 'analytics' },
-    { key: 'table', label: 'connectors.table', required: true, placeholder: 'plant.readings' },
-    { key: 'auth', label: 'connectors.catalogSignIn', type: 'select', options: ['none', 'oauth2', 'token', 'sigv4'], hint: 'connectors.oauth2UsesClientIdAndSecretTokenA' },
-    { key: 'clientId', label: 'connectors.clientId' },
-    { key: 'clientSecret', label: 'connectors.clientSecret', type: 'password', sensitive: true },
-    { key: 'oauthServerUri', label: 'connectors.oauthTokenUrl', type: 'url' },
-    { key: 'scope', label: 'connectors.oauthScope', placeholder: 'PRINCIPAL_ROLE:ALL' },
-    { key: 'token', label: 'connectors.bearerToken', type: 'password', sensitive: true },
-    { key: 's3Endpoint', label: 'connectors.storageEndpoint', type: 'url', placeholder: 'https://s3.example.com', hint: 'connectors.s3EndpointOfTheTableFilesLeaveEmpty' },
-    { key: 'region', label: 'connectors.region', placeholder: 'us-east-1' },
-    ...s3KeyFields.map((field) => ({ ...field, hint: field.key === 'accessKeyId' ? 'connectors.leaveEmptyWhenTheCatalogHandsOutStorage' : field.hint })),
-    { key: 'tableMode', label: 'connectors.tableChanges', type: 'select', options: ['existing', 'manage'], only: 'OUTPUT', hint: 'connectors.existingNeverChangesTheTableAndRejects' },
-    { key: 'timestampField', label: 'connectors.timestampField', only: 'OUTPUT', placeholder: 'time', hint: 'connectors.usedWhenTheTableIsCreatedStoredAs' },
-    ...batchFields,
-    { key: 'since', label: 'connectors.readFrom', only: 'INPUT', placeholder: '2026-01-01T00:00:00Z', hint: 'connectors.readsDataAppendedAfterThisTimeEmpty' },
-  ],
-  JDBC: [
-    { key: 'engine', label: 'connectors.engine', type: 'select', required: true, options: ['trino', 'postgresql', 'databricks', 'snowflake', 'arrow-flight-sql'], hint: 'connectors.trinoAndPostgresqlWorkAtOnceForThe' },
-    { key: 'host', label: 'connectors.host', required: true, placeholder: 'trino.example.com' },
-    { key: 'port', label: 'connectors.port', type: 'number' },
-    { key: 'database', label: 'connectors.database', placeholder: 'catalog/schema', hint: 'connectors.trinoCatalogSchema' },
-    { key: 'table', label: 'connectors.table', required: true, placeholder: 'schema.readings', hint: 'connectors.theTableMustExist' },
-    { key: 'tls', label: 'TLS', type: 'select', options: ['true', 'false'] },
-    { key: 'username', label: 'connectors.username' },
-    { key: 'password', label: 'connectors.passwordOrToken', type: 'password', sensitive: true },
-    { key: 'httpPath', label: 'connectors.httpPathDatabricks' },
-    { key: 'warehouse', label: 'connectors.warehouseSnowflake' },
-    { key: 'cursorColumn', label: 'connectors.growingColumn', only: 'INPUT', required: true, placeholder: 'id', hint: 'connectors.aColumnThatOnlyGrowsEGASerial' },
-    { key: 'startAt', label: 'connectors.startAfter', only: 'INPUT', hint: 'connectors.firstValueToSkipEmptyReadsTheTable' },
-    { key: 'lagSeconds', label: 'connectors.waitForLateRowsS', type: 'number', only: 'INPUT', hint: 'connectors.onlyForATimestampColumnRowsYounger' },
-    { key: 'batchColumn', label: 'connectors.batchColumn', only: 'OUTPUT', hint: 'connectors.optionalTextColumnForAWriteIdWithout' },
-    ...batchFields,
-  ],
-  CUSTOM: [
-    { key: 'handler', label: 'connectors.handlerId', placeholder: 'custom.transform.v1' },
-    { key: 'endpoint', label: 'connectors.endpoint', placeholder: 'plugin://transformers/default' },
-  ],
-};
-
-/**
- * Initializes, connects, or acquires the named runtime resource.
- */
-const initialConfigByType = (type: ConnectorType, existing?: Record<string, unknown>) => {
-  const fields = connectorConfigSchema[type] || [];
-  return fields.reduce<Record<string, string>>((acc, field) => {
-    if (field.sensitive) {
-      // Never pre-fill credential fields — the backend stores them as secrets and never
-      // returns them. Leave blank: an empty value keeps the secret that is already stored.
-      acc[field.key] = '';
-    } else {
-      const value = existing?.[field.key];
-      acc[field.key] = value == null ? '' : String(value);
-    }
-    return acc;
-  }, {});
-};
-
-/** Config fields whose values must be stored as secrets. */
-const sensitiveKeysOf = (type: ConnectorType) =>
-  (connectorConfigSchema[type] || []).filter((field) => field.sensitive).map((field) => field.key);
 
 export default function Connectors() {
   const { t } = useTranslation();
@@ -284,10 +68,13 @@ export default function Connectors() {
     connectorType: 'MQTT' as ConnectorType,
     direction: 'INPUT' as Connector['direction'],
     config: initialConfigByType('MQTT'),
+    connectionId: '',
     description: '',
     pollingEnabled: false,
     pollingIntervalSeconds: 60,
   });
+  /** Connections a system administrator granted to this tenant. */
+  const [granted, setGranted] = useState<GrantedConnections>({ required: false, items: [] });
   const [mqttDefaults, setMqttDefaults] = useState<{
     internalBrokerUrl: string;
     externalBrokerUrl: string;
@@ -437,6 +224,7 @@ export default function Connectors() {
         await loadConnectors(tenantId);
         const defaults = await api.getMqttConnectorDefaults().catch(() => null);
         setMqttDefaults(defaults);
+        setGranted(await api.getGrantedConnections(tenantId).catch(() => ({ required: false, items: [] })));
         await loadBrokerCredentials(tenantId);
         await loadStatuses(tenantId);
         setError('');
@@ -600,9 +388,16 @@ export default function Connectors() {
     }));
   };
 
+  const connection = granted.items.find((item) => item.id === formData.connectionId);
+  /** What the connector sets itself; with a connection, only what that leaves open. */
+  const fields = fieldsFor(formData.connectorType, formData.direction).filter((field) => !formData.connectionId || connection?.tenantFields.includes(field.key));
+  const connectionChoices = granted.items.filter((item) => item.connectorType === formData.connectorType && (!item.direction || item.direction === formData.direction));
+  const needsConnection = granted.required && !user?.superadmin && !['UDP', 'FILE', 'CUSTOM'].includes(formData.connectorType);
+
   const buildConnectorConfig = (): Record<string, unknown> => {
-    const hidden = (connectorConfigSchema[formData.connectorType] || []).filter((field) => field.only && field.only !== formData.direction).map((field) => field.key);
-    const applicable = new Set(Object.keys(formData.config).filter((key) => !hidden.includes(key)));
+    const shown = new Set(fields.map((field) => field.key));
+    const hidden = new Set(Object.keys(initialConfigByType(formData.connectorType)).filter((key) => !shown.has(key)));
+    const applicable = new Set(Object.keys(formData.config).filter((key) => (connection ? shown.has(key) : !hidden.has(key))));
     const config = Object.entries(formData.config).reduce<Record<string, unknown>>((acc, [key, value]) => {
       const trimmed = value.trim();
       if (!trimmed || !applicable.has(key)) return acc;
@@ -630,7 +425,8 @@ export default function Connectors() {
   const buildConnectorConfigWithSecrets = async (tid: string): Promise<Record<string, unknown>> => {
     const plain = buildConnectorConfig();
     const sensitiveKeys = sensitiveKeysOf(formData.connectorType);
-    if (sensitiveKeys.length === 0) return plain;
+    // Credentials come from the connection.
+    if (connection || sensitiveKeys.length === 0) return plain;
     return withSecretRefs(tid, plain, sensitiveKeys, editingConnector?.config, `connector.${formData.name || formData.connectorType}`);
   };
 
@@ -649,7 +445,7 @@ export default function Connectors() {
       setSavingConnector(true);
 
       if (editingConnector) {
-        const requiredMissing = fieldsFor(formData.connectorType, formData.direction)
+        const requiredMissing = fields
           // Credential fields stay blank when editing; the stored secret is kept.
           .filter((field) => field.required && !field.sensitive && !formData.config[field.key]?.trim())
           .map((field) => fieldText(field.label));
@@ -666,13 +462,14 @@ export default function Connectors() {
           direction: formData.direction as Connector['direction'],
           description: formData.description,
           config: parsedConfig,
+          connectionId: formData.connectionId || null,
           pollingEnabled: formData.pollingEnabled,
           pollingIntervalSeconds: formData.pollingIntervalSeconds,
         };
 
         await api.updateConnector(editingConnector.id, updatePayload);
       } else {
-        const requiredMissing = fieldsFor(formData.connectorType, formData.direction)
+        const requiredMissing = fields
           .filter((field) => field.required && !formData.config[field.key]?.trim())
           .map((field) => fieldText(field.label));
         if (requiredMissing.length > 0) {
@@ -689,7 +486,7 @@ export default function Connectors() {
           formData.direction,
           config,
           formData.description,
-          { pollingEnabled: formData.pollingEnabled, pollingIntervalSeconds: formData.pollingIntervalSeconds }
+          { pollingEnabled: formData.pollingEnabled, pollingIntervalSeconds: formData.pollingIntervalSeconds, connectionId: formData.connectionId || null }
         );
       }
 
@@ -700,6 +497,7 @@ export default function Connectors() {
         connectorType: 'MQTT',
         direction: 'INPUT',
         config: initialConfigByType('MQTT'),
+        connectionId: '',
         description: '',
         pollingEnabled: false,
         pollingIntervalSeconds: 60,
@@ -975,6 +773,7 @@ export default function Connectors() {
       connectorType: connector.connectorType,
       direction: connector.direction,
       config: initialConfigByType(connector.connectorType, connector.config),
+      connectionId: connector.connectionId || '',
       description: connector.description || '',
       pollingEnabled: connector.pollingEnabled ?? false,
       pollingIntervalSeconds: connector.pollingIntervalSeconds ?? 60,
@@ -993,6 +792,7 @@ export default function Connectors() {
       connectorType: 'MQTT',
       direction: 'INPUT',
       config: initialConfigByType('MQTT'),
+      connectionId: '',
       description: '',
       pollingEnabled: false,
       pollingIntervalSeconds: 60,
@@ -1186,6 +986,11 @@ export default function Connectors() {
                 </div>
               </div>
               
+              {connector.connectionId && (
+                <p className="text-xs text-slate-500 mb-2">
+                  {t('connectors.connection')}: {granted.items.find((item) => item.id === connector.connectionId)?.name ?? t('connectors.connectionNoLongerGranted')}
+                </p>
+              )}
               {connector.description && (
                 <p className="text-sm text-gray-600 mb-3">{connector.description}</p>
               )}
@@ -1218,21 +1023,21 @@ export default function Connectors() {
                   disabled={testingId === connector.id}
                   className="text-indigo-600 hover:text-indigo-800 text-sm disabled:opacity-40"
                 >
-                  {testingId === connector.id ? 'Testing...' : t('connectors.test')}
+                  {testingId === connector.id ? t('common.testing') : t('connectors.test')}
                 </button>
                 <button
                   onClick={() => handleViewUsage(connector)}
                   disabled={loadingUsageId === connector.id}
                   className="text-slate-700 hover:text-slate-900 text-sm disabled:opacity-40"
                 >
-                  {loadingUsageId === connector.id ? 'Loading...' : t('connectors.usage')}
+                  {loadingUsageId === connector.id ? t('common.loading') : t('connectors.usage')}
                 </button>
                 <button
                   onClick={() => handleViewImpact(connector)}
                   disabled={loadingImpactId === connector.id}
                   className="text-amber-700 hover:text-amber-900 text-sm disabled:opacity-40"
                 >
-                  {loadingImpactId === connector.id ? 'Loading...' : t('connectors.impact')}
+                  {loadingImpactId === connector.id ? t('common.loading') : t('connectors.impact')}
                 </button>
                 {isLakehouse(connector.connectorType) && connector.direction === 'OUTPUT' && (
                   <button onClick={() => setRejectedConnector(connector)} className="text-sky-700 hover:text-sky-900 text-sm">
@@ -1253,7 +1058,7 @@ export default function Connectors() {
                     disabled={togglingId === connector.id}
                     className="text-emerald-700 hover:text-emerald-900 text-sm disabled:opacity-40"
                   >
-                    {togglingId === connector.id ? 'Working...' : connector.isActive ? t('common.disable') : t('common.enable')}
+                    {togglingId === connector.id ? t('common.saving') : connector.isActive ? t('common.disable') : t('common.enable')}
                   </button>
                 )}
                 {canWriteConnectors && (
@@ -1282,7 +1087,7 @@ export default function Connectors() {
                       disabled={deletingId === connector.id}
                       className="text-red-600 hover:text-red-800 text-sm"
                     >
-                      {deletingId === connector.id ? 'Deleting...' : t('common.yes')}
+                      {deletingId === connector.id ? t('common.deleting') : t('common.yes')}
                     </button>
                     <button
                       onClick={() => setConfirmDeleteId(null)}
@@ -1745,7 +1550,7 @@ export default function Connectors() {
                           onClick={() => handleRotateBrokerCredentialPassword(credential)}
                           disabled={rotatingBrokerCredentialId === credential.id}
                         >
-                          {rotatingBrokerCredentialId === credential.id ? 'Rotating...' : t('connectors.rotatePassword')}
+                          {rotatingBrokerCredentialId === credential.id ? t('common.saving') : t('connectors.rotatePassword')}
                         </button>
                         <button
                           className="text-red-700 hover:text-red-900"
@@ -1753,7 +1558,7 @@ export default function Connectors() {
                           disabled={deletingBrokerCredentialId === credential.id || (credential.referenceCount || 0) > 0}
                           title={(credential.referenceCount || 0) > 0 ? t('connectors.removeConnectorReferencesBeforeDeleting') : undefined}
                         >
-                          {deletingBrokerCredentialId === credential.id ? 'Deleting...' : t('common.delete')}
+                          {deletingBrokerCredentialId === credential.id ? t('common.deleting') : t('common.delete')}
                         </button>
                       </td>
                     </tr>
@@ -1806,6 +1611,7 @@ export default function Connectors() {
                         direction: isInbox(nextType) ? 'INPUT' : isLakehouse(nextType) && !isLakehouse(formData.connectorType) ? 'OUTPUT' : formData.direction,
                         pollingEnabled: isInbox(nextType) || isLakehouse(nextType) ? true : formData.pollingEnabled,
                         config: initialConfigByType(nextType, formData.config),
+                        connectionId: '',
                       });
                     }}
                     className="input"
@@ -1838,7 +1644,38 @@ export default function Connectors() {
                   <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-2">
                     {t('connectors.configuration', { connectorType: formData.connectorType })}
                   </label>
-                  {formData.connectorType === 'MQTT' && (
+                  {(connectionChoices.length > 0 || formData.connectionId || needsConnection) && (
+                    <div className="mb-3">
+                      <label htmlFor="connector-connection" className="block text-sm text-slate-600 dark:text-slate-300 mb-1">{t('connectors.connection')}</label>
+                      <select
+                        id="connector-connection"
+                        className="input"
+                        required={needsConnection}
+                        value={formData.connectionId}
+                        onChange={(e) => setFormData({ ...formData, connectionId: e.target.value })}
+                      >
+                        <option value="">{t(needsConnection ? 'connectors.chooseConnection' : 'connectors.ownSettings')}</option>
+                        {connectionChoices.map((item) => (
+                          <option key={item.id} value={item.id} disabled={!item.isUsable}>
+                            {item.isUsable ? item.name : t('connectors.connectionNotUsable', { name: item.name })}
+                          </option>
+                        ))}
+                        {formData.connectionId && !connectionChoices.some((item) => item.id === formData.connectionId) && (
+                          <option value={formData.connectionId}>{t('connectors.connectionNoLongerGranted')}</option>
+                        )}
+                      </select>
+                      <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                        {connection
+                          ? connection.scopePrefix
+                            ? t('connectors.connectionScope', { scope: connection.scopePrefix })
+                            : t('connectors.connectionSetsEndpoint')
+                          : needsConnection && connectionChoices.length === 0
+                            ? <Link to="/connections" className="text-primary-600 underline">{t('connectors.requestConnection')}</Link>
+                            : null}
+                      </p>
+                    </div>
+                  )}
+                  {formData.connectorType === 'MQTT' && !formData.connectionId && (
                     <div className="mb-3 rounded-sm border border-blue-200 dark:border-blue-900 bg-blue-50 dark:bg-blue-950/30 p-2">
                       <p className="text-xs text-blue-900 dark:text-blue-200 mb-2">
                         {t('connectors.mqttQuickSetup')}
@@ -1907,73 +1744,15 @@ export default function Connectors() {
                       </div>
                     </div>
                   )}
-                  <div className="grid grid-cols-1 gap-3">
-                    {fieldsFor(formData.connectorType, formData.direction).map((field) => {
-                      const locked =
-                        formData.connectorType === 'MQTT'
-                        && Boolean((formData.config.brokerCredentialId || '').trim())
-                        && (field.key === 'username' || field.key === 'password');
-                      const stored = Boolean(field.sensitive) && hasSecret(editingConnector?.config, field.key);
-                      const placeholder = stored
-                        ? 'stored as a secret — leave empty to keep'
-                        : fieldText(field.placeholder);
-                      return (
-                        <div key={field.key}>
-                          <div className="flex items-baseline gap-1 mb-1">
-                            <label htmlFor={`connector-${field.key}`} className="block text-sm text-slate-600 dark:text-slate-300">
-                              {fieldText(field.label)}
-                            </label>
-                            {field.required && <span className="text-sm text-red-600" title="required">*</span>}
-                            {stored && <span className="text-xs text-emerald-700">{t('connectors.secretStored')}</span>}
-                          </div>
-                          {field.type === 'select' ? (
-                            <select
-                              id={`connector-${field.key}`}
-                              value={formData.config[field.key] || ''}
-                              onChange={(e) => setFormData({
-                                ...formData,
-                                config: { ...formData.config, [field.key]: e.target.value },
-                              })}
-                              className="input"
-                            >
-                              <option value="">{t('connectors.platformDefault')}</option>
-                              {(field.options || []).map((option) => (
-                                <option key={option} value={option}>{option}</option>
-                              ))}
-                            </select>
-                          ) : field.type === 'textarea' ? (
-                            <textarea
-                              id={`connector-${field.key}`}
-                              rows={4}
-                              value={formData.config[field.key] || ''}
-                              onChange={(e) => setFormData({
-                                ...formData,
-                                config: { ...formData.config, [field.key]: e.target.value },
-                              })}
-                              className="input font-mono text-xs"
-                              placeholder={placeholder}
-                              disabled={locked}
-                            />
-                          ) : (
-                            <input
-                              id={`connector-${field.key}`}
-                              type={field.type || 'text'}
-                              value={formData.config[field.key] || ''}
-                              onChange={(e) => setFormData({
-                                ...formData,
-                                config: { ...formData.config, [field.key]: e.target.value },
-                              })}
-                              className="input"
-                              placeholder={placeholder}
-                              required={field.required && !editingConnector}
-                              disabled={locked}
-                            />
-                          )}
-                          {field.hint && <p className="text-xs text-slate-500 mt-1">{fieldText(field.hint)}</p>}
-                        </div>
-                      );
-                    })}
-                  </div>
+                  <ConfigFields
+                    fields={fields}
+                    values={formData.config}
+                    onChange={(key, value) => setFormData((prev) => ({ ...prev, config: { ...prev.config, [key]: value } }))}
+                    isStored={(key) => hasSecret(editingConnector?.config, key)}
+                    isLocked={(key) => formData.connectorType === 'MQTT' && Boolean((formData.config.brokerCredentialId || '').trim()) && (key === 'username' || key === 'password')}
+                    idPrefix="connector"
+                    enforceRequired={!editingConnector}
+                  />
                   <p className="mt-2 text-xs text-slate-500">
                     {t('connectors.directionInputConnectorsReceiveData', { direction: formData.direction })}
                   </p>
@@ -2089,7 +1868,7 @@ export default function Connectors() {
                   disabled={savingConnector}
                   className="btn-primary"
                 >
-                  {savingConnector ? 'Saving...' : editingConnector ? t('connectors.saveChanges') : t('common.create')}
+                  {savingConnector ? t('common.saving') : editingConnector ? t('connectors.saveChanges') : t('common.create')}
                 </button>
               </div>
             </form>
@@ -2162,7 +1941,7 @@ export default function Connectors() {
                 onClick={() => void handleCloneConnector()}
                 disabled={cloningId === cloneSource.id}
               >
-                {cloningId === cloneSource.id ? 'Cloning...' : t('connectors.cloneConnector')}
+                {cloningId === cloneSource.id ? t('common.creating') : t('connectors.cloneConnector')}
               </button>
             </div>
           </div>
@@ -2230,7 +2009,7 @@ export default function Connectors() {
                   {t('common.cancel')}
                 </button>
                 <button type="submit" className="btn-primary" disabled={savingBrokerCredential}>
-                  {savingBrokerCredential ? 'Saving...' : editingBrokerCredential ? t('connectors.saveChanges') : t('connectors.createUser')}
+                  {savingBrokerCredential ? t('common.saving') : editingBrokerCredential ? t('connectors.saveChanges') : t('connectors.createUser')}
                 </button>
               </div>
             </form>

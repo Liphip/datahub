@@ -9,8 +9,11 @@ import java.util.UUID
 @ApplicationScoped
 class ConnectorSecretReferenceResolver {
     @Inject lateinit var secrets: SecretService
+    @Inject lateinit var connections: ConnectionService
 
-    fun resolve(connector: Connector, config: Map<String, Any?>): Map<String, Any?> {
+    /** The settings [connector] runs with: those of its granted connection applied, secrets filled in. */
+    fun resolve(connector: Connector, own: Map<String, Any?>): Map<String, Any?> {
+        val config = connections.effective(connector, own)
         if (!config.containsKey("secretRefs")) return config
         ConnectorSecretReferences.validationError(config["secretRefs"])?.let {
             throw IllegalArgumentException("$it. Re-enter and save connector credentials.")

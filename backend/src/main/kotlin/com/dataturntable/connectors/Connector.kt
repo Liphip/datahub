@@ -35,6 +35,10 @@ class Connector : PanacheBase() {
     @Column(nullable = false, columnDefinition = "TEXT")
     var config: String = "{}"
     
+    /** The granted connection this connector runs on (CON-09); null: it has its own endpoint and credentials. */
+    @Column(name = "connection_id")
+    var connectionId: UUID? = null
+
     @Column(length = 500)
     var description: String? = null
     

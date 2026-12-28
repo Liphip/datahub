@@ -4,7 +4,11 @@ import com.dataturntable.connectors.inbox.INBOX_TYPES
 import com.dataturntable.connectors.lakehouse.BATCH_TYPES
 import com.dataturntable.connectors.lakehouse.ConnectorBatchWriter
 import com.dataturntable.connectors.lakehouse.LakehouseConfig
-import com.dataturntable.connectors.DestinationPolicy
+import com.dataturntable.connectors.ConnectionScope
+import com.dataturntable.connectors.ConnectionService
+import com.dataturntable.connectors.ConnectionUnavailableException
+import com.dataturntable.connectors.ConnectorDestinations
+import com.dataturntable.connectors.ExternalConnection
 import com.dataturntable.connectors.inbox.InboxPoller
 import com.dataturntable.connectors.AfterCommit
 import com.dataturntable.connectors.Connector
@@ -36,8 +40,6 @@ import jakarta.ws.rs.core.MediaType
 import jakarta.ws.rs.core.Response
 import org.eclipse.microprofile.config.inject.ConfigProperty
 import org.eclipse.microprofile.jwt.JsonWebToken
-import java.net.InetAddress
-import java.net.URI
 import java.util.UUID
 
 @Path("/api/internal/v1/connectors")
@@ -77,9 +79,6 @@ class ConnectorResource {
     lateinit var batchWriter: ConnectorBatchWriter
 
     @Inject
-    lateinit var destinationPolicy: com.dataturntable.connectors.DestinationPolicy
-
-    @Inject
     lateinit var connectorRuntime: com.dataturntable.connectors.ConnectorRuntimeService
 
     @Inject
@@ -99,6 +98,25 @@ class ConnectorResource {
 
     @Inject
     lateinit var audit: AuditService
+
+    @Inject
+    lateinit var destinations: ConnectorDestinations
+
+    @Inject
+    lateinit var connections: ConnectionService
+
+    /** CON-09: tenants may only use granted connections, not endpoints and credentials of their own. */
+    @ConfigProperty(name = "dataturntable.connectors.require-connection", defaultValue = "false")
+    var requireConnection: Boolean = false
+
+    @Inject
+    lateinit var transactions: jakarta.transaction.TransactionManager
+
+    /** Refuses a change that was already applied to the managed entity. */
+    private fun rollback(response: Response): Response {
+        transactions.setRollbackOnly()
+        return response
+    }
 
     /** Connector types that must NOT have pollingEnabled=true (push-based). */
     private val PUSH_ONLY_TYPES = setOf(ConnectorType.MQTT, ConnectorType.WEBSOCKET, ConnectorType.UDP)
@@ -190,13 +208,12 @@ class ConnectorResource {
         if (value != null && value !is Map<*, *>) {
             return "Connector config must be a JSON object"
         }
-        val sensitiveNames = setOf("password", "token", "authtoken", "apikey", "authorization", "secret", "clientsecret", "privatekey", "passphrase", "secretaccesskey", "sessiontoken")
         fun validate(node: Any?, insideSecretRefs: Boolean = false): String? = when (node) {
             is Map<*, *> -> node.entries.firstNotNullOfOrNull { (rawKey, child) ->
                 val key = rawKey?.toString()?.replace(Regex("[^A-Za-z0-9]"), "")?.lowercase().orEmpty()
                 when {
                     key == "secretrefs" -> com.dataturntable.connectors.ConnectorSecretReferences.validationError(child)
-                    !insideSecretRefs && key in sensitiveNames -> "Connector credentials must use secretRefs"
+                    !insideSecretRefs && com.dataturntable.connectors.ConnectorSecretReferences.isCredential(key) -> "Connector credentials must use secretRefs"
                     else -> validate(child, insideSecretRefs)
                 }
             }
@@ -294,6 +311,7 @@ class ConnectorResource {
             "connectorType" to connector.connectorType?.name,
             "direction" to connector.direction?.name,
             "config" to configValue,
+            "connectionId" to connector.connectionId,
             "pollingEnabled" to connector.pollingEnabled,
             "pollingIntervalSeconds" to connector.pollingIntervalSeconds,
             "description" to connector.description,
@@ -385,42 +403,34 @@ class ConnectorResource {
         return normalized.filterKeys { it.isNotBlank() }
     }
 
-    /** Reject SSRF destinations before a REST, WebSocket or inbox connector is persisted (see [DestinationPolicy]). */
-    private fun validateExternalDestination(type: ConnectorType, direction: Direction?, config: Any): Response? {
+    /**
+     * Checks a connector as it would run: allowed settings, scope of the granted connection and
+     * reachable destinations. Returns the refusal, or null.
+     */
+    private fun validateRuntime(connector: Connector, config: Any?, user: User): Response? {
+        fun refuse(status: Int, message: String?) = Response.status(status).entity(mapOf("error" to message)).build()
         if (config !is Map<*, *>) return null
-        val host = when (type) {
-            ConnectorType.REST, ConnectorType.WEBSOCKET -> {
-                val rawUrl = listOf("url", "endpoint", "baseUrl", "websocketUrl")
-                    .firstNotNullOfOrNull { key -> config[key]?.toString()?.trim()?.takeIf { it.isNotBlank() } }
-                    ?: return null
-                val uri = try { URI(rawUrl) } catch (_: Exception) {
-                    return Response.status(400).entity(mapOf("error" to "Connector destination must be a valid URL")).build()
-                }
-                if (uri.scheme !in setOf("http", "https", "ws", "wss") || uri.host.isNullOrBlank() || uri.userInfo != null) {
-                    return Response.status(400).entity(mapOf("error" to "Connector destination must be an absolute HTTP or WebSocket URL without credentials")).build()
-                }
-                uri.host
+        @Suppress("UNCHECKED_CAST")
+        val own = config as Map<String, Any?>
+        val type = connector.connectorType ?: return null
+        if (connector.connectionId == null) {
+            if (requireConnection && type in ConnectionScope.TYPES && !user.isSuperAdmin()) {
+                return refuse(403, "Connectors of type $type need a connection granted by a system administrator")
             }
-            ConnectorType.FTP, ConnectorType.SFTP, ConnectorType.EMAIL -> config["host"]?.toString()?.takeIf { it.isNotBlank() } ?: return null
-            in BATCH_TYPES -> {
-                @Suppress("UNCHECKED_CAST")
-                val typed = config as Map<String, Any?>
-                LakehouseConfig.validationError(type, direction, typed)?.let { return Response.status(400).entity(mapOf("error" to it)).build() }
-                return try {
-                    LakehouseConfig.hosts(type, typed).forEach(destinationPolicy::check)
-                    null
-                } catch (e: DestinationPolicy.ProhibitedDestinationException) {
-                    Response.status(400).entity(mapOf("error" to e.message)).build()
-                }
-            }
-            else -> return null
+            return destinations.error(type, connector.direction, own)?.let { refuse(400, it) }
         }
+        val foreign = own.filterValues { it != null && it.toString().isNotBlank() }.keys - ConnectionScope.tenantFields(type)
+        if (foreign.isNotEmpty()) return refuse(400, "Set by the connection, not by the connector: ${foreign.sorted().joinToString()}")
         return try {
-            destinationPolicy.check(host)
-            null
-        } catch (e: DestinationPolicy.ProhibitedDestinationException) {
-            Response.status(400).entity(mapOf("error" to e.message)).build()
+            destinations.error(type, connector.direction, connections.effective(connector, own))?.let { refuse(400, it) }
+        } catch (e: ConnectionUnavailableException) {
+            refuse(400, e.message)
         }
+    }
+
+    /** `connectionId` of a request; empty or null means none. */
+    private fun requestedConnection(request: Map<String, Any?>): UUID? = request["connectionId"]?.toString()?.ifBlank { null }?.let {
+        parseUuid(it) ?: throw WebApplicationException(Response.status(400).entity(mapOf("error" to "Invalid connectionId")).build())
     }
 
     /**
@@ -947,7 +957,6 @@ class ConnectorResource {
         validateConnectorConfig(storedConfigValue)?.let { error ->
             return Response.status(400).entity(mapOf("error" to error)).build()
         }
-        validateExternalDestination(parsedConnectorType, parsedDirection, storedConfigValue)?.let { return it }
         val configPlainJson = try {
             objectMapper.writeValueAsString(storedConfigValue)
         } catch (_: Exception) {
@@ -981,9 +990,11 @@ class ConnectorResource {
             this.isActive = true
             this.pollingEnabled = if (pollingAllowed) requestedPolling else false
             this.pollingIntervalSeconds = (request["pollingIntervalSeconds"] as? Number)?.toInt() ?: 60
+            this.connectionId = requestedConnection(request)
             this.createdAt = java.time.Instant.now()
             this.updatedAt = java.time.Instant.now()
         }
+        validateRuntime(connector, storedConfigValue, currentUser)?.let { return it }
         connector.persist()
         recordRevision(connector, getCurrentUser()?.id)
         // The response is immediately followed by connector reads/activation in the SPA and
@@ -995,7 +1006,7 @@ class ConnectorResource {
             "connector.created",
             "connector",
             connector.id.toString(),
-            mapOf("outcome" to "succeeded", "connectorType" to parsedConnectorType.name, "direction" to parsedDirection.name)
+            mapOf("outcome" to "succeeded", "connectorType" to parsedConnectorType.name, "direction" to parsedDirection.name, "connectionId" to connector.connectionId)
         )
 
         // Refresh connection managers once the transaction has committed
@@ -1234,6 +1245,9 @@ class ConnectorResource {
             return Response.status(403).entity(mapOf("error" to "Forbidden")).build()
         }
 
+        if (requireConnection && source.connectionId == null && source.connectorType in ConnectionScope.TYPES && currentUser?.isSuperAdmin() != true) {
+            return Response.status(403).entity(mapOf("error" to "Connectors of type ${source.connectorType} need a connection granted by a system administrator")).build()
+        }
         val requestedName = request?.get("name")?.toString()?.trim()
         val cloneName = if (!requestedName.isNullOrBlank()) requestedName else "${source.name} Copy"
         val keepSecrets = request?.get("keepSecrets") as? Boolean ?: false
@@ -1272,6 +1286,7 @@ class ConnectorResource {
             this.tenant = source.tenant
             this.connectorType = source.connectorType
             this.direction = cloneDirection
+            this.connectionId = source.connectionId
             this.config = EncryptionUtils.encrypt(clonedConfigJson)
             this.description = cloneDescription
             this.isActive = false
@@ -1442,7 +1457,12 @@ class ConnectorResource {
             null -> emptyList()
         }
         @Suppress("UNCHECKED_CAST")
-        val typedConfig = configValue as Map<String, Any?>
+        val typedConfig = try {
+            if (connector.connectionId == null) configValue as Map<String, Any?> else connections.effective(connector, configValue as Map<String, Any?>)
+        } catch (e: ConnectionUnavailableException) {
+            return Response.ok(mapOf("ok" to false, "message" to e.message, "connectorId" to connector.id, "connectorType" to connector.connectorType?.name,
+                "direction" to connector.direction?.name, "isActive" to connector.isActive)).build()
+        }
         val missing = requiredKeys.filter { key ->
             val value = typedConfig[key]
             value == null || (value is String && value.isBlank())
@@ -1704,6 +1724,8 @@ class ConnectorResource {
         connector.connectorType = (snapshot["connectorType"] as? String)?.let(::parseConnectorType) ?: connector.connectorType
         connector.direction = (snapshot["direction"] as? String)?.let(::parseDirection) ?: connector.direction
         connector.config = snapshot["configEncrypted"] as? String ?: connector.config
+        connector.connectionId = snapshot["connectionId"]?.toString()?.let(::parseUuid)?.takeIf { em.find(ExternalConnection::class.java, it) != null }
+        validateRuntime(connector, objectMapper.readValue(EncryptionUtils.decrypt(connector.config), Map::class.java), currentUser)?.let { return rollback(it) }
         connector.description = snapshot["description"] as? String
         connector.isActive = snapshot["isActive"] as? Boolean ?: connector.isActive
         connector.pollingEnabled = snapshot["pollingEnabled"] as? Boolean ?: connector.pollingEnabled
@@ -1819,9 +1841,13 @@ class ConnectorResource {
                 validateConnectorConfig(effectiveConfigValue)?.let { error ->
                     return Response.status(400).entity(mapOf("error" to error)).build()
                 }
-                validateExternalDestination(connector.connectorType ?: ConnectorType.CUSTOM, connector.direction, effectiveConfigValue)?.let { response -> return response }
                 val plain = try { objectMapper.writeValueAsString(effectiveConfigValue) } catch (_: Exception) { effectiveConfigValue.toString() }
                 connector.config = EncryptionUtils.encrypt(plain)
+            }
+            if (request.keys.any { it in setOf("config", "connectionId", "connectorType", "direction") }) {
+                if ("connectionId" in request) connector.connectionId = requestedConnection(request)
+                val own = objectMapper.readValue(EncryptionUtils.decrypt(connector.config), Map::class.java)
+                validateRuntime(connector, own, currentUser)?.let { return rollback(it) }
             }
             request["description"]?.let { connector.description = it as String }
             request["isActive"]?.let { connector.isActive = it as Boolean }
@@ -1875,6 +1901,7 @@ class ConnectorResource {
             "connectorType" to connector.connectorType?.name,
             "direction" to connector.direction?.name,
             "configEncrypted" to connector.config,
+            "connectionId" to connector.connectionId,
             "description" to connector.description,
             "isActive" to connector.isActive,
             "pollingEnabled" to connector.pollingEnabled,

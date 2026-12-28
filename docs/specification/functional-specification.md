@@ -507,7 +507,9 @@ class ExportModule:
 
 External systems are reached through **connections**, owned by the system plane: system administrators create them (endpoint, credentials, broker settings), possibly on request of a tenant administrator, and grant them to tenants with a scope and an optional validity period (CON-09 – CON-11). Tenants build **connectors** on granted connections; pipeline nodes reference connectors. Connector secrets are encrypted at rest and never returned in plaintext, and never reach module containers (CON-05).
 
-*Implementation note:* connectors are currently created directly by tenants with their own credentials; connections, grants and the request workflow are to be built.
+A connection fixes everything that decides where data and credentials go. The connector adds only what the type leaves open (path, method, topic, table, file pattern, batch settings); the API refuses any other field. The scope of a grant is a prefix of the path, topic, folder or table, checked when the connector is saved and at every use; for MQTT also for each subscription and each published topic. A grant can be limited to reading or writing and to a period. When a grant ends, open MQTT and WebSocket connections are closed within seconds (at the latest at the next lease check) and data waiting for a lakehouse target is kept.
+
+*Implementation note:* tenants can still create connectors with settings of their own, unless the installation sets `DATATURNTABLE_REQUIRE_CONNECTIONS=true`; existing connectors then keep running. UDP, FILE and CUSTOM connectors do not use connections. Grants have no rate limit.
 
 ### 7.2 Supported Connector Types
 

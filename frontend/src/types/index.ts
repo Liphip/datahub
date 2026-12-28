@@ -440,6 +440,8 @@ export interface Connector {
   connectorType: 'MQTT' | 'REST' | 'WEBSOCKET' | 'UDP' | 'FILE' | 'FTP' | 'SFTP' | 'EMAIL' | 'S3' | 'ICEBERG' | 'JDBC' | 'CUSTOM';
   direction: 'INPUT' | 'OUTPUT';
   config: Record<string, unknown>;
+  /** The granted connection that supplies endpoint and credentials. */
+  connectionId?: string | null;
   description?: string;
   isActive: boolean;
   pollingEnabled: boolean;
@@ -779,4 +781,63 @@ export interface DeadLetter {
   createdAt: string;
   requeuedAt?: string | null;
   requeueable: boolean;
+}
+
+/** The scope in which a tenant may use a connection. */
+export interface ConnectionGrant {
+  tenantId: string;
+  tenantName: string;
+  scopePrefix?: string | null;
+  direction?: Connector['direction'] | null;
+  validFrom?: string | null;
+  validUntil?: string | null;
+  isValid: boolean;
+}
+
+export type SaveConnectionGrant = Partial<Pick<ConnectionGrant, 'scopePrefix' | 'direction' | 'validFrom' | 'validUntil'>>;
+
+/** An external system whose endpoint and credentials belong to system administrators. */
+export interface ExternalConnection {
+  id: string;
+  name: string;
+  connectorType: Connector['connectorType'];
+  description?: string | null;
+  isActive: boolean;
+  config: Record<string, unknown>;
+  /** Names of the stored credentials; their values are never returned. */
+  storedSecrets: string[];
+  connectorCount: number;
+  grants: ConnectionGrant[];
+}
+
+/** What a tenant sees of the connections granted to it. */
+export interface GrantedConnections {
+  /** Connectors need a connection; settings of their own are refused. */
+  required: boolean;
+  items: {
+    id: string;
+    name: string;
+    connectorType: Connector['connectorType'];
+    description?: string | null;
+    scopePrefix?: string | null;
+    direction?: Connector['direction'] | null;
+    validFrom?: string | null;
+    validUntil?: string | null;
+    isUsable: boolean;
+    tenantFields: string[];
+  }[];
+}
+
+export interface ConnectionRequest {
+  id: string;
+  tenantId: string;
+  tenantName: string;
+  connectorType: Connector['connectorType'];
+  subject: string;
+  details: string;
+  status: 'OPEN' | 'GRANTED' | 'REJECTED' | 'WITHDRAWN';
+  answer?: string | null;
+  createdAt: string;
+  requestedBy?: string | null;
+  connectionName?: string | null;
 }

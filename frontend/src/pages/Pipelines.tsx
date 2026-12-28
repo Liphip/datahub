@@ -2487,7 +2487,7 @@ export default function Pipelines() {
                 disabled={loadingBucketRuns}
                 className="px-2 py-1 rounded-sm border border-gray-300 text-gray-700 hover:bg-gray-50 text-xs"
               >
-                {loadingBucketRuns ? 'Refreshing...' : t('pipelines.refreshNow')}
+                {loadingBucketRuns ? t('common.loading') : t('pipelines.refreshNow')}
               </button>
               <button
                 onClick={copyTriageLink}
@@ -2817,7 +2817,7 @@ export default function Pipelines() {
                       />
                     ))}
                     <span className="text-xs text-gray-500 ml-2">
-                      {runs[0].status === 'RUNNING' || runs[0].status === 'PENDING' ? 'Updating...' : t('pipelines.last2', { status: runs[0].status })}
+                      {runs[0].status === 'RUNNING' || runs[0].status === 'PENDING' ? t('common.saving') : t('pipelines.last2', { status: runs[0].status })}
                     </span>
                     {getRunAlertsFired(runs[0]) != null && (
                       <span className="text-xs text-amber-700">{t('pipelines.alerts2', { runs: getRunAlertsFired(runs[0]) })}</span>
@@ -3024,7 +3024,7 @@ export default function Pipelines() {
                                   disabled={refreshingRunId === selectedRun.id}
                                   className="px-2 py-0.5 rounded-sm border border-slate-300 text-slate-700 bg-white"
                                 >
-                                  {refreshingRunId === selectedRun.id ? 'Refreshing...' : t('pipelines.refreshRun')}
+                                  {refreshingRunId === selectedRun.id ? t('common.loading') : t('pipelines.refreshRun')}
                                 </button>
                                 <button
                                   onClick={(e) => {
@@ -3048,7 +3048,7 @@ export default function Pipelines() {
                                     title={!canExecutePipelines ? t('pipelines.permissionCancelRun') : undefined}
                                     className="px-2 py-0.5 rounded-sm border border-red-300 text-red-700 bg-white"
                                   >
-                                    {cancellingRunId === selectedRun.id ? 'Cancelling...' : t('pipelines.cancelRun')}
+                                    {cancellingRunId === selectedRun.id ? t('common.cancelling') : t('pipelines.cancelRun')}
                                   </button>
                                 )}
                                 {(selectedRun.status === 'FAILED' || selectedRun.status === 'CANCELLED') && (
@@ -3061,7 +3061,7 @@ export default function Pipelines() {
                                     title={!canExecutePipelines ? t('pipelines.permissionRetryRun') : undefined}
                                     className="px-2 py-0.5 rounded-sm border border-indigo-300 text-indigo-700 bg-white"
                                   >
-                                    {retryingRunId === selectedRun.id ? 'Retrying...' : t('pipelines.retryRun')}
+                                    {retryingRunId === selectedRun.id ? t('common.retrying') : t('pipelines.retryRun')}
                                   </button>
                                 )}
                               </div>
@@ -3358,7 +3358,7 @@ export default function Pipelines() {
                                         void checkTenantDefaultsNow();
                                       }}
                                     >
-                                      {checkingTenantDefaultsNow ? 'Checking...' : t('pipelines.checkNow')}
+                                      {checkingTenantDefaultsNow ? t('common.checking') : t('pipelines.checkNow')}
                                     </button>
                                     <button
                                       className="px-2 py-0.5 rounded-sm border border-indigo-300 bg-white"
@@ -3532,7 +3532,7 @@ export default function Pipelines() {
                                               void resetTenantDefaultsDiagnostics(tenantId);
                                             }}
                                           >
-                                            {resettingTenantDefaultsDiagnostics ? 'Resetting...' : t('pipelines.confirmReset')}
+                                            {resettingTenantDefaultsDiagnostics ? t('common.resetting') : t('pipelines.confirmReset')}
                                           </button>
                                         </div>
                                       </div>

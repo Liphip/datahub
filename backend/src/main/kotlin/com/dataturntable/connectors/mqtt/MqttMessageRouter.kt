@@ -163,7 +163,7 @@ class MqttMessageRouter {
             val credentialId = try { UUID.fromString(credentialIdStr) } catch (_: Exception) { null }
             if (credentialId != null) {
                 val cred = em.find(BrokerCredential::class.java, credentialId)
-                if (cred != null && cred.isActive) {
+                if (cred != null && cred.isActive && cred.tenant?.id == connector.tenant?.id) {
                     resolvedConfig["username"] = cred.username
                     val password = cred.passwordEncrypted?.let {
                         try { EncryptionUtils.decrypt(it) } catch (_: Exception) { null }

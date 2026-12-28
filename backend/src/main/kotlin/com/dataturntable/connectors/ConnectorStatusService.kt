@@ -21,6 +21,12 @@ import java.util.UUID
 class ConnectorStatusService {
 
     @Inject
+    lateinit var runtimeStatus: ConnectorRuntimeStatusStore
+
+    @Inject
+    lateinit var runtime: ConnectorRuntimeService
+
+    @Inject
     lateinit var mqttConnectionManager: MqttConnectionManager
 
     @Inject
@@ -36,8 +42,32 @@ class ConnectorStatusService {
      * Retrieves or enumerates the requested state.
      */
     fun getStatus(connector: Connector): ConnectorStatusDto {
+        val runs = connector.isActive && connector.direction == Connector.Direction.INPUT &&
+            (connector.connectorType in setOf(Connector.ConnectorType.MQTT, Connector.ConnectorType.WEBSOCKET) || connector.pollingEnabled)
+        return ConnectorStatusDto(
+            connectorId = connector.id?.toString() ?: "unknown",
+            connectorType = connector.connectorType?.name ?: "UNKNOWN",
+            direction = connector.direction?.name ?: "UNKNOWN",
+            checks = connectionProblem(connector)?.let(::listOf) ?: if (runs) runtimeStatus.checks(connector) else localChecks(connector),
+        )
+    }
+
+    private fun connectionProblem(connector: Connector): StatusCheckDto? {
+        if (connector.connectionId == null || !connector.isActive) return null
+        return try {
+            runtime.decryptConfig(connector)
+            null
+        } catch (e: ConnectionUnavailableException) {
+            error("Connection", e.message ?: "The connection cannot be used")
+        } catch (e: IllegalArgumentException) {
+            error("Configuration", e.message ?: "Invalid configuration")
+        }
+    }
+
+    /** As this process sees it; right only in the process that runs the connector (see [ConnectorRuntimeStatusStore]). */
+    fun localChecks(connector: Connector): List<StatusCheckDto> {
         val checks = mutableListOf<StatusCheckDto>()
-        val id = connector.id ?: return ConnectorStatusDto("unknown", connector.connectorType?.name ?: "UNKNOWN", connector.direction?.name ?: "UNKNOWN", listOf(StatusCheckDto("Configuration", "UNKNOWN", "Connector ID not set", null)))
+        val id = connector.id ?: return listOf(unknown("Configuration", "Connector ID not set"))
 
         when (connector.connectorType) {
             Connector.ConnectorType.MQTT      -> buildMqttChecks(connector, id, checks)
@@ -56,12 +86,7 @@ class ConnectorStatusService {
             null -> checks += unknown("Configuration", "Connector type not set")
         }
 
-        return ConnectorStatusDto(
-            connectorId   = id.toString(),
-            connectorType = connector.connectorType?.name ?: "UNKNOWN",
-            direction     = connector.direction?.name ?: "UNKNOWN",
-            checks        = checks,
-        )
+        return checks
     }
 
     // ── Per-type builders ─────────────────────────────────────────────────────

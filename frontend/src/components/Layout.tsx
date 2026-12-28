@@ -69,6 +69,16 @@ const navItems: NavItem[] = [
     ),
   },
   {
+    key: 'nav.connections',
+    href: '/connections',
+    adminOnly: true,
+    icon: (
+      <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round">
+        <path d="M9 2v6M15 2v6M6 8h12v3a6 6 0 01-12 0zM12 17v5" />
+      </svg>
+    ),
+  },
+  {
     key: 'nav.data',
     href: '/data',
     icon: (

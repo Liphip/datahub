@@ -130,6 +130,8 @@ Paths relative to the base path. The OpenAPI document lists parameters and bodie
 | Authorization | `/authorization/explain` | Why a user has or lacks a permission (IAM-15) |
 | Modules | `/modules`, `/modules/{id}`, versions | Immutable versions (MOD-14) |
 | Pipelines | `/pipelines`, `/pipelines/{id}`, `/{id}/run`, `/{id}/runs`, `/runs/summary`, run cancel/retry | Graph validated on save (PIP-17) |
+| Connections | `/connections`, `/connections/types`, `/connections/{id}/test`, `/connections/{id}/grants/{tenantId}` | System administrators only; credentials are never returned (CON-09, CON-10) |
+| Connections of a tenant | `/connections/granted?tenantId=`, `/connections/requests`, `/connections/requests/{id}/grant`, `/reject`, `/withdraw` | Request with `tenant:manage`, answer as system administrator (CON-11) |
 | Connectors | `/connectors`, `/{id}/connect`, `/{id}/disconnect`, `/{id}/test`, `/{id}/clone`, `/{id}/revisions`, `/{id}/inbox`, `/{id}/inbox/{itemId}/retry`, `/{id}/lease`, `/mqtt/defaults`, `/mqtt/credentials` | Credentials only through `secretRefs` (CON-18); destinations checked (NFR-S9) |
 | Secrets | `/secrets`, `/secrets/{id}/rotate` | Write-only values |
 | API keys | `/api-keys`, `/api-keys/{id}` | See above |

@@ -245,6 +245,9 @@ dataturntable:
     # Empty: loopback, private and link-local addresses are refused (tenant admins configure
     # connectors); cloud metadata endpoints are always refused.
     allowed-networks: ${DATATURNTABLE_CONNECTORS_ALLOWED_NETWORKS:}
+    # true: tenants may only build connectors on connections a system administrator granted them.
+    # Connectors that already exist with settings of their own keep running.
+    require-connection: ${DATATURNTABLE_REQUIRE_CONNECTIONS:false}
   grafana:
     dashboard:
       enabled: ${DATATURNTABLE_GRAFANA_DASHBOARD_ENABLED:false}

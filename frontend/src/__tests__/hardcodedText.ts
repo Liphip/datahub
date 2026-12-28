@@ -16,7 +16,7 @@ const CODE_SAMPLE = /^(\w+\(\w+=|[\w.]+ -> |\w+\s+\w+ \[\w+\]|[\w.]+ \w+ \^)/;
 
 /** Text for a person, as opposed to codes, identifiers, addresses and sample values. */
 export function isProse(raw: string): boolean {
-  const text = raw.replace(/\s+/g, ' ').trim();
+  const text = raw.replace(/\s+/g, ' ').replace(/\.{3}\s*$/, '').trim();
   if (!/\p{L}{3,}/u.test(text) || SAME_EVERYWHERE.has(text.replace(/[:.…*]+$/, ''))) return false;
   if (/^[A-Z0-9_/ ·+-]+$/.test(text)) return false;
   if (/^(https?|wss?|mqtt|ssl|jdbc|s3|kafka|secret):/.test(text) || /^e\.g\. \S+$/.test(text)) return false;
