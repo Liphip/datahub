@@ -14,7 +14,7 @@ interface AuthState {
   isLoading: boolean;
   login: (email: string, password: string, tenantId?: string) => Promise<void>;
   completeOidcLogin: (code: string) => Promise<void>;
-  register: (email: string, password: string, tenantName?: string, tenantId?: string) => Promise<void>;
+  register: (email: string, password: string, tenantName?: string, setupCode?: string) => Promise<void>;
   switchTenant: (tenantId: string) => Promise<void>;
   logout: () => Promise<void>;
   checkAuth: () => Promise<void>;
@@ -42,7 +42,7 @@ export const useAuthStore = create<AuthState>()((set) => {
 
     completeOidcLogin: async (code) => enter(await api.exchangeOidc(code)),
 
-    register: async (email, password, tenantName, tenantId) => enter(await api.register(email, password, tenantName, tenantId)),
+    register: async (email, password, tenantName, setupCode) => enter(await api.register(email, password, tenantName, setupCode)),
 
     switchTenant: async (tenantId) => {
       const { user } = await api.switchTenant(tenantId);

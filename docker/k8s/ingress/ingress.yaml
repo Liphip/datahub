@@ -45,7 +45,8 @@ spec:
                 name: dataturntable-frontend
                 port:
                   number: 80
-          - path: /q
+          # Not /q/metrics: it names the pipelines of all tenants.
+          - path: /q/health
             pathType: Prefix
             backend:
               service:

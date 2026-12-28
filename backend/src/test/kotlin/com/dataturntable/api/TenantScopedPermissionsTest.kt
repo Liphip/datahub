@@ -98,4 +98,83 @@ class TenantScopedPermissionsTest {
         api(token).body(mapOf("name" to "Readers", "abilities" to listOf("module:read"))).post("$base/roles?tenantId=$a").then().statusCode(201)
         api(token).get("$base/grafana/sync-states").then().statusCode(403)
     }
+
+    private fun member(tenant: String, abilities: List<String>): Pair<String, String> {
+        val email = "member-${UUID.randomUUID()}@example.test"
+        val id = user(tenant, email)
+        val role = api().body(mapOf("name" to "r-${UUID.randomUUID()}", "abilities" to abilities)).post("$base/roles?tenantId=$tenant")
+            .then().statusCode(201).extract().jsonPath().getString("id")
+        api().body(mapOf("authUserId" to id, "roleId" to role)).post("$base/tenants/$tenant/memberships").then().statusCode(201)
+        return id to login(email, tenant)
+    }
+
+    @Test
+    fun `who manages users cannot sign in as somebody with more permissions`() {
+        val a = tenant()
+        val (_, helpdesk) = member(a, listOf("user:read", "user:write"))
+        val boss = user(a, "boss-${UUID.randomUUID()}@example.test"); join(boss, a, "Tenant Admin")
+        val (peer, _) = member(a, listOf("user:read"))
+        val change = mapOf("password" to "Taken-over-12345")
+        api(helpdesk).body(change).patch("$base/auth-users/$boss?tenantId=$a").then().statusCode(403)
+        api(helpdesk).body(change).patch("$base/auth-users/$peer?tenantId=$a").then().statusCode(200)
+    }
+
+    @Test
+    fun `a temporary administrator cannot extend rights`() {
+        val a = tenant()
+        val (id, token) = member(a, listOf("tenant:manage", "user:read"))
+        val boss = user(a, "boss-${UUID.randomUUID()}@example.test"); join(boss, a, "Tenant Admin")
+        val memberships = api().get("$base/tenants/$a/memberships").then().statusCode(200).extract().jsonPath()
+        fun membership(user: String) = memberships.getString("find { it.authUserId == '$user' }.id")
+        val period = mapOf("validUntil" to "2099-01-01T00:00:00Z")
+        api(token).body(period).patch("$base/tenants/$a/memberships/${membership(id)}").then().statusCode(403)
+        api(token).body(period).patch("$base/tenants/$a/memberships/${membership(boss)}").then().statusCode(403)
+
+        val admins = role(a, "Tenant Admin")
+        api().body(mapOf("isDisabled" to true)).patch("$base/roles/$admins").then().statusCode(200)
+        api(token).body(mapOf("isDisabled" to false)).patch("$base/roles/$admins").then().statusCode(403)
+    }
+
+    @Test
+    fun `platform administrators cannot be removed by a tenant`() {
+        val a = tenant()
+        val (_, token) = member(a, listOf("user:read", "user:delete", "tenant:manage"))
+        val platformAdmin = user(a, "platform-${UUID.randomUUID()}@example.test"); join(platformAdmin, a, "Viewer")
+        QuarkusTransaction.requiringNew().run { em.find(User::class.java, UUID.fromString(platformAdmin)).isSuperadmin = true }
+        api(token).delete("$base/auth-users/$platformAdmin?tenantId=$a").then().statusCode(403)
+        api().delete("$base/auth-users/$platformAdmin?tenantId=$a").then().statusCode(204)
+        QuarkusTransaction.requiringNew().run { org.junit.jupiter.api.Assertions.assertNotNull(em.find(User::class.java, UUID.fromString(platformAdmin))) }
+    }
+
+    @Test
+    fun `a sub-tenant gets the limits of the tenant that creates it`() {
+        val a = tenant()
+        api().body(mapOf("quota" to "{\"maxPipelines\":1}")).patch("$base/tenants/$a").then().statusCode(200)
+        val (_, token) = member(a, listOf("tenant:manage", "pipeline:write"))
+        val child = api(token).body(mapOf("name" to "child-${UUID.randomUUID()}", "parentId" to a)).post("$base/tenants").then().statusCode(201).extract().jsonPath().getString("id")
+        api(token).body(mapOf("name" to "one")).post("$base/pipelines?tenantId=$child").then().statusCode(201)
+        api(token).body(mapOf("name" to "two")).post("$base/pipelines?tenantId=$child").then().statusCode(409)
+    }
+
+    @Test
+    fun `reading runs and connector states needs the permission`() {
+        val a = tenant()
+        val (_, token) = member(a, listOf("user:read"))
+        api(token).get("$base/connectors/statuses?tenantId=$a").then().statusCode(403)
+        api(token).get("$base/pipelines/runs/summary/all").then().statusCode(200).body(not(org.hamcrest.CoreMatchers.containsString(a)))
+    }
+
+    @Test
+    fun `users change their own password, which ends the other sessions`() {
+        val a = tenant()
+        val email = "own-${UUID.randomUUID()}@example.test"
+        join(user(a, email), a, "Viewer")
+        val old = login(email, a)
+        fun change(current: String, new: String) = api(old).body(mapOf("currentPassword" to current, "newPassword" to new)).post("$base/auth/password").then()
+        change("wrong", "Another-pass-1").statusCode(403)
+        change(password, "short").statusCode(400)
+        val token = change(password, "Another-pass-1").statusCode(200).extract().jsonPath().getString("token")
+        api(token).get("$base/auth/me").then().statusCode(200)
+        api(old).get("$base/auth/me").then().statusCode(401)
+    }
 }

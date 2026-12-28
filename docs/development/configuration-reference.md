@@ -23,6 +23,8 @@ defaults are convenient, not production secrets. Update this page in the same ch
 | `DATATURNTABLE_JWT_SIGNING_KEY_LOCATION` | none | PKCS#8 private key for issuing tokens. Required; the backend does not start without it (NFR-S7, NFR-S11). Development: `scripts/dev/generate-dev-keys.sh` |
 | `DATATURNTABLE_JWT_PUBLIC_KEY_LOCATION` | none | Matching SPKI public key for verifying tokens. Required |
 | `CONNECTOR_CONFIG_KEY`, or a file named by `CONNECTOR_CONFIG_KEY_FILE` | none; Compose: `/keys/connector-config.key` | Base64 of exactly 32 bytes; AES key for connector configurations and secrets at rest. Required with the `prod` profile, also in a list such as `prod,control-api`. Without it outside `prod`, values are stored unencrypted and a warning is logged. Values stored before a key was set stay readable and are encrypted when they are saved again. Keep a copy: a backup does not contain it |
+| `DATATURNTABLE_SETUP_CODE` | empty | When set, creating the first administrator needs this code. `scripts/install.sh` generates one |
+| `DATATURNTABLE_BEHIND_PROXY`, `DATATURNTABLE_TRUSTED_PROXIES` | `false`, private networks | `true`: the client's address (audit log) comes from `X-Forwarded-For` of these proxies. Only where nothing but the proxy reaches the backend |
 | `DATATURNTABLE_CONNECTORS_ALLOWED_NETWORKS` | empty | Comma-separated CIDR list of internal networks connectors may reach, e.g. `10.20.0.0/16,192.168.5.0/24`. Empty: loopback, private, link-local and multicast destinations are refused; cloud metadata endpoints are refused always (NFR-S9) |
 | `DATATURNTABLE_REQUIRE_CONNECTIONS` | `false` | `true`: tenants can create connectors only on connections that a system administrator granted them (CON-09). Existing connectors with settings of their own keep running |
 
@@ -120,6 +122,8 @@ development only; set explicit credentials in every other deployment.
 | `DATATURNTABLE_MQTT_ADMIN_USERNAME`, `DATATURNTABLE_MQTT_ADMIN_PASSWORD` | `dataturntable-admin`, empty | Account with which the control API manages the users of the bundled Mosquitto. Empty password: users are not transferred. The broker container needs the same values as `MQTT_ADMIN_USERNAME` and `MQTT_ADMIN_PASSWORD` |
 | `DATATURNTABLE_BACKUP_DIR` | empty; Compose: `/data/backups` | Directory for backups at the control API. Has precedence over S3 (OPS-03) |
 | `DATATURNTABLE_BACKUP_S3_BUCKET`, `_ENDPOINT`, `_REGION`, `_PREFIX`, `_ACCESS_KEY_ID`, `_SECRET_ACCESS_KEY` | empty | Storage with the S3 interface for backups. Without a directory or bucket there are no backups |
+| `DATATURNTABLE_BACKUP_DASHBOARDS_JDBC_URL`, `_USERNAME`, `_PASSWORD` | empty; set in Compose | Database of the dashboard Grafana, to include it in backups |
+| `dataturntable.docker.pool.used-max` | `12` | Containers that already ran a module of a tenant and wait for its next message. Each serves one tenant only; beyond the number the longest unused is removed |
 | `DATATURNTABLE_BACKUP_TOOLS_DIR` | empty (`PATH`) | Where `pg_dump` and `pg_restore` are. They must be at least as new as the PostgreSQL servers |
 
 ## Profiles

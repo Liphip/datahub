@@ -41,6 +41,11 @@ quarkus:
     host: 0.0.0.0
     limits:
       max-body-size: 1M
+    # The address of the client comes from the reverse proxy. Only where nothing else reaches this port.
+    proxy:
+      proxy-address-forwarding: ${DATATURNTABLE_BEHIND_PROXY:false}
+      allow-x-forwarded: ${DATATURNTABLE_BEHIND_PROXY:false}
+      trusted-proxies: ${DATATURNTABLE_TRUSTED_PROXIES:10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
   # Finish in-flight requests on SIGTERM (Kubernetes terminationGracePeriodSeconds is longer).
   shutdown:
     timeout: 20s
@@ -200,6 +205,8 @@ dataturntable:
   auth:
     local-login-mode: ${DATATURNTABLE_LOCAL_LOGIN_MODE:all}
     break-glass-user-ids: ${DATATURNTABLE_BREAK_GLASS_USER_IDS:}
+    # Asked for when the first administrator is created, so that nobody else can do it first. Empty: not asked.
+    setup-code: ${DATATURNTABLE_SETUP_CODE:}
     # Wrong passwords per address before its password login is refused for the window; 0: no limit.
     max-login-failures: ${DATATURNTABLE_MAX_LOGIN_FAILURES:10}
     login-failure-window-seconds: ${DATATURNTABLE_LOGIN_FAILURE_WINDOW_SECONDS:900}
@@ -239,6 +246,11 @@ dataturntable:
     directory: ${DATATURNTABLE_BACKUP_DIR:}
     # Where pg_dump and pg_restore are, when not on the path. They must be at least as new as the servers.
     tools-directory: ${DATATURNTABLE_BACKUP_TOOLS_DIR:}
+    # The database of the dashboard Grafana, to keep dashboards that users built. Empty: not part of backups.
+    dashboards:
+      jdbc-url: ${DATATURNTABLE_BACKUP_DASHBOARDS_JDBC_URL:}
+      username: ${DATATURNTABLE_BACKUP_DASHBOARDS_USERNAME:}
+      password: ${DATATURNTABLE_BACKUP_DASHBOARDS_PASSWORD:}
     s3:
       endpoint: ${DATATURNTABLE_BACKUP_S3_ENDPOINT:}
       region: ${DATATURNTABLE_BACKUP_S3_REGION:}

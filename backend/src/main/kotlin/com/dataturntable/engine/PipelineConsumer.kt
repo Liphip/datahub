@@ -548,7 +548,7 @@ class PipelineConsumer {
             node.enrich?.let { return executeEnrich(node, it, moduleInput, order) }
             node.saveMetadata?.let { return executeSaveMetadata(node, it, moduleInput, order) }
             if (node.type == ModuleType.EXPORT && node.moduleVersionId == null) return executeExportPassThrough(node, moduleInput, order)
-            val version = node.moduleVersionId?.let { ModuleVersion.findById(it) }
+            val version = node.moduleVersionId?.let { ModuleVersion.findById(it) }?.takeIf { it.module?.tenant?.id == pipeline.tenant?.id }
                 ?: throw IllegalStateException("Missing module version for node ${node.id}")
             // DB_LOAD/DB_SAVE modules sit on IMPORT/EXPORT nodes; execution follows the module's own type.
             val execType = version.module?.moduleType ?: node.type

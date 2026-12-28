@@ -712,7 +712,8 @@ class PipelineResource {
         val sinceInstant  = java.time.Instant.now().minus(java.time.Duration.ofHours(hours.toLong()))
 
         // Collect the tenants this user belongs to (explicit memberships only — no implicit superadmin wildcard)
-        val tenantEntries: List<Pair<UUID, String>> = currentUser.loadMemberships()
+        val tenantEntries: List<Pair<UUID, String>> = currentUser.activeMemberships()
+            .filter { m -> m.tenant?.id?.let { currentUser.hasAbility("pipeline:read", it) } == true }
             .distinctBy { it.tenant?.id }
             .mapNotNull { m ->
                 val t  = m.tenant ?: return@mapNotNull null

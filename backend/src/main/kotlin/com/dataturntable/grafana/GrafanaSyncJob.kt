@@ -46,11 +46,11 @@ class GrafanaSyncJob(
         }
     }
 
-    private companion object {
+    companion object {
         const val KEY = "grafana.sync"
         /** Raise it when what is set up in Grafana changes: everything is carried over again once. */
-        const val LAYOUT = 2
-        const val LEASE_SECONDS = 600L
-        const val RETRY_SECONDS = 300L
+        private const val LAYOUT = 2
+        private const val LEASE_SECONDS = 600L
+        private const val RETRY_SECONDS = 300L
     }
 }

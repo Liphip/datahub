@@ -150,7 +150,7 @@ class WebSocketIngestResource {
     }
 
     /**
-     * Closes ingest WebSocket sessions that have received no message since before the configured
+     * Closes sessions whose API key was revoked or has expired, and sessions that have received no message since before the configured
      * idle timeout. Runs frequently relative to the timeout itself so the actual enforced window
      * stays close to what's configured, since `Session.setMaxIdleTimeout` does not do this for us
      * on this stack (see the `lastActivity` field comment above).
@@ -158,8 +158,14 @@ class WebSocketIngestResource {
     @Scheduled(every = "{dataturntable.ingest.websocket.idle-reap-interval}")
     fun reapIdleSessions() {
         val now = System.currentTimeMillis()
-        sessions.values.forEach { pipelineSessions ->
+        sessions.forEach { (pipelineId, pipelineSessions) ->
             pipelineSessions.forEach { session ->
+                val digest = session.userProperties[KEY_DIGEST] as? String
+                val pipeline = UUID.fromString(pipelineId)
+                if (session.isOpen && digest != null && !ingestAuthorization.authorizeDigest(digest, directory.get(pipeline)?.tenantId, "pipeline", pipeline)) {
+                    runCatching { session.close(CloseReason(CloseReason.CloseCodes.VIOLATED_POLICY, "The API key is no longer valid")) }
+                    return@forEach
+                }
                 val last = lastActivity[session] ?: return@forEach
                 if (session.isOpen && now - last >= idleTimeoutMs) {
                     runCatching {
@@ -181,5 +187,9 @@ class WebSocketIngestResource {
                 LOG.warnf("Failed to send WebSocket message: %s", e.message)
             }
         }
+    }
+
+    companion object {
+        const val KEY_DIGEST = "ingestKeyDigest"
     }
 }

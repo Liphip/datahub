@@ -1,0 +1,113 @@
+# An installation for real use, on top of docker-compose.dev.yml: HTTPS, passwords of its own, no
+# development identity provider, and no ports except those of the HTTPS proxy and the MQTT broker.
+# scripts/install.sh writes docker/.env, which names both files. Then, in docker/:
+#   docker compose up -d --build
+# See docs/operations/installation.md.
+services:
+  caddy:
+    image: caddy:2.11.9-alpine
+    container_name: dataturntable-caddy
+    restart: unless-stopped
+    environment:
+      DT_DOMAIN: ${DT_DOMAIN:?run scripts/install.sh}
+      DT_TLS: ${DT_TLS:?run scripts/install.sh}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./release/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./certs:/certs:ro
+      - caddy-data:/data
+    depends_on:
+      nginx:
+        condition: service_started
+        restart: true
+
+  nginx:
+    ports: !reset []
+    volumes:
+      - ./release/nginx-client-address.conf:/etc/nginx/conf.d/client-address.conf:ro
+
+  postgresql:
+    ports: !reset []
+    environment:
+      POSTGRES_PASSWORD: ${DT_DB_PASSWORD:?run scripts/install.sh}
+  pipeline-postgresql:
+    ports: !reset []
+    environment:
+      POSTGRES_PASSWORD: ${DT_PIPELINE_DB_PASSWORD:?run scripts/install.sh}
+  monitoring-postgresql:
+    ports: !reset []
+    environment:
+      POSTGRES_PASSWORD: ${DT_MONITORING_DB_PASSWORD:?run scripts/install.sh}
+  dashboard-postgresql:
+    ports: !reset []
+    environment:
+      POSTGRES_PASSWORD: ${DT_DASHBOARD_DB_PASSWORD:?run scripts/install.sh}
+  kafka:
+    ports: !reset []
+  frontend:
+    ports: !reset []
+  docs:
+    ports: !reset []
+  prometheus:
+    ports: !reset []
+  loki:
+    ports: !reset []
+
+  mosquitto:
+    environment:
+      MQTT_ADMIN_PASSWORD: ${MQTT_ADMIN_PASSWORD:?run scripts/install.sh}
+    # Without encryption: only for an address in a trusted network. Elsewhere devices use wss://<domain>/mqtt.
+    ports: !override
+      - "${DT_MQTT_ADDRESS:-127.0.0.1}:1883:1883"
+
+  # Development only. Another identity provider: DATATURNTABLE_OIDC_* in docker/.env.
+  keycloak:
+    profiles: [development]
+
+  control-api:
+    environment:
+      QUARKUS_PROFILE: prod,control-api
+      DATATURNTABLE_SETUP_CODE: ${DATATURNTABLE_SETUP_CODE:?run scripts/install.sh}
+      DATATURNTABLE_OIDC_ENABLED: ${DATATURNTABLE_OIDC_ENABLED:-false}
+      DATATURNTABLE_OIDC_ISSUER: ${DATATURNTABLE_OIDC_ISSUER:-}
+      DATATURNTABLE_OIDC_CLIENT_SECRET: ${DATATURNTABLE_OIDC_CLIENT_SECRET:-}
+      QUARKUS_OIDC_EXTERNAL_AUTHENTICATION_FORCE_REDIRECT_HTTPS_SCHEME: "true"
+      QUARKUS_OIDC_EXTERNAL_AUTHENTICATION_COOKIE_FORCE_SECURE: "true"
+    depends_on: !override
+      module-runtime:
+        condition: service_completed_successfully
+      postgresql:
+        condition: service_healthy
+      pipeline-postgresql:
+        condition: service_healthy
+      monitoring-postgresql:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+  public-api:
+    environment:
+      QUARKUS_PROFILE: prod,public-api
+  ingest-edge:
+    environment:
+      QUARKUS_PROFILE: prod,ingest-edge
+  pipeline-executor:
+    environment:
+      QUARKUS_PROFILE: prod,pipeline-executor
+
+  grafana:
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${DT_GRAFANA_PASSWORD:?run scripts/install.sh}
+      GF_SECURITY_SECRET_KEY: ${DT_GRAFANA_SECRET_KEY:?run scripts/install.sh}
+      GF_SECURITY_COOKIE_SECURE: "true"
+      GF_SERVER_ROOT_URL: https://${DT_DOMAIN}/monitoring/
+  dashboard-grafana:
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${DT_GRAFANA_PASSWORD:?run scripts/install.sh}
+      GF_SECURITY_SECRET_KEY: ${DT_GRAFANA_SECRET_KEY:?run scripts/install.sh}
+      GF_SECURITY_COOKIE_SECURE: "true"
+      GF_SERVER_ROOT_URL: https://${DT_DOMAIN}/dashboard/
+
+volumes:
+  caddy-data:

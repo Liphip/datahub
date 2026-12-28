@@ -162,7 +162,7 @@ class DockerService {
         val envMap       = buildEnvMap(inputData, moduleType, connectorMeta, moduleVersion.config, moduleVersion)
 
         // ── Try warm pool first ────────────────────────────────────────────────
-        val warm = if (limits == null) warmPool.acquire(requirements) else null
+        val warm = if (limits == null) warmPool.acquire(requirements, tenantId) else null
         if (warm != null) {
             LOG.debugf("Warm container hit: %s (module: %s)", warm.name, moduleVersion.module?.name)
             return try {
@@ -199,7 +199,7 @@ class DockerService {
             if (requirements.isNotBlank()) {
                 io.submit {
                     val c = warmPool.spawn(requirements)
-                    if (c != null) warmPool.release(c, true)
+                    if (c != null) warmPool.release(c.also { it.tenantId = tenantId }, true)
                 }
             }
 

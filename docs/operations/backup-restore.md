@@ -1,7 +1,7 @@
 # Backup, restore and upgrade (OPS-02, OPS-03, NFR-R11)
 
-Everything durable is in two PostgreSQL databases: the platform database (tenants, users, pipelines, connectors,
-secrets, metadata objects, audit events) and the pipeline data. Backups are managed in the UI under **System**, by
+A backup holds three PostgreSQL databases: the platform database (tenants, users, pipelines, connectors, secrets,
+metadata objects, audit events), the pipeline data, and the dashboards that users built in Grafana. Backups are managed in the UI under **System**, by
 system administrators.
 
 ## Set up
@@ -20,7 +20,7 @@ Then switch on the daily backup under System. Only scheduled backups are removed
 keep; manual ones stay until they are deleted. A failed or missed scheduled backup is a platform health alert (ALT-13).
 
 **Keep a copy of the encryption key somewhere else.** Stored credentials are encrypted with it and it is not in the backup:
-with Docker Compose `secrets/dev-keys/connector-config.key`, otherwise `CONNECTOR_CONFIG_KEY`.
+with Docker Compose `secrets/keys/connector-config.key` (development stack: `secrets/dev-keys/`), otherwise `CONNECTOR_CONFIG_KEY`.
 Without it a restored installation cannot use them.
 
 ## Restore
@@ -28,8 +28,8 @@ Without it a restored installation cannot use them.
 System > Backups > Restore, and type the id of the backup. The platform
 
 1. checks the checksums,
-2. loads both dumps into new databases next to the current ones, creating missing tenant roles,
-3. exchanges the databases when both are complete. Requests fail for one or two seconds.
+2. loads the dumps into new databases next to the current ones, creating missing tenant roles,
+3. exchanges the databases when all are complete. Requests fail for one or two seconds.
 
 If anything fails before step 3, nothing has changed. The replaced databases stay on the server as
 `<name>_before_<time>` and accept no connections. Remove them once the restored data is checked, because they need as much
@@ -42,7 +42,7 @@ DROP DATABASE "dataturntable_before_20261228t174622z";
 To go back to one instead, stop the backend services, rename the databases and allow connections again
 (`ALTER DATABASE … WITH ALLOW_CONNECTIONS true`).
 
-**On a new server:** install the same release with the same encryption key, give it the same destination, create
+**On a new server:** install the same release with the same `docker/.env` and keys, give it the same destination, create
 the first administrator, and restore. The accounts are those of the backup afterwards.
 
 **When the control API does not start:** `scripts/backup/restore.sh <backup-dir>` does the same from the shell of the
@@ -56,7 +56,7 @@ Upgrades run on the server, not in the UI: with Docker Compose the control API w
 would be left to bring the old version back if that fails.
 
 1. System > Back up now.
-2. Get the new release, then `docker compose -f docker/docker-compose.dev.yml up -d --build`. Database migrations run at
+2. Get the new release, then `cd docker && docker compose up -d --build` (development stack: with `-f docker-compose.dev.yml`). Database migrations run at
    the start of the control API.
 3. Check under System that every component is running, and its version.
 
@@ -67,8 +67,10 @@ database structure; an older backup is restored with its release and upgraded fr
 
 - Records on their way: in Kafka, in the ingest spool and in the queue of the MQTT broker (`mosquitto-data`). Stop the
   sources and let the pipelines finish first if a backup must contain everything.
-- The databases of the two Grafana instances. The platform creates organisations, data sources and users again; dashboards
-  that users built by hand are lost. Export them.
+- The monitoring Grafana. Its dashboards come with the release; changes made there by hand are lost.
+- `docker/.env` and the keys.
+- Dashboards, in backups made before 2026-12-28 and on Kubernetes (`DATATURNTABLE_BACKUP_DASHBOARDS_*` is not set there).
+  Restoring such a backup leaves the current dashboards as they are.
 - Everything since the last backup. There is no continuous archiving (point-in-time recovery).
 
 ## What was tested

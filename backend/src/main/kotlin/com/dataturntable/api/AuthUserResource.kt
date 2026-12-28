@@ -2,6 +2,7 @@ package com.dataturntable.api
 
 import com.dataturntable.auth.User
 import com.dataturntable.audit.AuditService
+import com.dataturntable.security.AbilityEvaluator
 import com.dataturntable.security.SecurityUtils
 import com.dataturntable.service.GrafanaSyncService
 import io.quarkus.security.Authenticated
@@ -74,10 +75,22 @@ class AuthUserResource {
         return !user.isServiceAccount && user.memberships.any { membership -> membership.tenant?.id == tenantId }
     }
 
+    /**
+     * Whoever sets the password or address of an account can sign in as that person. So [actor]
+     * needs `user:write` in every tenant of the account and every permission the account has there.
+     */
     private fun administersAccount(actor: User, account: User): Boolean =
         actor.isSuperAdmin() || (!account.isSuperAdmin() && account.memberships.all { m ->
-            m.tenant?.id?.let { actor.hasAbility("user:write", it) } == true
+            m.tenant?.id?.let { tenant ->
+                val held = m.role?.definedAbilities().orEmpty() + AbilityEvaluator.parse(m.abilities) + m.grantedAbilities.map { it.value } + account.getAllAbilities(tenant)
+                actor.hasAbility("user:write", tenant) && SecurityUtils.notGrantable(actor, tenant, held).isEmpty()
+            } == true
         })
+
+    /** IAM-08: somebody must be left who can administer the installation. */
+    private fun isLastPlatformAdministrator(user: User): Boolean = user.isSuperAdmin() && user.isActive &&
+        em.createQuery("SELECT COUNT(u) FROM User u WHERE u.isSuperadmin = true AND u.isActive = true AND u.id <> :id", java.lang.Long::class.java)
+            .setParameter("id", user.id).singleResult.toLong() == 0L
 
     /**
      * Implements `extractPassword` for this source unit.
@@ -279,7 +292,11 @@ class AuthUserResource {
         // take over an account with more rights elsewhere by setting its password.
         val accountFields = request.keys.any { it in setOf("email", "password", "isActive") }
         if (accountFields && currentUser.id != user.id && !administersAccount(currentUser, user)) {
-            return Response.status(403).entity(mapOf("error" to "This account also belongs to tenants you do not administer; ask a platform administrator")).build()
+            return Response.status(403).entity(mapOf("error" to "This account has permissions, or belongs to tenants, that you do not have yourself; ask a platform administrator")).build()
+        }
+
+        if (request["isActive"] == false && isLastPlatformAdministrator(user)) {
+            return Response.status(409).entity(mapOf("error" to "The last active platform administrator cannot be deactivated")).build()
         }
 
         var authorizationChanged = false
@@ -352,6 +369,10 @@ class AuthUserResource {
             return Response.status(404).entity(mapOf("error" to "User not found")).build()
         }
 
+        if (user.isSuperAdmin() && !currentUser.isSuperAdmin()) {
+            return Response.status(403).entity(mapOf("error" to "Only a platform administrator can remove a platform administrator")).build()
+        }
+
         val membershipToRemove = user.memberships.firstOrNull { it.tenant?.id == tenantUuid }
             ?: return Response.status(404).entity(mapOf("error" to "User not found")).build()
         val removedMembershipId = membershipToRemove.id
@@ -377,7 +398,9 @@ class AuthUserResource {
             .setParameter("userId", userId)
             .singleResult
 
-        if (remainingMemberships == 0L) {
+        // The account of a platform administrator does not depend on memberships.
+        val deleteAccount = remainingMemberships == 0L && !user.isSuperAdmin()
+        if (deleteAccount) {
             grafanaSyncService.queueUserDeletion(userId, user.email, user.firstName, user.lastName)
             user.delete()
         } else {
@@ -389,7 +412,7 @@ class AuthUserResource {
             action = "identity.user.removed_from_tenant",
             resourceType = "auth_user",
             resourceId = userId.toString(),
-            metadata = mapOf("outcome" to "succeeded", "userDeleted" to (remainingMemberships == 0L))
+            metadata = mapOf("outcome" to "succeeded", "userDeleted" to deleteAccount)
         )
         return Response.noContent().build()
     }

@@ -38,8 +38,9 @@ class TenantDatabaseRoleService {
      * shared-role model, and tables/sequences a prior run already created in it.
      */
     fun ensureRoleAndSchema(connection: Connection, tenantId: UUID, schema: String) {
-        if (provisioned.contains(tenantId)) return
         val role = roleName(tenantId)
+        require(schema == role) { "Schema $schema does not belong to tenant $tenantId" }
+        if (provisioned.contains(tenantId)) return
         try {
             connection.createStatement().use { stmt ->
                 stmt.execute(

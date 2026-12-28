@@ -129,22 +129,29 @@ class TenantDatabaseRoleServiceTest {
 
     @Test
     fun `a failed provisioning attempt leaves a non-autoCommit connection usable for the fallback`() {
-        // Simulates the CREATEROLE-denied case without needing a second, unprivileged database
-        // user: forces ensureRoleAndSchema's own DDL to fail by pre-creating the role as a role
-        // this session cannot later ALTER (LOGIN, not the plain NOLOGIN the method creates,
-        // fails silently on the IF NOT EXISTS guard) -- instead, directly exercise the failure
-        // path by asking it to provision an invalid schema name that CREATE SCHEMA rejects.
         val tenantId = UUID.randomUUID()
-        val invalidSchema = "" // CREATE SCHEMA "" is a syntax/identifier error on PostgreSQL
+        val limited = "limited_${tenantId.toString().take(8)}"
         dataSource.connection.use { connection ->
+            connection.createStatement().use { it.execute("CREATE ROLE $limited NOLOGIN"); it.execute("SET ROLE $limited") }
             connection.autoCommit = false
-            service.ensureRoleAndSchema(connection, tenantId, invalidSchema) // logs a warning, does not throw
+            service.ensureRoleAndSchema(connection, tenantId, schemaOf(tenantId)) // logs a warning, does not throw
             // Before the fix, this next statement would fail with "current transaction is
             // aborted, commands ignored until end of transaction block" - proving the fallback
             // (running without database-level isolation) actually works, not just that the
             // caller stops throwing.
-            connection.createStatement().use { it.execute("SELECT 1") }
+            connection.createStatement().use { it.execute("SELECT 1"); it.execute("RESET ROLE") }
             connection.commit()
+        }
+    }
+
+    @Test
+    fun `the schema of another tenant is not handed over`() {
+        val owner = UUID.randomUUID(); val intruder = UUID.randomUUID()
+        dataSource.connection.use { connection ->
+            service.ensureRoleAndSchema(connection, owner, schemaOf(owner))
+            org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException::class.java) {
+                service.ensureRoleAndSchema(connection, intruder, schemaOf(owner))
+            }
         }
     }
 }

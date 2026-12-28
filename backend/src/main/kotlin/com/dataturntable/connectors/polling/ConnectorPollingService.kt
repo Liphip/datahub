@@ -400,9 +400,9 @@ class PollTransactionExecutor {
      */
     private fun findPipelinesUsingConnector(connectorId: UUID): List<UUID> {
         val activePipelines = em.createQuery(
-            "SELECT p FROM Pipeline p WHERE p.isActive = true",
+            "SELECT p FROM Pipeline p WHERE p.isActive = true AND p.tenant = (SELECT c.tenant FROM Connector c WHERE c.id = :connector)",
             Pipeline::class.java
-        ).resultList
+        ).setParameter("connector", connectorId).resultList
 
         return activePipelines.mapNotNull { pipeline ->
             val graphDef = pipeline.graphDefinition ?: return@mapNotNull null

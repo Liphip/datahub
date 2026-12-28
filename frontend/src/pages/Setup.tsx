@@ -11,6 +11,8 @@ export default function Setup() {
   const [tenantName, setTenantName] = useState('Root Tenant');
   const [email, setEmail] = useState('admin@example.com');
   const [password, setPassword] = useState('');
+  const [codeRequired, setCodeRequired] = useState(false);
+  const [setupCode, setSetupCode] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -22,11 +24,13 @@ export default function Setup() {
     setError('');
     setLoading(true);
     try {
-      await register(email, password, tenantName);
+      await register(email, password, tenantName, setupCode || undefined);
       navigate('/');
     } catch (err: unknown) {
-      const message = (err as { response?: { data?: { error?: string } } })?.response?.data?.error;
-      setError(message || t('errors.setupFailed'));
+      const response = (err as { response?: { status?: number; data?: { error?: string } } })?.response;
+      const codeMissing = response?.status === 403;
+      if (codeMissing) setCodeRequired(true);
+      setError(codeMissing ? t('auth.setupCodeNeeded') : response?.data?.error || t('errors.setupFailed'));
     } finally {
       setLoading(false);
     }
@@ -80,6 +84,13 @@ export default function Setup() {
               required
             />
           </div>
+
+          {codeRequired && (
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1" htmlFor="setupCode">{t('auth.setupCode')}</label>
+              <input id="setupCode" value={setupCode} onChange={(e) => setSetupCode(e.target.value)} className="input w-full" autoComplete="off" required />
+            </div>
+          )}
 
           <button type="submit" disabled={loading} className="btn-primary w-full">
             {loading ? t('common.loading') : t('auth.runInitialSetup')}

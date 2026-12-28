@@ -255,6 +255,9 @@ class MembershipResource {
         if (membership.tenant?.id.toString() != tenantId || membership.authUser?.isServiceAccount == true) {
             return Response.status(404).entity(mapOf("error" to "Membership not found")).build()
         }
+        if (membership.authUser?.isSuperAdmin() == true && !currentUser.isSuperAdmin()) {
+            return Response.status(403).entity(mapOf("error" to "Only a platform administrator can remove a platform administrator")).build()
+        }
         val membershipId = membership.id
         val membershipTenantId = membership.tenant?.id
         val membershipTenantName = membership.tenant?.name
@@ -307,6 +310,16 @@ class MembershipResource {
 
         val (validFrom, validUntil) = validity(request, membership)
         var authorizationChanged = membership.validFrom != validFrom || membership.validUntil != validUntil
+        if (authorizationChanged && !currentUser.isSuperAdmin()) {
+            // Otherwise a temporary administrator could stay for good, or bring back expired rights.
+            if (membership.authUser?.id == currentUser.id) {
+                return Response.status(403).entity(mapOf("error" to "You cannot change the period of your own membership")).build()
+            }
+            val held = membership.role?.definedAbilities().orEmpty() + authorizationGrantService.legacyTokens(membership.abilities) + membership.grantedAbilities.map { it.value }
+            SecurityUtils.notGrantable(currentUser, membership.tenant?.id, held).takeIf { it.isNotEmpty() }?.let {
+                return Response.status(403).entity(mapOf("error" to "You cannot grant permissions you do not hold: ${it.joinToString()}")).build()
+            }
+        }
         request["roleId"]?.let {
             val role = em.find(Role::class.java, UUID.fromString(it as String))
                 ?: return Response.status(404).entity(mapOf("error" to "Role not found")).build()

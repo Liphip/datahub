@@ -105,4 +105,15 @@ class PipelineDataServiceTest {
             pipelineDataService.query(tenantId, mapOf("table" to "readings", "filters" to mapOf("v" to mapOf("; drop" to 1))))
         }
     }
+
+    @Test
+    fun `a module configuration cannot name the schema of another tenant`() {
+        val owner = UUID.randomUUID()
+        pipelineDataService.execute(moduleVersion(mapOf("table" to "readings")), ModuleType.DB_SAVE, mapOf("v" to 1), owner)
+        val foreign = mapOf("table" to "readings", "schema" to "tenant_${owner.toString().replace("-", "_")}")
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException::class.java) {
+            pipelineDataService.execute(moduleVersion(foreign), ModuleType.DB_LOAD, null, UUID.randomUUID())
+        }
+        assertEquals(1, (pipelineDataService.execute(moduleVersion(foreign), ModuleType.DB_LOAD, null, owner).result as List<*>).size)
+    }
 }

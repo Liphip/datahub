@@ -771,7 +771,8 @@ class TenantResource {
             this.name = name
             this.parent = parent
             this.settings = "{}"
-            this.quota = "{}"
+            // OPS-05: a tenant must not get around its limits by creating sub-tenants without any.
+            this.quota = if (user.isSuperAdmin()) "{}" else parent?.quota?.ifBlank { null } ?: "{}"
             this.createdAt = java.time.Instant.now()
             this.updatedAt = java.time.Instant.now()
         }

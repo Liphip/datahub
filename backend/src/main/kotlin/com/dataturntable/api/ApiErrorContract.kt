@@ -37,7 +37,7 @@ class RequestIdFilter : ContainerRequestFilter, ContainerResponseFilter {
         CURRENT_REQUEST_ID.set(requestId)
         // AUD-03: where a request came from, for the audit record written while it is handled.
         // The address is the one the HTTP layer reports: behind a reverse proxy it is the
-        // client's only if Quarkus proxy forwarding is enabled for that proxy.
+        // client's only with DATATURNTABLE_BEHIND_PROXY.
         CURRENT_ORIGIN.set(RequestOrigin(
             ip = runCatching { httpRequest.remoteAddress()?.host() }.getOrNull(),
             userAgent = requestContext.getHeaderString("User-Agent")?.take(512),

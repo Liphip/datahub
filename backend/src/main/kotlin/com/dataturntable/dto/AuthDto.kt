@@ -22,7 +22,9 @@ data class SetupRequest(
     val tenantName: String = "Root Tenant",
     @NotBlank
     val email: String = "admin@example.com",
-    val password: String? = null
+    val password: String? = null,
+    /** The value of `dataturntable.auth.setup-code`, when the installation has one. */
+    val setupCode: String? = null
 )
 
 /**

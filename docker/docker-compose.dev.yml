@@ -5,10 +5,12 @@ services:
     container_name: dataturntable-postgres
     environment:
       POSTGRES_USER: dataturntable
-      POSTGRES_PASSWORD: dataturntable
+      POSTGRES_PASSWORD: ${DT_DB_PASSWORD:-dataturntable}
       POSTGRES_DB: dataturntable
     ports:
-      - "5432:5432"
+      # Only for tools on this machine: these services use development passwords or none. Containers
+      # with a network, such as the one installing module packages, could reach a port on all interfaces.
+      - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql
     healthcheck:
@@ -37,7 +39,7 @@ services:
       CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk
       KAFKA_LOG_DIRS: /var/lib/kafka/data
     ports:
-      - "9092:9092"
+      - "127.0.0.1:9092:9092"
     volumes:
       - kafka-data:/var/lib/kafka/data
     healthcheck:
@@ -118,8 +120,13 @@ services:
       context: ..
       dockerfile: backend/Dockerfile
     container_name: dataturntable-control-api
+    # Any other setting of docs/development/configuration-reference.md, for example SMTP_HOST=mail.example.com.
+    env_file:
+      - path: ./platform.env
+        required: false
     environment:
       QUARKUS_PROFILE: control-api
+      DATATURNTABLE_BEHIND_PROXY: "true"
       # Bundled development Keycloak (service `keycloak`). Password login stays available.
       DATATURNTABLE_OIDC_ENABLED: ${DATATURNTABLE_OIDC_ENABLED:-true}
       DATATURNTABLE_OIDC_ISSUER: ${DATATURNTABLE_OIDC_ISSUER:-http://idp.localhost:8180/realms/dataturntable}
@@ -133,22 +140,25 @@ services:
       DB_PORT: 5432
       DB_NAME: dataturntable
       DB_USER: dataturntable
-      DB_PASSWORD: dataturntable
+      DB_PASSWORD: ${DT_DB_PASSWORD:-dataturntable}
       DATATURNTABLE_PIPELINE_DATA_JDBC_URL: jdbc:postgresql://pipeline-postgresql:5432/pipeline_data
       DATATURNTABLE_PIPELINE_DATA_JDBC_USERNAME: pipeline_data
-      DATATURNTABLE_PIPELINE_DATA_JDBC_PASSWORD: pipeline_data
+      DATATURNTABLE_PIPELINE_DATA_JDBC_PASSWORD: ${DT_PIPELINE_DB_PASSWORD:-pipeline_data}
       DATATURNTABLE_GRAFANA_DASHBOARD_ENABLED: "true"
       DATATURNTABLE_GRAFANA_DASHBOARD_BASE_URL: http://dashboard-grafana:3000
       DATATURNTABLE_GRAFANA_DASHBOARD_ADMIN_USER: admin
-      DATATURNTABLE_GRAFANA_DASHBOARD_ADMIN_PASSWORD: admin
+      DATATURNTABLE_GRAFANA_DASHBOARD_ADMIN_PASSWORD: ${DT_GRAFANA_PASSWORD:-admin}
       DATATURNTABLE_GRAFANA_MONITORING_ENABLED: "true"
       DATATURNTABLE_GRAFANA_MONITORING_BASE_URL: http://grafana:3000
       DATATURNTABLE_GRAFANA_MONITORING_ADMIN_USER: admin
-      DATATURNTABLE_GRAFANA_MONITORING_ADMIN_PASSWORD: admin
+      DATATURNTABLE_GRAFANA_MONITORING_ADMIN_PASSWORD: ${DT_GRAFANA_PASSWORD:-admin}
       DATATURNTABLE_MQTT_ADMIN_PASSWORD: ${MQTT_ADMIN_PASSWORD:-dataturntable-dev-mqtt}
-      # Backups of both databases, managed under System. The volume is on this machine: set
+      # Backups of the databases, managed under System. The volume is on this machine: set
       # DATATURNTABLE_BACKUP_S3_* instead to keep them elsewhere.
       DATATURNTABLE_BACKUP_DIR: ${DATATURNTABLE_BACKUP_DIR-/data/backups}
+      DATATURNTABLE_BACKUP_DASHBOARDS_JDBC_URL: jdbc:postgresql://dashboard-postgresql:5432/dashboard
+      DATATURNTABLE_BACKUP_DASHBOARDS_USERNAME: dashboard
+      DATATURNTABLE_BACKUP_DASHBOARDS_PASSWORD: ${DT_DASHBOARD_DB_PASSWORD:-dashboard}
       DATATURNTABLE_BACKUP_S3_ENDPOINT: ${DATATURNTABLE_BACKUP_S3_ENDPOINT:-}
       DATATURNTABLE_BACKUP_S3_REGION: ${DATATURNTABLE_BACKUP_S3_REGION:-}
       DATATURNTABLE_BACKUP_S3_BUCKET: ${DATATURNTABLE_BACKUP_S3_BUCKET:-}
@@ -162,7 +172,10 @@ services:
       CONNECTOR_CONFIG_KEY_FILE: /keys/connector-config.key
       DATATURNTABLE_JWT_SIGNING_KEY_LOCATION: file:///keys/signing.pem
     volumes:
-      - ../secrets/dev-keys:/keys:ro
+      - ${DT_KEYS_DIR:-../secrets/dev-keys}:/keys:ro
+      # Files of FILE connectors, and drivers of JDBC engines that are not bundled.
+      - ${DT_FILES_DIR:-files}:/data/files
+      - ${DT_JDBC_DRIVERS_DIR:-./jdbc-drivers}:/opt/dataturntable/jdbc-drivers:ro
       - /var/run/docker.sock:/var/run/docker.sock
       - backups:/data/backups
     healthcheck:
@@ -191,17 +204,22 @@ services:
       context: ..
       dockerfile: backend/Dockerfile
     container_name: dataturntable-public-api
+    # Any other setting of docs/development/configuration-reference.md, for example SMTP_HOST=mail.example.com.
+    env_file:
+      - path: ./platform.env
+        required: false
     environment:
       QUARKUS_PROFILE: public-api
+      DATATURNTABLE_BEHIND_PROXY: "true"
       DATATURNTABLE_RUNTIME_ROLE: public-api
       DB_HOST: postgresql
       DB_PORT: 5432
       DB_NAME: dataturntable
       DB_USER: dataturntable
-      DB_PASSWORD: dataturntable
+      DB_PASSWORD: ${DT_DB_PASSWORD:-dataturntable}
       DATATURNTABLE_PIPELINE_DATA_JDBC_URL: jdbc:postgresql://pipeline-postgresql:5432/pipeline_data
       DATATURNTABLE_PIPELINE_DATA_JDBC_USERNAME: pipeline_data
-      DATATURNTABLE_PIPELINE_DATA_JDBC_PASSWORD: pipeline_data
+      DATATURNTABLE_PIPELINE_DATA_JDBC_PASSWORD: ${DT_PIPELINE_DB_PASSWORD:-pipeline_data}
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       # Throwaway development signing keys generated by scripts/dev/generate-dev-keys.sh.
       # Required: the backend has no default key location and refuses to start without them.
@@ -222,7 +240,10 @@ services:
       kafka:
         condition: service_healthy
     volumes:
-      - ../secrets/dev-keys:/keys:ro
+      - ${DT_KEYS_DIR:-../secrets/dev-keys}:/keys:ro
+      # Files of FILE connectors, and drivers of JDBC engines that are not bundled.
+      - ${DT_FILES_DIR:-files}:/data/files
+      - ${DT_JDBC_DRIVERS_DIR:-./jdbc-drivers}:/opt/dataturntable/jdbc-drivers:ro
 
   pipeline-postgresql:
     restart: unless-stopped
@@ -230,10 +251,10 @@ services:
     container_name: dataturntable-pipeline-postgres
     environment:
       POSTGRES_USER: pipeline_data
-      POSTGRES_PASSWORD: pipeline_data
+      POSTGRES_PASSWORD: ${DT_PIPELINE_DB_PASSWORD:-pipeline_data}
       POSTGRES_DB: pipeline_data
     ports:
-      - "5433:5432"
+      - "127.0.0.1:5433:5432"
     volumes:
       - pipeline-pgdata:/var/lib/postgresql
     healthcheck:
@@ -248,10 +269,10 @@ services:
     container_name: dataturntable-monitoring-postgres
     environment:
       POSTGRES_USER: monitoring
-      POSTGRES_PASSWORD: monitoring
+      POSTGRES_PASSWORD: ${DT_MONITORING_DB_PASSWORD:-monitoring}
       POSTGRES_DB: monitoring
     ports:
-      - "5434:5432"
+      - "127.0.0.1:5434:5432"
     volumes:
       - monitoring-pgdata:/var/lib/postgresql
     healthcheck:
@@ -266,10 +287,10 @@ services:
     container_name: dataturntable-dashboard-postgres
     environment:
       POSTGRES_USER: dashboard
-      POSTGRES_PASSWORD: dashboard
+      POSTGRES_PASSWORD: ${DT_DASHBOARD_DB_PASSWORD:-dashboard}
       POSTGRES_DB: dashboard
     ports:
-      - "5435:5432"
+      - "127.0.0.1:5435:5432"
     volumes:
       - dashboard-pgdata:/var/lib/postgresql
     healthcheck:
@@ -284,17 +305,22 @@ services:
       context: ..
       dockerfile: backend/Dockerfile
     container_name: dataturntable-ingest-edge
+    # Any other setting of docs/development/configuration-reference.md, for example SMTP_HOST=mail.example.com.
+    env_file:
+      - path: ./platform.env
+        required: false
     environment:
       QUARKUS_PROFILE: ingest-edge
+      DATATURNTABLE_BEHIND_PROXY: "true"
       DATATURNTABLE_RUNTIME_ROLE: ingest-edge
       DB_HOST: postgresql
       DB_PORT: 5432
       DB_NAME: dataturntable
       DB_USER: dataturntable
-      DB_PASSWORD: dataturntable
+      DB_PASSWORD: ${DT_DB_PASSWORD:-dataturntable}
       DATATURNTABLE_PIPELINE_DATA_JDBC_URL: jdbc:postgresql://pipeline-postgresql:5432/pipeline_data
       DATATURNTABLE_PIPELINE_DATA_JDBC_USERNAME: pipeline_data
-      DATATURNTABLE_PIPELINE_DATA_JDBC_PASSWORD: pipeline_data
+      DATATURNTABLE_PIPELINE_DATA_JDBC_PASSWORD: ${DT_PIPELINE_DB_PASSWORD:-pipeline_data}
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       # Throwaway development signing keys generated by scripts/dev/generate-dev-keys.sh.
       # Required: the backend has no default key location and refuses to start without them.
@@ -304,7 +330,10 @@ services:
       DATATURNTABLE_INGEST_SPOOL_DIR: /var/lib/dataturntable/spool
     # Records Kafka cannot take are spooled here and replayed (fire-and-forget senders).
     volumes:
-      - ../secrets/dev-keys:/keys:ro
+      - ${DT_KEYS_DIR:-../secrets/dev-keys}:/keys:ro
+      # Files of FILE connectors, and drivers of JDBC engines that are not bundled.
+      - ${DT_FILES_DIR:-files}:/data/files
+      - ${DT_JDBC_DRIVERS_DIR:-./jdbc-drivers}:/opt/dataturntable/jdbc-drivers:ro
       - ingest_spool:/var/lib/dataturntable/spool
     stop_grace_period: 60s
     healthcheck:
@@ -327,6 +356,10 @@ services:
       context: ..
       dockerfile: backend/Dockerfile
     container_name: dataturntable-pipeline-executor
+    # Any other setting of docs/development/configuration-reference.md, for example SMTP_HOST=mail.example.com.
+    env_file:
+      - path: ./platform.env
+        required: false
     environment:
       QUARKUS_PROFILE: pipeline-executor
       DATATURNTABLE_DOCKER_MODULE_BASE_IMAGE: dataturntable/module-runtime:dev
@@ -335,10 +368,10 @@ services:
       DB_PORT: 5432
       DB_NAME: dataturntable
       DB_USER: dataturntable
-      DB_PASSWORD: dataturntable
+      DB_PASSWORD: ${DT_DB_PASSWORD:-dataturntable}
       DATATURNTABLE_PIPELINE_DATA_JDBC_URL: jdbc:postgresql://pipeline-postgresql:5432/pipeline_data
       DATATURNTABLE_PIPELINE_DATA_JDBC_USERNAME: pipeline_data
-      DATATURNTABLE_PIPELINE_DATA_JDBC_PASSWORD: pipeline_data
+      DATATURNTABLE_PIPELINE_DATA_JDBC_PASSWORD: ${DT_PIPELINE_DB_PASSWORD:-pipeline_data}
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       # Throwaway development signing keys generated by scripts/dev/generate-dev-keys.sh.
       # Required: the backend has no default key location and refuses to start without them.
@@ -346,7 +379,10 @@ services:
       CONNECTOR_CONFIG_KEY_FILE: /keys/connector-config.key
       DATATURNTABLE_JWT_SIGNING_KEY_LOCATION: file:///keys/signing.pem
     volumes:
-      - ../secrets/dev-keys:/keys:ro
+      - ${DT_KEYS_DIR:-../secrets/dev-keys}:/keys:ro
+      # Files of FILE connectors, and drivers of JDBC engines that are not bundled.
+      - ${DT_FILES_DIR:-files}:/data/files
+      - ${DT_JDBC_DRIVERS_DIR:-./jdbc-drivers}:/opt/dataturntable/jdbc-drivers:ro
       - /var/run/docker.sock:/var/run/docker.sock
     healthcheck:
       test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8080/q/health/ready"]
@@ -371,7 +407,7 @@ services:
       dockerfile: docker/frontend.Dockerfile
     container_name: dataturntable-frontend
     ports:
-      - "3000:80"
+      - "127.0.0.1:3000:80"
     healthcheck:
       test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1/health"]
       interval: 10s
@@ -394,21 +430,29 @@ services:
       - "80:80"
     volumes:
       - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    # Restarted with them, because it looks up their addresses only when it starts.
     depends_on:
       control-api:
         condition: service_healthy
+        restart: true
       public-api:
         condition: service_healthy
+        restart: true
       ingest-edge:
         condition: service_healthy
+        restart: true
       frontend:
         condition: service_healthy
+        restart: true
       docs:
         condition: service_started
+        restart: true
       grafana:
         condition: service_started
+        restart: true
       dashboard-grafana:
         condition: service_started
+        restart: true
 
   docs:
     restart: unless-stopped
@@ -417,7 +461,7 @@ services:
       dockerfile: docker/docs.Dockerfile
     container_name: dataturntable-docs
     ports:
-      - "3002:80"
+      - "127.0.0.1:3002:80"
 
   prometheus:
     restart: unless-stopped
@@ -430,7 +474,7 @@ services:
       - --storage.tsdb.path=/prometheus
       - --web.enable-lifecycle
     ports:
-      - "9090:9090"
+      - "127.0.0.1:9090:9090"
     volumes:
       - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./monitoring/blackbox/blackbox.yml:/etc/prometheus/blackbox.yml:ro
@@ -451,7 +495,7 @@ services:
     container_name: dataturntable-loki
     command: -config.file=/etc/loki/loki.yml
     ports:
-      - "3100:3100"
+      - "127.0.0.1:3100:3100"
     volumes:
       - ./monitoring/loki/loki.yml:/etc/loki/loki.yml:ro
       - loki-data:/loki
@@ -477,13 +521,19 @@ services:
     environment:
       NO_PROXY: "localhost,127.0.0.1,::1,backend,control-api,public-api,ingest-edge,pipeline-executor,loki,prometheus,grafana,dashboard-grafana,dashboard,monitoring,nginx,frontend,docs,postgresql,kafka,mosquitto,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,${NO_PROXY:-}"
       GF_SECURITY_ADMIN_USER: admin
-      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${DT_GRAFANA_PASSWORD:-admin}
       # Signed in by the reverse proxy (nginx.conf), which is the only way in. Never publish this port:
       # whoever reaches it can name any user.
       GF_AUTH_PROXY_ENABLED: "true"
+      GF_SNAPSHOTS_EXTERNAL_ENABLED: "false"
       GF_AUTH_PROXY_HEADER_NAME: X-Component-User
       GF_AUTH_PROXY_AUTO_SIGN_UP: "false"
       GF_USERS_ALLOW_SIGN_UP: "false"
+      # Nothing here talks to grafana.com.
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
       GF_SECURITY_DISABLE_GRAVATAR: "true"
       GF_AUTH_DISABLE_SIGNOUT_MENU: "true"
       GF_SECURITY_ALLOW_EMBEDDING: "true"
@@ -494,7 +544,7 @@ services:
       GF_DATABASE_HOST: monitoring-postgresql:5432
       GF_DATABASE_NAME: monitoring
       GF_DATABASE_USER: monitoring
-      GF_DATABASE_PASSWORD: monitoring
+      GF_DATABASE_PASSWORD: ${DT_MONITORING_DB_PASSWORD:-monitoring}
     volumes:
       - grafana-data:/var/lib/grafana
       - ./monitoring/grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
@@ -510,13 +560,19 @@ services:
     environment:
       NO_PROXY: "localhost,127.0.0.1,::1,backend,control-api,public-api,ingest-edge,pipeline-executor,loki,prometheus,grafana,dashboard-grafana,dashboard,monitoring,nginx,frontend,docs,postgresql,kafka,mosquitto,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,${NO_PROXY:-}"
       GF_SECURITY_ADMIN_USER: admin
-      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${DT_GRAFANA_PASSWORD:-admin}
       # Signed in by the reverse proxy (nginx.conf), which is the only way in. Never publish this port:
       # whoever reaches it can name any user.
       GF_AUTH_PROXY_ENABLED: "true"
+      GF_SNAPSHOTS_EXTERNAL_ENABLED: "false"
       GF_AUTH_PROXY_HEADER_NAME: X-Component-User
       GF_AUTH_PROXY_AUTO_SIGN_UP: "false"
       GF_USERS_ALLOW_SIGN_UP: "false"
+      # Nothing here talks to grafana.com.
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
       GF_SECURITY_DISABLE_GRAVATAR: "true"
       GF_AUTH_DISABLE_SIGNOUT_MENU: "true"
       GF_SECURITY_ALLOW_EMBEDDING: "true"
@@ -532,7 +588,7 @@ services:
       GF_DATABASE_HOST: dashboard-postgresql:5432
       GF_DATABASE_NAME: dashboard
       GF_DATABASE_USER: dashboard
-      GF_DATABASE_PASSWORD: dashboard
+      GF_DATABASE_PASSWORD: ${DT_DASHBOARD_DB_PASSWORD:-dashboard}
     volumes:
       - dashboard-grafana-data:/var/lib/grafana
       - ./k8s/monitoring/grafana-plugin:/var/lib/grafana/plugins/dataturntable-datasource:ro
@@ -544,7 +600,7 @@ services:
     image: quay.io/prometheuscommunity/postgres-exporter:v0.20.1
     container_name: dataturntable-postgres-exporter
     environment:
-      DATA_SOURCE_NAME: postgresql://dataturntable:dataturntable@postgresql:5432/dataturntable?sslmode=disable
+      DATA_SOURCE_NAME: postgresql://dataturntable:${DT_DB_PASSWORD:-dataturntable}@postgresql:5432/dataturntable?sslmode=disable
     depends_on:
       postgresql:
         condition: service_healthy
@@ -614,6 +670,7 @@ services:
 
 volumes:
   backups:
+  files:
   ingest_spool:
   pgdata:
   pipeline-pgdata:

@@ -2,10 +2,10 @@
 
 ## What is backed up
 
-Everything durable lives in two PostgreSQL databases: the metadata database (tenants, users,
-pipelines, connectors, secrets, metadata objects, audit events) and the pipeline data database
-(readings and other tables pipelines write to). Nothing else needs a separate backup: there is no
-file store (STR-08), and Kafka/Grafana state can be rebuilt.
+A backup holds the platform database (tenants, users, pipelines, connectors, secrets, metadata objects,
+audit events), the pipeline data (readings and other tables pipelines write to) and the dashboards that users
+built. It does not hold the encryption key and the passwords of the installation: keep `docker/.env` and
+`secrets/keys/` separately.
 
 System administrators create, schedule and restore backups under **System**. How to set up the destination, restore on a
 new server and upgrade: see the *Backup and Restore* page in the developer section.

@@ -13,6 +13,7 @@ Each fact is kept in one place. Start with the document that matches your questi
 | How do I call the API? | [API guide](api/README.md) (complete contract: generated OpenAPI) |
 | Where is a class and what does it do? | [Source reference](development/source-reference.md), [source function reference](development/source-function-reference.md) (generated) |
 | Which licences are bundled? | [Licences](development/licenses.md) |
+| How do I install it for real use? | [Installation with Docker Compose](operations/installation.md) |
 | How do I back up and restore? | [Backup and restore](operations/backup-restore.md) |
 | How are the containers built and deployed? | [Docker and Kubernetes](docker/README.md) |
 | A complete worked example | [§14a EnWG example](examples/energy-14a/README.md) |

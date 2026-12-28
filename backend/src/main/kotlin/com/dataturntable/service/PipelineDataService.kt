@@ -362,12 +362,12 @@ class PipelineDataService(
      * Implements `resolveSchema` for this source unit.
      */
     private fun resolveSchema(config: Map<String, Any?>, tenantId: UUID): String {
-        val configured = config["schema"]?.toString()?.trim()
-        return if (!configured.isNullOrBlank()) {
-            requireIdentifier(configured, "schema")
-        } else {
-            "tenant_${tenantId.toString().replace("-", "_")}"
-        }
+        val own = "tenant_${tenantId.toString().replace("-", "_")}"
+        // The schema is handed to the tenant's database role (TenantDatabaseRoleService), so naming
+        // another tenant's schema here would not be refused by the database but take it over.
+        val configured = config["schema"]?.toString()?.trim()?.ifEmpty { null }
+        require(configured == null || configured == own) { "A module can only use the schema of its own tenant" }
+        return own
     }
 
     /**

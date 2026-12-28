@@ -12,10 +12,8 @@ import org.jboss.logging.Logger
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.io.PrintWriter
-import java.security.MessageDigest
 import java.util.Base64
 import java.util.UUID
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedDeque
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -42,6 +40,9 @@ data class WarmContainer(
     val requirements: String,
     val createdAt: Long = System.currentTimeMillis(),
 ) {
+    /** Set before the first job. A used container never runs a job of another tenant. */
+    var tenantId: UUID? = null
+
     val alive: Boolean get() = process.isAlive
 
     /**
@@ -59,8 +60,9 @@ data class WarmContainer(
  * Two tiers:
  *  1. Base pool – containers with no requirements installed; ready for any module that has no
  *     pip dependencies. Always kept pre-warmed to [basePoolSize].
- *  2. Module pool – containers keyed by SHA-256(requirements); up to [moduleCacheMax] per key.
- *     Built lazily (on first use) and maintained for future runs of the same module version.
+ *  2. Used containers – kept for later runs of the same tenant with the same requirements, up to
+ *     [moduleCacheMax] each and [usedMax] in total. A module could leave a process behind that reads
+ *     the next job, so a container never changes the tenant.
  *
  * On acquire the caller gets an exclusive container. On release it is returned to the appropriate
  * pool (or discarded if unhealthy / pool is full). The base pool is always refilled asynchronously.
@@ -111,14 +113,19 @@ class WarmContainerPool {
     @ConfigProperty(name = "dataturntable.docker.pool.base-size", defaultValue = "3")
     var basePoolSize: Int = 3
 
-    /** Maximum cached containers per unique requirements set. */
+    /** Maximum idle containers per tenant and requirements set. */
     @ConfigProperty(name = "dataturntable.docker.pool.module-cache-max", defaultValue = "2")
     var moduleCacheMax: Int = 2
+
+    /** Maximum idle containers of all tenants together; the one unused the longest goes first. */
+    @ConfigProperty(name = "dataturntable.docker.pool.used-max", defaultValue = "12")
+    var usedMax: Int = 12
 
     // ── Pools ──────────────────────────────────────────────────────────────────
 
     private val basePool  = ConcurrentLinkedDeque<WarmContainer>()
-    private val reqPools  = ConcurrentHashMap<String, ConcurrentLinkedDeque<WarmContainer>>()
+    /** Oldest first; guarded by itself. */
+    private val used = ArrayDeque<WarmContainer>()
 
     /** Tracks how many base containers are currently being spawned to prevent over-spawning. */
     private val spawningCount = AtomicInteger(0)
@@ -133,10 +140,7 @@ class WarmContainerPool {
         meterRegistry.gauge("dt_warm_pool_base_size", basePool) { it.size.toDouble() }
         meterRegistry.gauge("dt_warm_pool_base_target", this) { basePoolSize.toDouble() }
         meterRegistry.gauge("dt_warm_pool_spawning", spawningCount) { it.get().toDouble() }
-        meterRegistry.gauge("dt_warm_pool_module_pools", reqPools) { it.size.toDouble() }
-        meterRegistry.gauge("dt_warm_pool_module_containers", reqPools) {
-            it.values.sumOf { pool -> pool.size }.toDouble()
-        }
+        meterRegistry.gauge("dt_warm_pool_module_containers", used) { synchronized(used) { it.size }.toDouble() }
 
         if (!runtimeRoleConfig.ownsPipelineRuntime()) {
             LOG.infof("WarmContainerPool startup skipped for runtime role %s", runtimeRoleConfig.role)
@@ -152,62 +156,42 @@ class WarmContainerPool {
      */
     fun onStop(@Observes ev: ShutdownEvent) {
         drainAndDestroy(basePool)
-        reqPools.values.forEach { drainAndDestroy(it) }
+        synchronized(used) { used.toList().also { used.clear() } }.forEach { it.destroy() }
         io.shutdownNow()
     }
 
     // ── Public API ─────────────────────────────────────────────────────────────
 
     /**
-     * Try to acquire a ready container for [requirements].
-     * - Empty requirements → base pool only.
-     * - Non-empty requirements → module-specific pool; does NOT fall back to base pool
-     *   (a base container hasn't installed those requirements).
-     * Returns null if no matching container is available.
+     * A ready container for a job of [tenantId], or null: one the tenant used before with the same
+     * [requirements], or without requirements a fresh one from the base pool.
      */
-    fun acquire(requirements: String): WarmContainer? {
+    fun acquire(requirements: String, tenantId: UUID?): WarmContainer? {
         if (!poolEnabled) return null
-        val container = if (requirements.isBlank()) {
-            basePool.poll()
-        } else {
-            reqPools[hash(requirements)]?.poll()
-        }
-        return when {
-            container == null    -> {
-                pipelineMetrics.poolAcquireCounter("miss").increment()
-                null
-            }
-            !container.alive     -> {
-                pipelineMetrics.poolAcquireCounter("dead").increment()
-                ensureBasePool(); null
-            }
-            else                 -> {
-                pipelineMetrics.poolAcquireCounter("hit").increment()
-                container
-            }
-        }
+        val container = takeUsed(requirements, tenantId)
+            ?: (if (requirements.isBlank()) basePool.poll() else null)?.also { it.tenantId = tenantId; ensureBasePool() }
+        val outcome = if (container == null) "miss" else if (container.alive) "hit" else "dead"
+        pipelineMetrics.poolAcquireCounter(outcome).increment()
+        return container?.takeIf { it.alive }
     }
 
-    /**
-     * Return a container after use.
-     * - [healthy] = false: discard immediately (e.g. non-zero exit, parse error).
-     * - healthy base container: return to base pool if not full.
-     * - healthy module container: return to its requirements pool if not full.
-     * Always ensures the base pool is topped up asynchronously.
-     */
+    private fun takeUsed(requirements: String, tenantId: UUID?): WarmContainer? = synchronized(used) {
+        val index = used.indexOfLast { it.tenantId == tenantId && it.requirements == requirements }
+        if (tenantId == null || index < 0) null else used.removeAt(index)
+    }
+
+    /** Keeps [container] for the next job of its tenant, or discards it: unhealthy, or no tenant. */
     fun release(container: WarmContainer, healthy: Boolean) {
-        if (!healthy || !container.alive) {
-            container.destroy()
-            if (container.requirements.isBlank()) ensureBasePool()
-            return
+        if (!healthy || !container.alive || container.tenantId == null) return container.destroy()
+        val surplus = synchronized(used) {
+            used.addLast(container)
+            val same = used.filter { it.tenantId == container.tenantId && it.requirements == container.requirements }
+            val drop = same.dropLast(moduleCacheMax).toMutableList()
+            used.removeAll(drop)
+            while (used.size > usedMax) drop += used.removeFirst()
+            drop
         }
-        if (container.requirements.isBlank()) {
-            if (basePool.size < basePoolSize) basePool.offer(container) else container.destroy()
-        } else {
-            val pool = reqPools.getOrPut(hash(container.requirements)) { ConcurrentLinkedDeque() }
-            if (pool.size < moduleCacheMax) pool.offer(container) else container.destroy()
-        }
-        ensureBasePool()
+        surplus.forEach { it.destroy() }
     }
 
     /**
@@ -316,14 +300,6 @@ class WarmContainerPool {
      */
     private fun drainAndDestroy(pool: ConcurrentLinkedDeque<WarmContainer>) {
         while (pool.isNotEmpty()) pool.poll()?.destroy()
-    }
-
-    /**
-     * Evaluates the named capability or state predicate.
-     */
-    fun hash(s: String): String {
-        val bytes = MessageDigest.getInstance("SHA-256").digest(s.toByteArray())
-        return bytes.take(8).joinToString("") { "%02x".format(it) }
     }
 
     /**

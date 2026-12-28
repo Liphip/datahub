@@ -1,0 +1,23 @@
+# HTTPS for a Compose installation. DT_TLS: `internal` (own certificate authority), an e-mail address
+# (certificates of Let's Encrypt, renewed automatically) or the paths of a certificate and its key.
+{
+	log default {
+		# WebSocket clients send their API key in the query string.
+		format filter {
+			request>uri regexp \?.* ""
+		}
+	}
+}
+
+{$DT_DOMAIN} {
+	tls {$DT_TLS}
+	header ?Strict-Transport-Security "max-age=31536000"
+
+	# MQTT over WebSocket (wss://<domain>/mqtt), for devices outside the own network.
+	handle /mqtt {
+		reverse_proxy mosquitto:9001
+	}
+	handle {
+		reverse_proxy nginx:80
+	}
+}

@@ -267,8 +267,8 @@ class GrafanaProvisioningService {
             return
         }
 
-        val datasourceId = existing.path("id").asInt()
-        val updateResponse = send(config, "PUT", "/api/datasources/$datasourceId", payload, mapOf("X-Grafana-Org-Id" to orgId.toString()))
+        val uid = existing.path("uid").asText()
+        val updateResponse = send(config, "PUT", "/api/datasources/uid/$uid", payload, mapOf("X-Grafana-Org-Id" to orgId.toString()))
         if (updateResponse.statusCode() !in 200..299) {
             throw IllegalStateException("Failed to update Grafana datasource $datasourceName for org $orgId: HTTP ${updateResponse.statusCode()} ${updateResponse.body().take(300)}")
         }

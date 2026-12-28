@@ -159,7 +159,9 @@
     "identityFailed": "Identitätsverknüpfungen konnten nicht geändert werden. Prüfen Sie Aussteller, Subjektkennung und Berechtigungen.",
     "oidcNotLinked": "Ihre Identität ist hier mit keinem aktiven Konto verknüpft. Bitten Sie eine Administratorin oder einen Administrator, sie zu verknüpfen.",
     "tooManyAttempts": "Zu viele fehlgeschlagene Anmeldungen. Warten Sie 15 Minuten und versuchen Sie es erneut.",
-    "loginUnavailable": "Die Anmeldung ist gerade nicht möglich. Prüfen Sie, ob der Server läuft, und versuchen Sie es erneut."
+    "loginUnavailable": "Die Anmeldung ist gerade nicht möglich. Prüfen Sie, ob der Server läuft, und versuchen Sie es erneut.",
+    "setupCode": "Einrichtungscode",
+    "setupCodeNeeded": "Geben Sie den Einrichtungscode ein, den das Installationsskript angezeigt hat. Er steht auch in docker/.env auf dem Server."
   },
   "theme": {
     "toggle": "Farbschema umschalten",
@@ -1834,5 +1836,17 @@
     "intro": "Erstellen Sie Dashboards aus den Tabellen dieses Mandanten. Alle sehen nur die Daten, die sie lesen dürfen.",
     "newTab": "In neuem Tab öffnen",
     "notReady": "Die Dashboards dieses Mandanten sind noch nicht eingerichtet. Das dauert nach dem Anlegen eines Mandanten weniger als eine Minute. Wenn sich nichts ändert, fragen Sie einen Systemadministrator, ob Grafana läuft."
+  },
+  "ownPassword": {
+    "title": "Passwort ändern",
+    "help": "Hier bleiben Sie angemeldet. Alle Ihre anderen Sitzungen enden.",
+    "current": "Aktuelles Passwort",
+    "new": "Neues Passwort (mindestens {{count}} Zeichen)",
+    "repeat": "Neues Passwort wiederholen",
+    "different": "Die neuen Passwörter stimmen nicht überein.",
+    "wrong": "Das aktuelle Passwort ist falsch, oder Ihr Konto meldet sich nur über den Identitätsanbieter an.",
+    "tooMany": "Zu viele Fehlversuche. Versuchen Sie es später erneut.",
+    "failed": "Das Passwort konnte nicht geändert werden.",
+    "done": "Das Passwort wurde geändert."
   }
 }

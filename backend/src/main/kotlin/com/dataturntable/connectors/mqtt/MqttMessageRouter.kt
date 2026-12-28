@@ -121,6 +121,7 @@ class MqttMessageRouter {
                 val connectorId = try { UUID.fromString(connectorIdStr) } catch (_: Exception) { continue }
 
                 val connector = em.find(Connector::class.java, connectorId) ?: continue
+                if (connector.tenant?.id != pipeline.tenant?.id) continue
                 if (connector.connectorType != Connector.ConnectorType.MQTT) continue
                 if (connector.direction != Connector.Direction.INPUT) continue
                 if (!connector.isActive) continue

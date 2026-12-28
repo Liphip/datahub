@@ -50,7 +50,8 @@ Install Docker with Compose v2. From the repository root:
 docker compose -f docker/docker-compose.dev.yml up --build -d
 ```
 
-Open **http://localhost** and run initial setup. Ports, the host development workflow and tests
+Open **http://localhost** and run initial setup. This stack has known passwords and no encryption; for real data follow
+[Installation](docs/operations/installation.md). Ports, the host development workflow and tests
 are in [Development setup](docs/development/setup.md). `bash scripts/dev/test-desktop.sh` runs a
 smoke suite that needs neither Docker nor Kubernetes.
 

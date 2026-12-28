@@ -61,6 +61,8 @@ spec:
                   key: grafana-monitoring-admin-password
             # Signed in by the ingress (ingress.yaml). Only the ingress and the control API may reach this
             # pod (NetworkPolicy below): whoever reaches it can name any user.
+            - name: GF_SNAPSHOTS_EXTERNAL_ENABLED
+              value: "false"
             - name: GF_AUTH_PROXY_ENABLED
               value: "true"
             - name: GF_AUTH_PROXY_HEADER_NAME
@@ -76,6 +78,14 @@ spec:
             - name: GF_SERVER_SERVE_FROM_SUB_PATH
               value: "true"
             - name: GF_USERS_ALLOW_SIGN_UP
+              value: "false"
+            - name: GF_ANALYTICS_REPORTING_ENABLED
+              value: "false"
+            - name: GF_ANALYTICS_CHECK_FOR_UPDATES
+              value: "false"
+            - name: GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES
+              value: "false"
+            - name: GF_NEWS_NEWS_FEED_ENABLED
               value: "false"
             - name: GF_DATABASE_TYPE
               value: postgres
@@ -167,6 +177,8 @@ spec:
                   key: grafana-dashboard-admin-password
             # Signed in by the ingress (ingress.yaml). Only the ingress and the control API may reach this
             # pod (NetworkPolicy below): whoever reaches it can name any user.
+            - name: GF_SNAPSHOTS_EXTERNAL_ENABLED
+              value: "false"
             - name: GF_AUTH_PROXY_ENABLED
               value: "true"
             - name: GF_AUTH_PROXY_HEADER_NAME
@@ -187,6 +199,14 @@ spec:
             - name: GF_UNIFIED_ALERTING_ENABLED
               value: "false"
             - name: GF_USERS_ALLOW_SIGN_UP
+              value: "false"
+            - name: GF_ANALYTICS_REPORTING_ENABLED
+              value: "false"
+            - name: GF_ANALYTICS_CHECK_FOR_UPDATES
+              value: "false"
+            - name: GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES
+              value: "false"
+            - name: GF_NEWS_NEWS_FEED_ENABLED
               value: "false"
             - name: GF_SERVER_ROOT_URL
               value: "%(protocol)s://%(domain)s/dashboard/"

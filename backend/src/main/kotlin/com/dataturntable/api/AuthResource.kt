@@ -5,6 +5,7 @@ import com.dataturntable.dto.*
 import com.dataturntable.security.BrowserSession
 import com.dataturntable.security.LoginThrottle
 import com.dataturntable.service.AuthService
+import com.dataturntable.service.SetupCodeException
 import io.quarkus.security.Authenticated
 import jakarta.inject.Inject
 import jakarta.validation.Valid
@@ -107,6 +108,8 @@ class AuthResource {
                 metadata = mapOf("outcome" to "succeeded")
             )
             BrowserSession.respond(201, auth, client, uri, proto).build()
+        } catch (e: SetupCodeException) {
+            Response.status(403).entity(mapOf("error" to e.message)).build()
         } catch (e: IllegalStateException) {
             Response.status(409).entity(mapOf("error" to (e.message ?: "Setup already completed"))).build()
         } catch (e: IllegalArgumentException) {
@@ -133,6 +136,8 @@ class AuthResource {
                 metadata = mapOf("outcome" to "succeeded")
             )
             Response.status(201).entity(response).build()
+        } catch (e: SetupCodeException) {
+            Response.status(403).entity(mapOf("error" to e.message)).build()
         } catch (e: IllegalStateException) {
             Response.status(409).entity(mapOf("error" to (e.message ?: "Setup already completed"))).build()
         } catch (e: IllegalArgumentException) {
@@ -152,6 +157,36 @@ class AuthResource {
             Response.ok(user).build()
         } else {
             Response.status(401).entity(mapOf("error" to "Unauthorized")).build()
+        }
+    }
+
+    /** `{"currentPassword", "newPassword"}`. Ends all other sessions of the user. */
+    @POST
+    @Path("/password")
+    @Authenticated
+    fun changePassword(
+        request: Map<String, String>,
+        @HeaderParam(BrowserSession.CLIENT_HEADER) client: String?, @HeaderParam("X-Forwarded-Proto") proto: String?, @Context uri: UriInfo,
+    ): Response {
+        val userId = jwt.subject?.let(::uuidOrNull) ?: return Response.status(401).entity(mapOf("error" to "Unauthorized")).build()
+        val new = request["newPassword"].orEmpty()
+        if (new.isBlank() || new.length < AuthUserResource.MIN_PASSWORD_LENGTH) {
+            return Response.status(400).entity(mapOf("error" to "Password must have at least ${AuthUserResource.MIN_PASSWORD_LENGTH} characters")).build()
+        }
+        // A stolen session must not be able to try passwords without limit.
+        val attempts = "password-change:$userId"
+        throttle.retryAfter(attempts)?.let { seconds ->
+            return Response.status(429).header("Retry-After", seconds).entity(mapOf("error" to "Too many failed attempts. Try again later.")).build()
+        }
+        return try {
+            val response = authService.changePassword(jwt, request["currentPassword"].orEmpty(), new)
+            throttle.succeeded(attempts)
+            audit.record(userId, response.user.tenantId?.let(::uuidOrNull), "auth.password.changed", "auth_user", userId.toString(), mapOf("outcome" to "succeeded"))
+            BrowserSession.respond(200, response, client, uri, proto).build()
+        } catch (e: SecurityException) {
+            throttle.failed(attempts)
+            audit.record(userId, null, "auth.password.change_refused", "auth_user", userId.toString(), mapOf("outcome" to "failed"))
+            Response.status(403).entity(mapOf("error" to e.message)).build()
         }
     }
 

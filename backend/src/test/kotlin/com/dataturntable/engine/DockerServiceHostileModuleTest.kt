@@ -95,8 +95,7 @@ class DockerServiceHostileModuleTest {
             @Suppress("UNCHECKED_CAST") check(run().result as Map<String, Any?>)
             warmPool.poolEnabled = true
             val warm = warmPool.spawn() ?: error("no warm container")
-            repeat(20) { warmPool.acquire("")?.destroy() }
-            warmPool.release(warm, true)
+            warmPool.release(warm.also { it.tenantId = tenantId }, true)
             @Suppress("UNCHECKED_CAST") check(run().result as Map<String, Any?>)
         } finally { warmPool.poolEnabled = enabled }
     }

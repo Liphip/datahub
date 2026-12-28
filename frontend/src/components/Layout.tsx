@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAuthStore } from '../stores/auth';
 import { languages } from '../i18n';
+import ChangePassword from './ChangePassword';
 
 /**
  * Defines the interface `LayoutProps`, the contract implemented by this source unit.
@@ -200,6 +201,7 @@ interface SidebarProps {
   onThemeToggle: () => void;
   onLangChange: (code: string) => void;
   onLogout: () => void;
+  onChangePassword: () => void;
   onNavClick?: () => void;
 }
 
@@ -221,6 +223,7 @@ function SidebarInner({
   onThemeToggle,
   onLangChange,
   onLogout,
+  onChangePassword,
   onNavClick,
 }: SidebarProps) {
   const { t } = useTranslation();
@@ -360,6 +363,17 @@ function SidebarInner({
             )}
           </div>
           <button
+            onClick={onChangePassword}
+            className="shrink-0 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-colors p-1 rounded-sm"
+            title={tKeys('ownPassword.title')}
+            aria-label={tKeys('ownPassword.title')}
+          >
+            <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+              <circle cx="8" cy="15" r="4" />
+              <path d="M11 12l9-9M16 7l3 3" />
+            </svg>
+          </button>
+          <button
             onClick={onLogout}
             className="shrink-0 text-slate-400 hover:text-red-500 dark:hover:text-red-400 transition-colors p-1 rounded-sm"
             title={tKeys('auth.logout')}
@@ -384,6 +398,7 @@ export default function Layout({ children }: LayoutProps) {
 
   const [switchingTenant, setSwitchingTenant] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [changingPassword, setChangingPassword] = useState(false);
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     const saved = localStorage.getItem('theme');
     if (saved === 'light' || saved === 'dark') return saved;
@@ -461,10 +476,12 @@ export default function Layout({ children }: LayoutProps) {
     onThemeToggle: () => setTheme((p) => (p === 'dark' ? 'light' : 'dark')),
     onLangChange: (code) => i18n.changeLanguage(code),
     onLogout: handleLogout,
+    onChangePassword: () => setChangingPassword(true),
   };
 
   return (
     <div className="min-h-screen bg-slate-100 text-slate-900 dark:bg-slate-950 dark:text-slate-100 transition-colors flex">
+      {changingPassword && <ChangePassword onClose={() => setChangingPassword(false)} />}
       {/* ── Desktop sidebar ─────────────────────────────────────────────────── */}
       <aside className="hidden lg:flex flex-col w-64 shrink-0 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 fixed inset-y-0 left-0 z-30">
         <SidebarInner {...sidebarProps} />

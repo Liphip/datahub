@@ -42,6 +42,9 @@ class WebSocketIngestE2ETest {
     @Inject
     lateinit var webSocketIngest: WebSocketIngestResource
 
+    @Inject
+    lateinit var ingestAuthorization: com.dataturntable.security.IngestAuthorizationService
+
     @TestHTTPResource("/api/ingest/v1/ws")
     lateinit var wsBase: URI
 
@@ -140,6 +143,27 @@ class WebSocketIngestE2ETest {
         val deadline = System.currentTimeMillis() + 5_000
         while (webSocketIngest.sessionCount(pipelineId) != 0 && System.currentTimeMillis() < deadline) Thread.sleep(50)
         assertEquals(0, webSocketIngest.sessionCount(pipelineId), "server must unregister the session on real close")
+    }
+
+    @Test
+    fun `an open connection ends when its key is revoked`() {
+        val (pipelineId, rawKey) = createActivePipelineWithKey()
+        val client = RecordingClient()
+        val session = ContainerProvider.getWebSocketContainer().connectToServer(client, URI.create("$wsBase/$pipelineId?apiKey=$rawKey"))
+        try {
+            assertTrue(awaitTrue(10_000) { webSocketIngest.sessionCount(pipelineId) == 1 })
+            webSocketIngest.reapIdleSessions()
+            assertEquals(1, webSocketIngest.sessionCount(pipelineId))
+            io.quarkus.narayana.jta.QuarkusTransaction.requiringNew().run {
+                em.createQuery("UPDATE ApiKey k SET k.isActive = false WHERE k.keyHash = :h").setParameter("h", sha256(rawKey)).executeUpdate()
+            }
+            ingestAuthorization.refresh()
+            webSocketIngest.reapIdleSessions()
+            assertTrue(client.closed.await(10, TimeUnit.SECONDS))
+            assertEquals(CloseReason.CloseCodes.VIOLATED_POLICY, client.closeReason?.closeCode)
+        } finally {
+            if (session.isOpen) session.close()
+        }
     }
 
     @Test

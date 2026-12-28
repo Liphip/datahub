@@ -55,4 +55,11 @@ class ModuleDependencyCacheTest {
         val args = cache().mountArgs("dt-pkgs-1")
         assertEquals(listOf("-v", "dt-pkgs-1:/opt/dt-packages:ro", "-e", "PYTHONPATH=/opt/dt-packages/site"), args)
     }
+
+    @Test
+    fun `requirements cannot pass options to pip`() {
+        listOf("--no-binary=:all:", "numpy\n  -r /etc/passwd").forEach {
+            org.junit.jupiter.api.Assertions.assertThrows(ModuleExecutionException::class.java) { ModuleDependencyCache().ensure(it) }
+        }
+    }
 }

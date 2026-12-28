@@ -14,9 +14,14 @@ import jakarta.transaction.Transactional
 import jakarta.ws.rs.NotFoundException
 import org.eclipse.microprofile.jwt.JsonWebToken
 import io.quarkus.elytron.security.common.BcryptUtil
+import org.eclipse.microprofile.config.inject.ConfigProperty
+import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.HashSet
+import java.util.Optional
 import java.util.UUID
+
+class SetupCodeException : RuntimeException("The setup code is missing or wrong")
 
 @ApplicationScoped
 /**
@@ -35,6 +40,12 @@ class AuthService {
     
     @Inject
     lateinit var localLoginPolicy: com.dataturntable.auth.LocalLoginPolicy
+
+    @Inject
+    lateinit var grafanaSync: GrafanaSyncService
+
+    @ConfigProperty(name = "dataturntable.auth.setup-code")
+    lateinit var setupCode: Optional<String>
 
     private val secureRandom = SecureRandom()
     
@@ -92,6 +103,20 @@ class AuthService {
         return AuthResponse(generateJwtToken(user), toUserDto(user))
     }
 
+    /** Changes the user's own password and ends all their sessions; the answer starts a new one. */
+    @Transactional
+    fun changePassword(current: JsonWebToken, oldPassword: String, newPassword: String): AuthResponse {
+        val user = em.find(User::class.java, UUID.fromString(current.subject)) ?: throw SecurityException("Unauthorized")
+        if (user.isServiceAccount || !localLoginPolicy.allows(user.id!!) || !BcryptUtil.matches(oldPassword, user.passwordHash)) {
+            throw SecurityException("The current password is wrong")
+        }
+        user.passwordHash = BcryptUtil.bcryptHash(newPassword)
+        user.authorizationVersion++
+        user.updatedAt = java.time.Instant.now()
+        val tenant = parseUuid(current.getClaim<Any>("tenantId")?.toString())
+        return AuthResponse(generateJwtToken(user, tenant), toUserDto(user, tenant))
+    }
+
     @Transactional
     /**
      * Implements `switchTenant` for this source unit.
@@ -99,6 +124,8 @@ class AuthService {
     fun switchTenant(userId: UUID, tenantId: String, sessionStart: Long): AuthResponse {
         val tenantUuid = parseUuid(tenantId) ?: throw IllegalArgumentException("Invalid tenantId")
         val user = em.find(User::class.java, userId) ?: throw SecurityException("Unauthorized")
+        // A management key authenticates each request; it must not turn into a session.
+        if (user.isServiceAccount) throw SecurityException("Forbidden")
         if (em.find(Tenant::class.java, tenantUuid) == null) {
             throw NotFoundException("Tenant not found")
         }
@@ -161,6 +188,11 @@ class AuthService {
         if (userCount > 0) {
             throw IllegalStateException("Setup already completed. Users exist in the system.")
         }
+        // Until then whoever opens the installation first would become its administrator.
+        val code = setupCode.orElse("").trim()
+        if (code.isNotEmpty() && !MessageDigest.isEqual(code.toByteArray(), request.setupCode.orEmpty().trim().toByteArray())) {
+            throw SetupCodeException()
+        }
         
         val tenant = Tenant().apply {
             name = request.tenantName
@@ -210,6 +242,9 @@ class AuthService {
         }
         membership.persist()
         user.memberships.add(membership)
+        grafanaSync.queueTenantSync(tenant)
+        grafanaSync.queueMembershipSync(membership)
+        grafanaSync.queueUserSync(user)
 
         return SetupResponse(
             email = user.email ?: request.email,

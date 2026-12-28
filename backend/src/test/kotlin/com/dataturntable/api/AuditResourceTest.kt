@@ -183,6 +183,14 @@ class AuditResourceTest {
         api(writer).delete("/api/internal/v1/audit/$eventId/notes").then().statusCode(405)
     }
 
+    @Test
+    fun `a failed action is not recorded as a success`() {
+        val tenantId = tenant()
+        audit.record(null, UUID.fromString(tenantId), "audittest.refused", "thing", null, mapOf("outcome" to "failed"))
+        audit.record(null, UUID.fromString(tenantId), "audittest.done", "thing", null, mapOf("outcome" to "succeeded"))
+        api().get("/api/internal/v1/audit?tenantId=$tenantId&outcome=FAILURE").then().statusCode(200).body("items.action", equalTo(listOf("audittest.refused")))
+    }
+
     /** AUD-03: a record made while handling a request names the actor as they were, and where they came from. */
     @Test
     fun `a record carries a snapshot of the actor's name, the address, user agent and source`() {

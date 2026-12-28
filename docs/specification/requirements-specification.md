@@ -829,7 +829,7 @@ Change against version 1.1: **=** unchanged, **~** wording changed (idea kept), 
 | TEN-10 | + | Noisy-neighbour protection for NFR-P1. | Partial (per-tenant ingest quota in records per minute — the tenant's own `ingestRecordsPerMinute` or the installation default — over HTTP, batch and WebSocket, `429` + `Retry-After`; counted per ingest instance, not across replicas; no payload-size quota per tenant; nothing yet for fairness in processing) |
 | IAM-01, IAM-02 | + | Persona and permission model; exact-token matching (former FR-001). | Partial (one naming style, exact-token evaluation; roles editable per tenant) |
 | IAM-05 | + | Role templates. | Partial (Viewer, Editor and Tenant Admin of a new tenant are marked built-in, cannot be edited or deleted, and can be inspected, cloned and disabled; a disabled role grants nothing and cannot be assigned. Roles of tenants created before this stay editable. The system-scope templates — System Operator, Config Auditor, Cross-Tenant Data Analyst — do not exist, see TEN-05) |
-| IAM-08 | + | No granting beyond one's own permissions. | Partial (enforced for roles, clones, memberships and API keys; the last platform administrator is not protected from removal) |
+| IAM-08 | + | No granting beyond one's own permissions. | Done (roles, clones, memberships, API keys, and the password, address and state of accounts; the last active platform administrator cannot be deactivated or removed) |
 | IAM-06, IAM-07, IAM-12, IAM-13 | + | Scopes, time-bounded assignments, sessions. | Open |
 | IAM-09 | + | One login for all components. | Partial (both Grafanas through the reverse proxy and the platform session; the documentation site and Prometheus are not behind it. Kubernetes: ingress annotations prepared, never run) |
 | IAM-10 | + | External identities. | Partial (one OIDC provider through process configuration; administrator-managed issuer/subject links in Users; no runtime provider editor, claim mapping or JIT provisioning) |
@@ -847,7 +847,7 @@ Change against version 1.1: **=** unchanged, **~** wording changed (idea kept), 
 | AUD-09, AUD-10 | + | | Open (installation-wide retention days exist, see OPS-07/STR-07; no minimum, no export before deletion, no forwarding) |
 | OPS-01 | + | System administrator persona. | Done with Docker Compose (state, version, replicas and restarts of every component); the Kubernetes reading is written but never ran on a cluster |
 | OPS-02 | + | | Partial (migrations run automatically, the UI shows the version. Not started from the UI on purpose: with Docker Compose the control API would replace itself and nothing could undo a failed upgrade; see `docs/operations/backup-restore.md`) |
-| OPS-03 | + | | Done with Docker Compose (daily schedule, directory or S3 storage, checksums, restore from the UI that keeps the replaced databases, alert when a backup fails or is missed). Kubernetes: prepared, never run; not for the HA overlay |
+| OPS-03 | + | | Done with Docker Compose (daily schedule, directory or S3 storage, checksums, dashboards included, restore from the UI that keeps the replaced databases, alert when a backup fails or is missed). Kubernetes: prepared, never run; not for the HA overlay |
 | OPS-04 | + | | Partial (linked from the system area, for system administrators) |
 | OPS-05 | + | | Done (`maxUsers`, `maxPipelines`, ingest, executions, retention; only system administrators change them) |
 | OPS-06 | + | | Done (restart policy for every Compose service, Kubernetes by itself; connectors reconnect; module containers are replaced) |
@@ -914,7 +914,7 @@ Change against version 1.1: **=** unchanged, **~** wording changed (idea kept), 
 | INT-04, INT-05 | = | | Done |
 | INT-06 | ~ | OIDC in MVP; LDAP/AD via the identity provider. | Open |
 | INT-07 | - | Lakehouse access for external tools. | Withdrawn |
-| DEP-01 | = | | Done |
+| DEP-01 | = | | Done (development stack, and an installation with HTTPS and generated passwords: `docs/operations/installation.md`) |
 | DEP-02 | ~ | HA overlay with FOSS operators. | Partial (manifests render in CI; never deployed to a cluster) |
 | DEP-03 | ~ | Moved to MVP; bundles all components. | Open |
 | DEP-04 – DEP-06 | = | | Partial |

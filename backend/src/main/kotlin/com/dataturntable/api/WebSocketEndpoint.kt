@@ -55,6 +55,8 @@ class WebSocketEndpoint {
         LOG.infof("Authorized WebSocket connection opened for pipeline: %s", pipelineId)
         // Never retain the raw ingest credential past the handshake.
         configureAuthorizedSession(session, pipelineId, ingestRateLimiter.fingerprint(apiKey!!))
+        // The digest is what the database holds as well; it finds out about a revoked key later.
+        session.userProperties[WebSocketIngestResource.KEY_DIGEST] = com.dataturntable.security.IngestAuthorizationService.sha256(apiKey)
         if (!webSocketIngest.registerSession(pipelineId, session)) {
             session.close(CloseReason(CloseReason.CloseCodes.TRY_AGAIN_LATER, "Pipeline session limit reached"))
         }

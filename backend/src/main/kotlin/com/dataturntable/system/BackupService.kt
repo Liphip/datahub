@@ -3,6 +3,7 @@ package com.dataturntable.system
 import com.dataturntable.audit.AuditService
 import com.dataturntable.auth.User
 import com.dataturntable.config.RuntimeRoleConfig
+import com.dataturntable.grafana.GrafanaSyncJob
 import com.dataturntable.connectors.DestinationPolicy
 import com.dataturntable.json.JsonObjectMappers
 import com.dataturntable.system.PostgresDatabase.Companion.first
@@ -32,8 +33,8 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 /**
- * Backups of the two databases that hold durable data (OPS-03): the platform database and the
- * pipeline data. A backup is complete when its manifest is written, and the manifest is what the
+ * Backups of the databases that hold durable data (OPS-03): the platform database, the pipeline
+ * data and, where configured, the dashboards. A backup is complete when its manifest is written, and the manifest is what the
  * list is made from, so a new installation sees the backups of the lost one.
  */
 @ApplicationScoped
@@ -72,9 +73,12 @@ class BackupService(
     private fun databases(): List<PostgresDatabase> {
         fun value(key: String) = config.getOptionalValue(key, String::class.java).orElse("")
         val tools = setting("tools-directory")?.let(Path::of)
-        return listOf(
+        // Dashboards that users built. Optional: backups without it stay restorable, and the current ones remain.
+        val dashboards = setting("dashboards.jdbc-url")?.let { PostgresDatabase("dashboards", it, setting("dashboards.username").orEmpty(), setting("dashboards.password").orEmpty(), tools) }
+        return listOfNotNull(
             PostgresDatabase("platform", value("quarkus.datasource.jdbc.url"), value("quarkus.datasource.username"), value("quarkus.datasource.password"), tools),
             PostgresDatabase("pipeline-data", value("dataturntable.pipeline-data.jdbc.url"), value("dataturntable.pipeline-data.jdbc.username"), value("dataturntable.pipeline-data.jdbc.password"), tools),
+            dashboards,
         )
     }
 
@@ -194,8 +198,8 @@ class BackupService(
     // ── Restore ──────────────────────────────────────────────────────────────
 
     /**
-     * Replaces both databases by those of a backup. They are loaded next to the ones in use and
-     * change places only when both are complete; the replaced ones stay as `<name>_before_<time>`.
+     * Replaces the databases by those of a backup. They are loaded next to the ones in use and
+     * change places only when all are complete; the replaced ones stay as `<name>_before_<time>`.
      */
     fun startRestore(id: String, actor: UUID?) {
         val storage = requireStorage()
@@ -209,10 +213,11 @@ class BackupService(
 
     internal fun restore(storage: BackupStorage, id: String, manifest: JsonNode) = inWorkDirectory { work ->
         val stamp = STAMP.format(Instant.now()).lowercase()
-        val databases = databases()
+        fun entry(database: PostgresDatabase) = manifest.path("files").firstOrNull { it.path("database").asText() == database.label }
+        val databases = databases().filter { it.label != "dashboards" || entry(it) != null }
         try {
             for (database in databases) {
-                val entry = manifest.path("files").firstOrNull { it.path("database").asText() == database.label } ?: throw IllegalStateException("The backup does not contain ${database.label}")
+                val entry = entry(database) ?: throw IllegalStateException("The backup does not contain ${database.label}")
                 val file = work.resolve("${database.label}.dump")
                 storage.get(id, "${database.label}.dump", file)
                 check(sha256(file) == entry.path("sha256").asText()) { "The backup is damaged: the checksum of ${database.label} is wrong" }
@@ -256,6 +261,8 @@ class BackupService(
             val result = begun + mapOf("status" to if (error == null) SUCCEEDED else FAILED, "finishedAt" to Instant.now().toString(), "error" to error)
             // After a restore the first connections of the pool still belong to the replaced database.
             retrying { state.update(ACTIVITY) { result } }
+            // The Grafana instances may lack what the restored platform believes to have set up there.
+            if (action == "restore" && error == null) retrying { state.update(GrafanaSyncJob.KEY) { it - "layout" } }
             retrying { record(actor, "system.$action.finished", backup, if (error == null) "succeeded" else "failed", error) }
         }
     }

@@ -144,8 +144,8 @@ class ApiService {
   /**
    * Creates or persists the requested state.
    */
-  async register(email: string, password: string, tenantName?: string, tenantId?: string): Promise<AuthResponse> {
-    const response = await this.client.post<AuthResponse>('/auth/register', { email, password, tenantName, tenantId });
+  async register(email: string, password: string, tenantName?: string, setupCode?: string): Promise<AuthResponse> {
+    const response = await this.client.post<AuthResponse>('/auth/register', { email, password, tenantName, setupCode });
     return response.data;
   }
 
@@ -168,6 +168,11 @@ class ApiService {
   /** Deletes the session cookie; script cannot, because the cookie is HttpOnly. */
   async logout(): Promise<void> {
     await this.client.post('/auth/logout');
+  }
+
+  /** Ends the other sessions of the user; this one continues with a new cookie. */
+  async changePassword(currentPassword: string, newPassword: string): Promise<void> {
+    await this.client.post('/auth/password', { currentPassword, newPassword });
   }
 
   /**

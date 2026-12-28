@@ -253,6 +253,11 @@ class RoleResource {
                 return Response.status(403).entity(mapOf("error" to "You cannot grant permissions you do not hold: ${it.joinToString()}")).build()
             }
             (request["isDisabled"] as? Boolean)?.let { disable ->
+                if (!disable && role.isDisabled) {
+                    SecurityUtils.notGrantable(currentUser, role.tenant?.id, role.definedAbilities()).takeIf { it.isNotEmpty() }?.let {
+                        return Response.status(403).entity(mapOf("error" to "You cannot grant permissions you do not hold: ${it.joinToString()}")).build()
+                    }
+                }
                 if (disable && !currentUser.isSuperAdmin() && holdsRole(currentUser, role)) {
                     return Response.status(409)
                         .entity(mapOf("error" to "Cannot disable a role you hold yourself"))

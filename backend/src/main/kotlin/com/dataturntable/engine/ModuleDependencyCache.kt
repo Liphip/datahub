@@ -75,6 +75,10 @@ class ModuleDependencyCache {
     fun ensure(requirements: String): String? {
         val lines = normalise(requirements)
         if (lines.isEmpty()) return null
+        // An option such as --no-binary would switch the protection of the install container off.
+        lines.firstOrNull { it.startsWith("-") }?.let {
+            throw ModuleExecutionException("Module requirements may only name packages, not pip options: $it")
+        }
         val volume = volumeName(requirements)
         if (volume in ready) return volume
         synchronized(locks.computeIfAbsent(volume) { Any() }) {
@@ -175,7 +179,7 @@ cmd = [sys.executable, '-m', 'pip', 'install', '--target', tmp, '--no-cache-dir'
        '--no-warn-script-location', '-q']
 if os.environ.get('DT_ONLY_BINARY', '1') == '1':
     cmd.append('--only-binary=:all:')
-r = subprocess.run(cmd + reqs, capture_output=True, text=True)
+r = subprocess.run(cmd + ['--'] + reqs, capture_output=True, text=True)
 if r.returncode != 0:
     shutil.rmtree(tmp, ignore_errors=True)
     sys.stderr.write(r.stderr or r.stdout)

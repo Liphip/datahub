@@ -159,7 +159,9 @@
     "identityFailed": "Could not update identity links. Check the issuer, subject and your permissions.",
     "oidcNotLinked": "Your identity is not linked to an active account here. Ask an administrator to link it.",
     "tooManyAttempts": "Too many failed logins. Wait 15 minutes and try again.",
-    "loginUnavailable": "Login is not possible right now. Check that the server is running and try again."
+    "loginUnavailable": "Login is not possible right now. Check that the server is running and try again.",
+    "setupCode": "Setup code",
+    "setupCodeNeeded": "Enter the setup code that the installation script showed. It is also in docker/.env on the server."
   },
   "theme": {
     "toggle": "Toggle color theme",
@@ -1834,5 +1836,17 @@
     "intro": "Build dashboards from the tables of this tenant. Everybody sees only the data they may read.",
     "newTab": "Open in a new tab",
     "notReady": "The dashboards of this tenant are not set up yet. This takes less than a minute after a tenant was created. If it does not change, ask a system administrator whether Grafana is running."
+  },
+  "ownPassword": {
+    "title": "Change password",
+    "help": "You stay signed in here. All your other sessions end.",
+    "current": "Current password",
+    "new": "New password (at least {{count}} characters)",
+    "repeat": "Repeat the new password",
+    "different": "The new passwords are not the same.",
+    "wrong": "The current password is wrong, or your account signs in through the identity provider only.",
+    "tooMany": "Too many failed attempts. Try again later.",
+    "failed": "The password could not be changed.",
+    "done": "The password was changed."
   }
 }

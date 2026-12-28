@@ -42,7 +42,6 @@ redundant (NFR-R8).
 | Management API | http://localhost/api/internal/v1 |
 | Data, alert and monitoring API | http://localhost/api/v1 |
 | Ingestion API | http://localhost/api/ingest/v1 |
-| Metrics | http://localhost/q/metrics |
 | PostgreSQL: metadata / pipeline data / monitoring / dashboard | localhost:5432 / 5433 / 5434 / 5435 |
 | Kafka | localhost:9092 |
 | MQTT (bundled Mosquitto) | localhost:1883, WebSocket 9001; needs a broker user (UI: Connectors) |

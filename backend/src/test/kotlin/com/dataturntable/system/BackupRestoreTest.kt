@@ -56,12 +56,15 @@ class BackupRestoreTest {
         }
     }
 
-    private fun service() = BackupService(
+    private val dashboards get() = PostgresDatabase("dashboards", pipelineUrl.replace(PIPELINE, DASHBOARDS), user, password)
+
+    private fun service(withDashboards: Boolean = false) = BackupService(
         SmallRyeConfigBuilder().withSources(PropertiesConfigSource(mapOf(
             "quarkus.datasource.jdbc.url" to url, "quarkus.datasource.username" to user, "quarkus.datasource.password" to password,
             "dataturntable.pipeline-data.jdbc.url" to pipelineUrl, "dataturntable.pipeline-data.jdbc.username" to user, "dataturntable.pipeline-data.jdbc.password" to password,
             "dataturntable.backup.directory" to directory.resolve("backups").toString(), "dataturntable.backup.tools-directory" to tools().toString(),
-        ), "test", 1000)).build(), em, state, audit, role, flyway)
+        ) + (if (withDashboards) mapOf("dataturntable.backup.dashboards.jdbc-url" to pipelineUrl.replace(PIPELINE, DASHBOARDS),
+            "dataturntable.backup.dashboards.username" to user, "dataturntable.backup.dashboards.password" to password) else emptyMap()), "test", 1000)).build(), em, state, audit, role, flyway)
 
     private fun BackupService.finished(): BackupService.Activity {
         val until = Instant.now().plusSeconds(120)
@@ -111,6 +114,30 @@ class BackupRestoreTest {
     }
 
     @Test
+    fun `dashboards are restored when the backup has them and stay when it does not`() {
+        preparePipelineData()
+        platform.drop(DASHBOARDS)
+        platform.connect("postgres") { it.run("CREATE DATABASE $DASHBOARDS") }
+        dashboards.connect { it.run("CREATE TABLE dashboard (title text)"); it.run("INSERT INTO dashboard VALUES ('old')") }
+        fun titles() = dashboards.connect { it.all("SELECT title FROM dashboard") }
+        fun restore(service: BackupService, id: String) { service.startRestore(id, null); service.finished().let { assertEquals("SUCCEEDED", it.status, it.error) } }
+
+        val without = service().run { startBackup(null).also { finished() } }
+        Thread.sleep(1100)
+        val service = service(withDashboards = true)
+        val with = service.startBackup(null)
+        service.finished().let { assertEquals("SUCCEEDED", it.status, it.error) }
+        dashboards.connect { it.run("UPDATE dashboard SET title = 'new'") }
+        restore(service, without)
+        assertEquals(listOf("new"), titles())
+        Thread.sleep(1100)
+        restore(service, with)
+        assertEquals(listOf("old"), titles())
+        platform.connect("postgres") { it.all("SELECT datname FROM pg_database WHERE datname LIKE '%\\_before\\_%'") }.forEach { platform.drop(it) }
+        platform.drop(DASHBOARDS)
+    }
+
+    @Test
     fun `a damaged or foreign backup changes nothing`() {
         preparePipelineData()
         val service = service()
@@ -155,6 +182,7 @@ class BackupRestoreTest {
 
     private companion object {
         const val PIPELINE = "it_pipeline"
+        const val DASHBOARDS = "it_dashboards"
         const val TENANT = "tenant_backup_test"
     }
 }

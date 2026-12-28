@@ -29,7 +29,7 @@ Content-Type: application/json
 ```
 
 Creates the root tenant and the first platform administrator. It works once; later calls return
-`409`.
+`409`. When the installation has a setup code (`DATATURNTABLE_SETUP_CODE`), send it as `setupCode`; without it the answer is `403`.
 
 ### Login
 
@@ -45,6 +45,8 @@ contains a short-lived JWT; send it as `Authorization: Bearer <token>`. Deactiva
 changing the password or changing role assignments invalidates existing tokens (IAM-14).
 `GET /api/internal/v1/auth/me` returns the current user, `GET /auth/tenants` and
 `POST /auth/switch-tenant` handle the tenant context.
+`POST /auth/password` with `{ "currentPassword", "newPassword" }` changes the own password and ends all other sessions;
+the answer contains the new token.
 
 ### Browser session
 
@@ -123,7 +125,7 @@ Paths relative to the base path. The OpenAPI document lists parameters and bodie
 
 | Resource | Paths | Notes |
 |---|---|---|
-| Auth | `/auth/setup`, `/auth/login`, `/auth/register`, `/auth/me`, `/auth/tenants`, `/auth/switch-tenant` | |
+| Auth | `/auth/setup`, `/auth/login`, `/auth/register`, `/auth/password` (change the own password), `/auth/me`, `/auth/tenants`, `/auth/switch-tenant` | |
 | Tenants | `/tenants`, `/tenants/{id}`, `/tenants/{id}/children`, `/tenants/{tenantId}/memberships` | Tree with `?recursive=true` |
 | Users | `/auth-users`, `/auth-users/{id}` | Login identities |
 | Roles | `/roles`, `/roles/{id}` | Per tenant |

@@ -1652,7 +1652,7 @@ class ConnectorResource {
             return Response.status(403).entity(mapOf("error" to "Forbidden")).build()
         }
         val currentUser = getCurrentUser() ?: return Response.status(401).entity(mapOf("error" to "Unauthorized")).build()
-        if (!SecurityUtils.canAccessTenant(currentUser, connector.tenant?.id.toString())) {
+        if (!canReadConnector(currentUser, connector.tenant?.id.toString())) {
             return Response.status(403).entity(mapOf("error" to "Forbidden")).build()
         }
         return Response.ok(connectorStatusService.getStatus(connector)).build()
@@ -1779,7 +1779,7 @@ class ConnectorResource {
         val tenantUuid = parseUuid(tid)
             ?: return Response.status(400).entity(mapOf("error" to "Invalid tenantId")).build()
         val currentUser = getCurrentUser() ?: return Response.status(401).entity(mapOf("error" to "Unauthorized")).build()
-        if (!SecurityUtils.canAccessTenant(currentUser, tid)) {
+        if (!canReadConnector(currentUser, tid)) {
             return Response.status(403).entity(mapOf("error" to "Forbidden")).build()
         }
         val connectors = em.createQuery(

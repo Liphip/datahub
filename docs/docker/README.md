@@ -6,7 +6,8 @@ per target: requirements specification, Appendix A (DEP-01, DEP-02, NFR-R1 – N
 
 | Target | What it is | Redundancy |
 |---|---|---|
-| Docker Compose (`docker/docker-compose.dev.yml`) | Development, evaluation and small single-node installations. Same service split as Kubernetes. | None: one broker, one database. Ingest survives a Kafka outage through the local spool, but not the loss of the node (NFR-R8). |
+| Docker Compose, installation (plus `docker/docker-compose.release.yml`) | Small single-node installations: HTTPS, generated passwords, no development services. See [installation](../operations/installation.md). | None, as below. |
+| Docker Compose, development (`docker/docker-compose.dev.yml`) | Development and evaluation, with known passwords. Same service split as Kubernetes. | None: one broker, one database. Ingest survives a Kafka outage through the local spool, but not the loss of the node (NFR-R8). |
 | Kubernetes (`docker/k8s`) | Runtime roles as Deployments/StatefulSet with autoscaling; PostgreSQL, Kafka and Mosquitto as single instances. | Stateless roles scale and restart; infrastructure is single-instance. |
 | Kubernetes HA (`docker/k8s-ha`) | Overlay replacing the infrastructure with CloudNativePG, Strimzi Kafka (RF 3, min ISR 2) and a RabbitMQ MQTT cluster. See [its README](../../docker/k8s-ha/README.md). | Designed for no loss on single-node failure (NFR-R2, NFR-R7). Render-validated in CI; never run on a real cluster. |
 

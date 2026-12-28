@@ -55,6 +55,8 @@ spec:
           env:
             - name: QUARKUS_PROFILE
               value: "prod,control-api"
+            - name: DATATURNTABLE_BEHIND_PROXY
+              value: "true"
             - name: DATATURNTABLE_RUNTIME_ROLE
               value: "control-api"
             - name: DB_HOST
@@ -306,6 +308,8 @@ spec:
           env:
             - name: QUARKUS_PROFILE
               value: "prod,public-api"
+            - name: DATATURNTABLE_BEHIND_PROXY
+              value: "true"
             - name: DATATURNTABLE_RUNTIME_ROLE
               value: "public-api"
             - name: DB_HOST
@@ -485,6 +489,8 @@ spec:
               value: 50s
             - name: QUARKUS_PROFILE
               value: "prod,ingest-edge"
+            - name: DATATURNTABLE_BEHIND_PROXY
+              value: "true"
             - name: DATATURNTABLE_RUNTIME_ROLE
               value: "ingest-edge"
             - name: DB_HOST

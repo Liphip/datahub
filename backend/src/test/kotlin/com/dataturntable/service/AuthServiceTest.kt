@@ -4,6 +4,8 @@ import com.dataturntable.auth.ApiKey
 import com.dataturntable.auth.User
 import com.dataturntable.dto.LoginRequest
 import com.dataturntable.dto.SetupRequest
+import io.quarkus.arc.ClientProxy
+import java.util.Optional
 import com.dataturntable.tenant.Tenant
 import com.dataturntable.tenant.Membership
 import com.dataturntable.tenant.Role
@@ -48,8 +50,28 @@ class AuthServiceTest {
         assertEquals("admin@example.com", response.user.email)
         assertTrue(response.user.superadmin)
         assertTrue(response.user.abilities.contains("*"))
+        val queued = em.createQuery("SELECT s.scopeType FROM GrafanaSyncState s WHERE s.tenantId = :t OR s.userId = :u")
+            .setParameter("t", java.util.UUID.fromString(response.user.tenantId)).setParameter("u", java.util.UUID.fromString(response.user.id)).resultList.map { it.toString() }.toSet()
+        assertEquals(setOf("TENANT", "MEMBERSHIP", "USER"), queued, "the first administrator can open the dashboards")
     }
     
+    @Test
+    @TestTransaction
+    fun `the first administrator needs the setup code of the installation`() {
+        withoutUsers()
+        val service = ClientProxy.unwrap(authService)
+        val before = service.setupCode
+        service.setupCode = Optional.of("4f1c")
+        try {
+            for (code in listOf(null, "", "4f1", "4F1C")) {
+                assertThrows(SetupCodeException::class.java) { authService.setup(SetupRequest(email = "admin@example.com", setupCode = code)) }
+            }
+            assertTrue(authService.setup(SetupRequest(email = "admin@example.com", setupCode = " 4f1c ")).user.superadmin)
+        } finally {
+            service.setupCode = before
+        }
+    }
+
     @Test
     @TestTransaction
     fun testSetupFailsWhenUsersExist() {

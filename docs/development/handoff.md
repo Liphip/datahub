@@ -2137,6 +2137,36 @@ password logins per account; the specification promised a limit, but there was n
   recognise the profile `prod,control-api`. The key is a file now (`generate-dev-keys.sh` creates it).
 - Kubernetes: Kustomize had turned the network policy for modules into one that cuts off the whole platform, and the
   labels it selects were on the job instead of the pod, so modules had network access. Both corrected, not run on a cluster.
-- Open: dashboards built by hand are only in Grafana's database, which is not part of the backups.
 - **Existing installations:** run `scripts/dev/generate-dev-keys.sh` once more (it keeps existing keys) and save
   `secrets/dev-keys/connector-config.key` outside the backups.
+
+### Security review (2026-12-28)
+
+Reviewed: every resource of the management, data and ingest API for tenant checks, roles and memberships, API keys, sessions,
+module execution, Grafana. Corrected, with tests:
+
+- **A tenant could take over the data of another one.** A DB_LOAD/DB_SAVE module names a schema; after a restart
+  `TenantDatabaseRoleService` made the role of the module's tenant the owner of whatever schema it named. A module may
+  only name the schema of its own tenant now. **Existing modules with a foreign `schema` fail from now on.**
+- **A module could read the next tenant's messages.** Used warm containers went back to a common pool, and a process left
+  behind by one module could wait for the next. A container belongs to one tenant after its first use (`used-max`, 12).
+- A requirements line could pass options to `pip` (another index, a local path). Lines that start with `-` are refused.
+- Whoever may manage users could set the password of an administrator. Password, address and state of an account can be changed
+  only by somebody who has all its permissions. The last active platform administrator cannot be removed.
+- Nobody extends their own membership. A management key cannot become a session. WebSocket sessions end when their key is
+  revoked or expires. The status of connectors and the summary of all runs need the read permission.
+- WebSocket API keys were written to the gateway's log (they are in the query string). `/q/metrics` was public.
+- Compose published every database, Kafka and Loki on all interfaces. They listen on localhost now.
+
+### Installation (DEP-01)
+
+- `scripts/install.sh` and `docker/docker-compose.release.yml`: HTTPS through Caddy, generated passwords, setup code, no
+  development identity provider. Guide: `docs/operations/installation.md`. Tried on empty volumes with `internal` certificates:
+  setup, password change, both Grafanas, MQTT over WebSocket, backup and restore. Not tried: Let's Encrypt, own certificates,
+  an identity provider behind HTTPS, the move from a development stack.
+- Every setting of the configuration reference can be set in `docker/platform.env`. FILE connectors had no directory and extra
+  JDBC drivers no place in Compose; both have one.
+- Found while installing, corrected: the first administrator and the first tenant were never carried over to Grafana; an existing
+  Grafana data source could not be updated (path removed in Grafana 13); the audit log recorded failed actions as `SUCCESS` and
+  the gateway's address as the client's; after `up -d` replaced a backend container the gateway kept its old address.
+- Audit records written before keep their wrong outcome: they are part of the hash chain.

@@ -40,8 +40,13 @@ class IngestAuthorizationService {
      * Authorizes [rawKey] for exactly one tenant-bound resource (`ingest:<type>:<id>`).
      */
     fun authorize(rawKey: String?, tenantId: UUID?, resourceType: String, resourceId: UUID): Boolean {
-        if (rawKey.isNullOrBlank() || tenantId == null) return false
-        val digest = sha256(rawKey)
+        if (rawKey.isNullOrBlank()) return false
+        return authorizeDigest(sha256(rawKey), tenantId, resourceType, resourceId)
+    }
+
+    /** Like [authorize] for a connection that stays open and kept only the digest of its key. */
+    fun authorizeDigest(digest: String, tenantId: UUID?, resourceType: String, resourceId: UUID): Boolean {
+        if (tenantId == null) return false
         val key = lookup(digest) ?: return false
         if (key.tenantId != tenantId) return false
         if (key.expiresAt != null && !key.expiresAt.isAfter(Instant.now())) return false

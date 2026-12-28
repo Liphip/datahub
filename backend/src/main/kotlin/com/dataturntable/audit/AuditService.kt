@@ -39,6 +39,7 @@ class AuditService {
             this.resourceType = resourceType
             this.resourceId = resourceId
             this.requestId = requestId ?: RequestIdFilter.currentRequestId()
+            this.outcome = if (metadata["outcome"] == "failed") "FAILURE" else "SUCCESS"
             this.metadata = mapper.writeValueAsString(redact(metadata))
             val origin = RequestIdFilter.currentOrigin()
             this.source = if (origin != null) "api" else "system"
