@@ -265,7 +265,7 @@ class ConnectorResource {
     private fun canReadConnector(currentUser: User?, tenantId: String): Boolean {
         if (currentUser == null) return false
         if (!SecurityUtils.canAccessTenant(currentUser, tenantId)) return false
-        return SecurityUtils.hasAbility(currentUser, "connector:read")
+        return SecurityUtils.hasAbility(currentUser, tenantId, "connector:read")
     }
 
     /**
@@ -274,7 +274,7 @@ class ConnectorResource {
     private fun canWriteConnector(currentUser: User?, tenantId: String): Boolean {
         if (currentUser == null) return false
         if (!SecurityUtils.canAccessTenant(currentUser, tenantId)) return false
-        return SecurityUtils.hasAbility(currentUser, "connector:write")
+        return SecurityUtils.hasAbility(currentUser, tenantId, "connector:write")
     }
 
     /**
@@ -309,7 +309,7 @@ class ConnectorResource {
     private fun canManageBrokerCredentials(currentUser: User?, tenantId: String): Boolean {
         if (currentUser == null) return false
         if (!SecurityUtils.canAccessTenant(currentUser, tenantId)) return false
-        return currentUser.isSuperAdmin() || SecurityUtils.hasAbility(currentUser, "tenant:manage")
+        return currentUser.isSuperAdmin() || SecurityUtils.hasAbility(currentUser, tenantId, "tenant:manage")
     }
 
     /**
@@ -318,7 +318,7 @@ class ConnectorResource {
     private fun canReadBrokerCredentials(currentUser: User?, tenantId: String): Boolean {
         if (currentUser == null) return false
         if (!SecurityUtils.canAccessTenant(currentUser, tenantId)) return false
-        return SecurityUtils.hasAbility(currentUser, "connector:read")
+        return SecurityUtils.hasAbility(currentUser, tenantId, "connector:read")
     }
 
     /**
@@ -585,7 +585,7 @@ class ConnectorResource {
      */
     fun mqttDefaults(): Response {
         val currentUser = getCurrentUser() ?: return Response.status(401).entity(mapOf("error" to "Unauthorized")).build()
-        if (!SecurityUtils.hasAbility(currentUser, "connector:read")) {
+        if (!currentUser.hasAbilityAnywhere("connector:read")) {
             return Response.status(403).entity(mapOf("error" to "Insufficient permissions")).build()
         }
 
@@ -853,7 +853,7 @@ class ConnectorResource {
         if (currentUser == null || !SecurityUtils.canAccessTenant(currentUser, tid)) {
             return Response.status(403).entity(mapOf("error" to "Forbidden")).build()
         }
-        if (!SecurityUtils.hasAbility(currentUser, "connector:read")) {
+        if (!SecurityUtils.hasAbility(currentUser, tid, "connector:read")) {
             return Response.status(403).entity(mapOf("error" to "Insufficient permissions")).build()
         }
         
@@ -958,7 +958,7 @@ class ConnectorResource {
         if (currentUser == null || !SecurityUtils.canAccessTenant(currentUser, tenantId)) {
             return Response.status(403).entity(mapOf("error" to "Forbidden")).build()
         }
-        if (!SecurityUtils.hasAbility(currentUser, "connector:write")) {
+        if (!SecurityUtils.hasAbility(currentUser, tenantId, "connector:write")) {
             return Response.status(403).entity(mapOf("error" to "Insufficient permissions")).build()
         }
 
@@ -1039,7 +1039,7 @@ class ConnectorResource {
             if (currentUser == null || !SecurityUtils.canAccessTenant(currentUser, connector.tenant?.id.toString())) {
                 return Response.status(403).entity(mapOf("error" to "Forbidden")).build()
             }
-            if (!SecurityUtils.hasAbility(currentUser, "connector:read")) {
+            if (!SecurityUtils.hasAbility(currentUser, connector.tenant?.id.toString(), "connector:read")) {
                 return Response.status(403).entity(mapOf("error" to "Insufficient permissions")).build()
             }
             Response.ok(connectorToMap(connector)).build()
@@ -1623,7 +1623,7 @@ class ConnectorResource {
         val connector = em.find(Connector::class.java, connectorId)
             ?: return Response.status(404).entity(mapOf("error" to "Connector not found")).build()
         val currentUser = getCurrentUser() ?: return Response.status(401).entity(mapOf("error" to "Unauthorized")).build()
-        if (!SecurityUtils.canAccessTenant(currentUser, connector.tenant?.id.toString()) || !SecurityUtils.hasAbility(currentUser, "connector:read")) {
+        if (!SecurityUtils.canAccessTenant(currentUser, connector.tenant?.id.toString()) || !SecurityUtils.hasAbility(currentUser, connector.tenant?.id.toString(), "connector:read")) {
             return Response.status(403).entity(mapOf("error" to "Forbidden")).build()
         }
         val lease = em.find(ConnectorRuntimeLease::class.java, connectorId)
@@ -1657,7 +1657,7 @@ class ConnectorResource {
         val connector = em.find(Connector::class.java, connectorId)
             ?: return Response.status(404).entity(mapOf("error" to "Connector not found")).build()
         val currentUser = getCurrentUser() ?: return Response.status(401).entity(mapOf("error" to "Unauthorized")).build()
-        if (!SecurityUtils.canAccessTenant(currentUser, connector.tenant?.id.toString()) || !SecurityUtils.hasAbility(currentUser, "connector:read")) {
+        if (!SecurityUtils.canAccessTenant(currentUser, connector.tenant?.id.toString()) || !SecurityUtils.hasAbility(currentUser, connector.tenant?.id.toString(), "connector:read")) {
             return Response.status(403).entity(mapOf("error" to "Forbidden")).build()
         }
         val revisions = em.createQuery(
@@ -1684,7 +1684,7 @@ class ConnectorResource {
         val connector = em.find(Connector::class.java, connectorId)
             ?: return Response.status(404).entity(mapOf("error" to "Connector not found")).build()
         val currentUser = getCurrentUser() ?: return Response.status(401).entity(mapOf("error" to "Unauthorized")).build()
-        if (!SecurityUtils.canAccessTenant(currentUser, connector.tenant?.id.toString()) || !SecurityUtils.hasAbility(currentUser, "connector:write")) {
+        if (!SecurityUtils.canAccessTenant(currentUser, connector.tenant?.id.toString()) || !SecurityUtils.hasAbility(currentUser, connector.tenant?.id.toString(), "connector:write")) {
             return Response.status(403).entity(mapOf("error" to "Forbidden")).build()
         }
         val stored = em.createQuery(
@@ -1759,7 +1759,7 @@ class ConnectorResource {
             if (currentUser == null || !SecurityUtils.canAccessTenant(currentUser, connector.tenant?.id.toString())) {
                 return Response.status(403).entity(mapOf("error" to "Forbidden")).build()
             }
-            if (!SecurityUtils.hasAbility(currentUser, "connector:write")) {
+            if (!SecurityUtils.hasAbility(currentUser, connector.tenant?.id.toString(), "connector:write")) {
                 return Response.status(403).entity(mapOf("error" to "Insufficient permissions")).build()
             }
             request["name"]?.let { connector.name = it as String }
@@ -1900,7 +1900,7 @@ class ConnectorResource {
             if (currentUser == null || !SecurityUtils.canAccessTenant(currentUser, connector.tenant?.id.toString())) {
                 return Response.status(403).entity(mapOf("error" to "Forbidden")).build()
             }
-            if (!SecurityUtils.hasAbility(currentUser, "connector:delete")) {
+            if (!SecurityUtils.hasAbility(currentUser, connector.tenant?.id.toString(), "connector:delete")) {
                 return Response.status(403).entity(mapOf("error" to "Insufficient permissions")).build()
             }
             val connectorTenantId = connector.tenant?.id

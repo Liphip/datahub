@@ -64,7 +64,7 @@ class MetadataResource {
         val id = tenantId?.let { runCatching { UUID.fromString(it) }.getOrNull() }
             ?: throw WebApplicationException(error(400, "Invalid tenantId"))
         if (!SecurityUtils.canAccessTenant(user, id.toString())) throw WebApplicationException(error(403, "Forbidden"))
-        if (!SecurityUtils.hasAbility(user, ability)) throw WebApplicationException(error(403, "Insufficient permissions"))
+        if (!SecurityUtils.hasAbility(user, id.toString(), ability)) throw WebApplicationException(error(403, "Insufficient permissions"))
         return id
     }
 

@@ -25,14 +25,14 @@ class MembershipValidityTest {
         val member = Membership().apply { this.tenant = tenant; this.role = role; abilities = "[\"module:read\"]" }
         val user = User().apply { memberships.add(member) }
         member.validFrom = Instant.now().plusSeconds(3600)
-        assertFalse(user.canAccessTenant(tenant.id!!)); assertFalse(user.hasAbility("pipeline:read"))
+        assertFalse(user.canAccessTenant(tenant.id!!)); assertFalse(user.hasAbility("pipeline:read", tenant.id!!))
         member.validFrom = null
         member.validUntil = Instant.now().minusSeconds(1)
-        assertFalse(user.canAccessTenant(tenant.id!!)); assertTrue(user.getAllAbilities().isEmpty())
+        assertFalse(user.canAccessTenant(tenant.id!!)); assertTrue(user.getAllAbilities(tenant.id).isEmpty())
         assertNull(user.getPrimaryTenant()); assertNull(user.getMembershipForTenant(tenant.id!!))
         assertEquals(1, user.loadMemberships().size, "Administrative history must remain available")
         member.validUntil = Instant.now().plusSeconds(3600)
-        assertTrue(user.canAccessTenant(tenant.id!!)); assertTrue(user.hasAbility("pipeline:read"))
-        assertTrue(user.hasAbility("module:read"))
+        assertTrue(user.canAccessTenant(tenant.id!!)); assertTrue(user.hasAbility("pipeline:read", tenant.id!!))
+        assertTrue(user.hasAbility("module:read", tenant.id!!))
     }
 }

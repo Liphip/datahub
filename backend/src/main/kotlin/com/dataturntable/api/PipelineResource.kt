@@ -440,7 +440,7 @@ class PipelineResource {
         if (!SecurityUtils.canAccessTenant(user, tenantId)) {
             return Response.status(403).entity(mapOf("error" to forbiddenMessage)).build()
         }
-        if (!SecurityUtils.hasAbility(user, ability)) {
+        if (!SecurityUtils.hasAbility(user, tenantId, ability)) {
             return Response.status(403).entity(mapOf("error" to insufficientMessage)).build()
         }
         return null

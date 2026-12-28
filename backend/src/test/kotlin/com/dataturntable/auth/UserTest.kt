@@ -64,7 +64,7 @@ class UserTest {
         
         // Then
         // Test that user has abilities from membership
-        val abilities = user.getAllAbilities()
+        val abilities = user.getAllAbilities(tenant.id)
         assertTrue(abilities.contains("module:read"))
         assertTrue(abilities.contains("module:write"))
         assertTrue(abilities.contains("pipeline:execute"))
@@ -83,10 +83,10 @@ class UserTest {
         user.persist()
 
         // Then
-        assertTrue(user.hasAbility("module:read"))
-        assertTrue(user.hasAbility("module:write"))
-        assertTrue(user.hasAbility("module:delete"))
-        assertTrue(user.hasAbility("tenant:manage"))
+        assertTrue(user.hasAbility("module:read", java.util.UUID.randomUUID()))
+        assertTrue(user.hasAbility("module:write", java.util.UUID.randomUUID()))
+        assertTrue(user.hasAbility("module:delete", java.util.UUID.randomUUID()))
+        assertTrue(user.hasAbility("tenant:manage", java.util.UUID.randomUUID()))
     }
     
     @Test
@@ -122,7 +122,7 @@ class UserTest {
         
         // Then
         // Test that user has abilities from role and direct abilities
-        val abilities = user.getAllAbilities()
+        val abilities = user.getAllAbilities(tenant.id)
         assertTrue(abilities.contains("module:read"))
         assertTrue(abilities.contains("pipeline:execute"))
         assertFalse(abilities.contains("data:write"))
@@ -177,7 +177,7 @@ class UserTest {
         user.memberships.add(membership)
         
         // When
-        val abilities = user.getAllAbilities()
+        val abilities = user.getAllAbilities(tenant.id)
         
         // Then
         assertTrue(abilities.contains("module:read"))

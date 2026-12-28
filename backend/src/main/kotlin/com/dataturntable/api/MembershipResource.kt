@@ -131,7 +131,7 @@ class MembershipResource {
         if (currentUser == null || !SecurityUtils.canAccessTenant(currentUser, tenantId)) {
             return Response.status(403).entity(mapOf("error" to "Forbidden")).build()
         }
-        if (!SecurityUtils.hasAbility(currentUser, "tenant:manage")) {
+        if (!SecurityUtils.hasAbility(currentUser, tenantId, "tenant:manage")) {
             return Response.status(403).entity(mapOf("error" to "Insufficient permissions")).build()
         }
 
@@ -160,7 +160,7 @@ class MembershipResource {
         if (currentUser == null || !SecurityUtils.canAccessTenant(currentUser, tenantId)) {
             return Response.status(403).entity(mapOf("error" to "Forbidden")).build()
         }
-        if (!SecurityUtils.hasAbility(currentUser, "tenant:manage")) {
+        if (!SecurityUtils.hasAbility(currentUser, tenantId, "tenant:manage")) {
             return Response.status(403).entity(mapOf("error" to "Insufficient permissions")).build()
         }
 
@@ -202,6 +202,9 @@ class MembershipResource {
 
         val (validFrom, validUntil) = validity(request)
         val grantedAbilities = authorizationGrantService.normalize(request["abilities"] as? Collection<*>)
+        SecurityUtils.notGrantable(currentUser, tenantUuid, role.definedAbilities() + grantedAbilities).takeIf { it.isNotEmpty() }?.let {
+            return Response.status(403).entity(mapOf("error" to "You cannot grant permissions you do not hold: ${it.joinToString()}")).build()
+        }
         val membership = Membership().apply {
             this.authUser = user
             this.validFrom = validFrom
@@ -238,7 +241,7 @@ class MembershipResource {
         if (currentUser == null || !SecurityUtils.canAccessTenant(currentUser, tenantId)) {
             return Response.status(403).entity(mapOf("error" to "Forbidden")).build()
         }
-        if (!SecurityUtils.hasAbility(currentUser, "tenant:manage")) {
+        if (!SecurityUtils.hasAbility(currentUser, tenantId, "tenant:manage")) {
             return Response.status(403).entity(mapOf("error" to "Insufficient permissions")).build()
         }
 
@@ -286,7 +289,7 @@ class MembershipResource {
         if (currentUser == null || !SecurityUtils.canAccessTenant(currentUser, tenantId)) {
             return Response.status(403).entity(mapOf("error" to "Forbidden")).build()
         }
-        if (!SecurityUtils.hasAbility(currentUser, "tenant:manage")) {
+        if (!SecurityUtils.hasAbility(currentUser, tenantId, "tenant:manage")) {
             return Response.status(403).entity(mapOf("error" to "Insufficient permissions")).build()
         }
 
@@ -306,11 +309,17 @@ class MembershipResource {
                 return Response.status(400).entity(mapOf("error" to "Role does not belong to tenant")).build()
             }
             if (role.isDisabled) return Response.status(400).entity(mapOf("error" to "Role is disabled")).build()
+            SecurityUtils.notGrantable(currentUser, membership.tenant?.id, role.definedAbilities()).takeIf { it.isNotEmpty() }?.let {
+                return Response.status(403).entity(mapOf("error" to "You cannot grant permissions you do not hold: ${it.joinToString()}")).build()
+            }
             membership.role = role
             authorizationChanged = true
         }
         request["abilities"]?.let {
             val grantedAbilities = authorizationGrantService.normalize(it as? Collection<*>)
+            SecurityUtils.notGrantable(currentUser, membership.tenant?.id, grantedAbilities).takeIf { it.isNotEmpty() }?.let {
+                return Response.status(403).entity(mapOf("error" to "You cannot grant permissions you do not hold: ${it.joinToString()}")).build()
+            }
             membership.abilities = objectMapper.writeValueAsString(grantedAbilities)
             authorizationGrantService.replaceMembershipAbilities(membership, grantedAbilities)
             authorizationChanged = true

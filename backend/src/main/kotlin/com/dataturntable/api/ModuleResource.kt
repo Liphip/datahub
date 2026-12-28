@@ -164,7 +164,7 @@ class ModuleResource {
         if (!SecurityUtils.canAccessTenant(currentUser, tenantId)) {
             return Response.status(403).entity(mapOf("error" to "Forbidden")).build()
         }
-        if (!SecurityUtils.hasAbility(currentUser, "module:read")) {
+        if (!SecurityUtils.hasAbility(currentUser, tenantId, "module:read")) {
             return Response.status(403).entity(mapOf("error" to "Insufficient permissions")).build()
         }
 
@@ -221,7 +221,7 @@ class ModuleResource {
         if (!SecurityUtils.canAccessTenant(currentUser, tenantId)) {
             return Response.status(403).entity(mapOf("error" to "Forbidden")).build()
         }
-        if (!SecurityUtils.hasAbility(currentUser, "module:write")) {
+        if (!SecurityUtils.hasAbility(currentUser, tenantId, "module:write")) {
             return Response.status(403).entity(mapOf("error" to "Insufficient permissions")).build()
         }
         
@@ -258,7 +258,7 @@ class ModuleResource {
             if (!SecurityUtils.canAccessTenant(currentUser, moduleTenantId)) {
                 return Response.status(403).entity(mapOf("error" to "Forbidden")).build()
             }
-            if (!SecurityUtils.hasAbility(currentUser, "module:read")) {
+            if (!SecurityUtils.hasAbility(currentUser, moduleTenantId, "module:read")) {
                 return Response.status(403).entity(mapOf("error" to "Insufficient permissions")).build()
             }
             Response.ok(moduleToMap(module, includeVersions = true)).build()
@@ -287,7 +287,7 @@ class ModuleResource {
         if (!SecurityUtils.canAccessTenant(currentUser, moduleTenantId)) {
             return Response.status(403).entity(mapOf("error" to "Forbidden")).build()
         }
-        if (!SecurityUtils.hasAbility(currentUser, "module:write")) {
+        if (!SecurityUtils.hasAbility(currentUser, moduleTenantId, "module:write")) {
             return Response.status(403).entity(mapOf("error" to "Insufficient permissions")).build()
         }
 
@@ -319,7 +319,7 @@ class ModuleResource {
             if (!SecurityUtils.canAccessTenant(currentUser, moduleTenantId)) {
                 return Response.status(403).entity(mapOf("error" to "Forbidden")).build()
             }
-            if (!SecurityUtils.hasAbility(currentUser, "module:delete")) {
+            if (!SecurityUtils.hasAbility(currentUser, moduleTenantId, "module:delete")) {
                 return Response.status(403).entity(mapOf("error" to "Insufficient permissions")).build()
             }
             module.delete()
@@ -348,7 +348,7 @@ class ModuleResource {
         if (!SecurityUtils.canAccessTenant(currentUser, moduleTenantId)) {
             return Response.status(403).entity(mapOf("error" to "Forbidden")).build()
         }
-        if (!SecurityUtils.hasAbility(currentUser, "module:read")) {
+        if (!SecurityUtils.hasAbility(currentUser, moduleTenantId, "module:read")) {
             return Response.status(403).entity(mapOf("error" to "Insufficient permissions")).build()
         }
         val versions = em.createQuery(
@@ -380,7 +380,7 @@ class ModuleResource {
         if (!SecurityUtils.canAccessTenant(currentUser, moduleTenantId)) {
             return Response.status(403).entity(mapOf("error" to "Forbidden")).build()
         }
-        if (!SecurityUtils.hasAbility(currentUser, "module:write")) {
+        if (!SecurityUtils.hasAbility(currentUser, moduleTenantId, "module:write")) {
             return Response.status(403).entity(mapOf("error" to "Insufficient permissions")).build()
         }
         
@@ -465,7 +465,7 @@ class ModuleResource {
         if (!SecurityUtils.canAccessTenant(currentUser, moduleTenantId)) {
             return Response.status(403).entity(mapOf("error" to "Forbidden")).build()
         }
-        if (!SecurityUtils.hasAbility(currentUser, "module:write")) {
+        if (!SecurityUtils.hasAbility(currentUser, moduleTenantId, "module:write")) {
             return Response.status(403).entity(mapOf("error" to "Insufficient permissions")).build()
         }
 
@@ -521,7 +521,7 @@ class ModuleResource {
         if (!SecurityUtils.canAccessTenant(currentUser, moduleTenantId)) {
             return Response.status(403).entity(mapOf("error" to "Forbidden")).build()
         }
-        if (!SecurityUtils.hasAbility(currentUser, "module:write")) {
+        if (!SecurityUtils.hasAbility(currentUser, moduleTenantId, "module:write")) {
             return Response.status(403).entity(mapOf("error" to "Insufficient permissions")).build()
         }
 

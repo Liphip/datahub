@@ -56,7 +56,8 @@ class GrafanaSyncResource {
      */
     private fun requireGrafanaAdmin(): Response? {
         val user = currentUser() ?: return Response.status(401).entity(mapOf("error" to "Unauthorized")).build()
-        if (!user.isSuperAdmin() && !user.hasAbility("tenant:manage")) {
+        // The sync state covers the users and memberships of every tenant.
+        if (!user.isSuperAdmin()) {
             return Response.status(403).entity(mapOf("error" to "Forbidden")).build()
         }
         return null

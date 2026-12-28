@@ -73,6 +73,11 @@ class AuthUserResource {
         return user.memberships.any { membership -> membership.tenant?.id == tenantId }
     }
 
+    private fun administersAccount(actor: User, account: User): Boolean =
+        actor.isSuperAdmin() || (!account.isSuperAdmin() && account.memberships.all { m ->
+            m.tenant?.id?.let { actor.hasAbility("user:write", it) } == true
+        })
+
     /**
      * Implements `extractPassword` for this source unit.
      */
@@ -115,7 +120,7 @@ class AuthUserResource {
         if (currentUser == null || !SecurityUtils.canAccessTenant(currentUser, resolvedTenantId)) {
             return Response.status(403).entity(mapOf("error" to "Forbidden")).build()
         }
-        if (!SecurityUtils.hasAbility(currentUser, "user:read")) {
+        if (!SecurityUtils.hasAbility(currentUser, resolvedTenantId, "user:read")) {
             return Response.status(403).entity(mapOf("error" to "Insufficient permissions")).build()
         }
 
@@ -149,7 +154,7 @@ class AuthUserResource {
         if (currentUser == null || tenantId == null || !SecurityUtils.canAccessTenant(currentUser, tenantId)) {
             return Response.status(403).entity(mapOf("error" to "Forbidden")).build()
         }
-        if (!SecurityUtils.hasAbility(currentUser, "user:write")) {
+        if (!SecurityUtils.hasAbility(currentUser, tenantId, "user:write")) {
             return Response.status(403).entity(mapOf("error" to "Insufficient permissions")).build()
         }
 
@@ -217,7 +222,7 @@ class AuthUserResource {
         if (currentUser == null || tenantId == null || !SecurityUtils.canAccessTenant(currentUser, tenantId)) {
             return Response.status(403).entity(mapOf("error" to "Forbidden")).build()
         }
-        if (!SecurityUtils.hasAbility(currentUser, "user:read")) {
+        if (!SecurityUtils.hasAbility(currentUser, tenantId, "user:read")) {
             return Response.status(403).entity(mapOf("error" to "Insufficient permissions")).build()
         }
         if (!userHasMembershipInTenant(user, tenantUuid)) {
@@ -261,11 +266,19 @@ class AuthUserResource {
         if (currentUser == null || tenantId == null || !SecurityUtils.canAccessTenant(currentUser, tenantId)) {
             return Response.status(403).entity(mapOf("error" to "Forbidden")).build()
         }
-        if (!SecurityUtils.hasAbility(currentUser, "user:write")) {
+        if (!SecurityUtils.hasAbility(currentUser, tenantId, "user:write")) {
             return Response.status(403).entity(mapOf("error" to "Insufficient permissions")).build()
         }
         if (!userHasMembershipInTenant(user, tenantUuid)) {
             return Response.status(404).entity(mapOf("error" to "User not found")).build()
+        }
+
+        // These act on the whole account, not on the membership: whoever changes them must
+        // administer every tenant the account belongs to, otherwise a tenant administrator could
+        // take over an account with more rights elsewhere by setting its password.
+        val accountFields = request.keys.any { it in setOf("email", "password", "isActive") }
+        if (accountFields && currentUser.id != user.id && !administersAccount(currentUser, user)) {
+            return Response.status(403).entity(mapOf("error" to "This account also belongs to tenants you do not administer; ask a platform administrator")).build()
         }
 
         var authorizationChanged = false
@@ -331,7 +344,7 @@ class AuthUserResource {
         if (currentUser == null || tenantId == null || !SecurityUtils.canAccessTenant(currentUser, tenantId)) {
             return Response.status(403).entity(mapOf("error" to "Forbidden")).build()
         }
-        if (!SecurityUtils.hasAbility(currentUser, "user:delete")) {
+        if (!SecurityUtils.hasAbility(currentUser, tenantId, "user:delete")) {
             return Response.status(403).entity(mapOf("error" to "Insufficient permissions")).build()
         }
         if (!userHasMembershipInTenant(user, tenantUuid)) {

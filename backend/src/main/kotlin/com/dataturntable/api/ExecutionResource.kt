@@ -38,7 +38,7 @@ class ExecutionResource {
         val tenantId = parseUuid(request["tenantId"]?.toString()) ?: return bad("Invalid tenantId")
         val moduleVersionId = parseUuid(request["moduleVersionId"]?.toString()) ?: return bad("Invalid moduleVersionId")
         val user = currentUser() ?: return Response.status(401).entity(mapOf("error" to "Unauthorized")).build()
-        if (!SecurityUtils.canAccessTenant(user, tenantId.toString()) || !user.hasAbility("pipeline:execute")) return Response.status(403).entity(mapOf("error" to "Forbidden")).build()
+        if (!SecurityUtils.canAccessTenant(user, tenantId.toString()) || !SecurityUtils.hasAbility(user, tenantId.toString(), "pipeline:execute")) return Response.status(403).entity(mapOf("error" to "Forbidden")).build()
         val version = em.find(ModuleVersion::class.java, moduleVersionId) ?: return Response.status(404).entity(mapOf("error" to "Module version not found")).build()
         if (version.module?.tenant?.id != tenantId) return Response.status(403).entity(mapOf("error" to "Module version does not belong to tenant")).build()
         val execution = try {
@@ -80,7 +80,7 @@ class ExecutionResource {
         val id = parseUuid(rawId) ?: return bad("Invalid execution id")
         val execution = executions.find(id) ?: return Response.status(404).entity(mapOf("error" to "Execution not found")).build()
         val user = currentUser() ?: return Response.status(401).entity(mapOf("error" to "Unauthorized")).build()
-        if (!SecurityUtils.canAccessTenant(user, execution.tenantId.toString()) || !user.hasAbility("pipeline:execute")) return Response.status(403).entity(mapOf("error" to "Forbidden")).build()
+        if (!SecurityUtils.canAccessTenant(user, execution.tenantId.toString()) || !SecurityUtils.hasAbility(user, execution.tenantId.toString(), "pipeline:execute")) return Response.status(403).entity(mapOf("error" to "Forbidden")).build()
         return action(execution)
     }
     private fun currentUser(): User? = parseUuid(jwt.subject)?.let { em.find(User::class.java, it) }

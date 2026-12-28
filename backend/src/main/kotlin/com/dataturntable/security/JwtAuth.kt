@@ -21,17 +21,25 @@ object SecurityUtils {
               lastName = user.lastName,
               tenantId = primaryTenant?.id?.toString(),
               roleName = primaryTenant?.id?.let { user.getMembershipForTenant(it)?.role?.name },
-              abilities = user.getAllAbilities().toList(),
+              abilities = user.getAllAbilities(primaryTenant?.id).toList(),
               superadmin = user.isSuperAdmin()
           )
     }
     
-    /**
-     * Evaluates the named capability or state predicate.
-     */
-    fun hasAbility(user: User?, ability: String): Boolean {
+    /** Whether [user] holds [ability] in the tenant [tenantId]; an invalid id is refused. */
+    fun hasAbility(user: User?, tenantId: String?, ability: String): Boolean {
         if (user == null) return false
-        return user.hasAbility(ability)
+        if (user.isSuperAdmin()) return true
+        val tenant = runCatching { UUID.fromString(tenantId) }.getOrNull() ?: return false
+        return user.hasAbility(ability, tenant)
+    }
+
+    /** IAM-08: the abilities among [requested] that [user] does not hold in [tenantId] and so may not grant. */
+    fun notGrantable(user: User, tenantId: UUID?, requested: Collection<String>): List<String> {
+        if (user.isSuperAdmin()) return emptyList()
+        if (tenantId == null) return requested.toList()
+        val held = user.getAllAbilities(tenantId)
+        return if ("*" in held) emptyList() else requested.filter { it !in held }
     }
     
     /**

@@ -3,9 +3,11 @@ package com.dataturntable.security
 import com.dataturntable.auth.User
 import com.dataturntable.tenant.Membership
 import com.dataturntable.tenant.Role
+import com.dataturntable.tenant.Tenant
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import java.util.UUID
 
 class AbilityEvaluatorTest {
     @Test
@@ -38,16 +40,18 @@ class AbilityEvaluatorTest {
     fun `user evaluates direct membership and role abilities as exact tokens`() {
         val user = User().apply { abilities = "[\"pipeline:execute\"]" }
         val role = Role().apply { abilities = "[\"module:read\"]" }
+        val tenant = Tenant().apply { id = UUID.randomUUID() }
         user.memberships += Membership().apply {
+            this.tenant = tenant
             this.abilities = "[\"data:write\"]"
             this.role = role
         }
 
-        assertTrue(user.hasAbility("pipeline:execute"))
-        assertTrue(user.hasAbility("module:read"))
-        assertTrue(user.hasAbility("data:write"))
-        assertFalse(user.hasAbility("execute"))
-        assertFalse(user.hasAbility("read"))
-        assertFalse(user.hasAbility("write"))
+        assertTrue(user.hasAbility("pipeline:execute", tenant.id!!))
+        assertTrue(user.hasAbility("module:read", tenant.id!!))
+        assertTrue(user.hasAbility("data:write", tenant.id!!))
+        assertFalse(user.hasAbility("execute", tenant.id!!))
+        assertFalse(user.hasAbility("read", tenant.id!!))
+        assertFalse(user.hasAbility("write", tenant.id!!))
     }
 }

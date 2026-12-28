@@ -57,7 +57,7 @@ class ApiKeyResource {
     private fun authorize(tenantId: UUID): Response? {
         val user = currentUser() ?: return error(401, "Unauthorized")
         if (!SecurityUtils.canAccessTenant(user, tenantId.toString())) return error(403, "Forbidden")
-        if (!SecurityUtils.hasAbility(user, "secret:manage")) return error(403, "Insufficient permissions")
+        if (!SecurityUtils.hasAbility(user, tenantId.toString(), "secret:manage")) return error(403, "Insufficient permissions")
         return null
     }
 

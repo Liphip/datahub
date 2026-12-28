@@ -63,7 +63,7 @@ class AuditResource {
             if (!user.isSuperAdmin()) return error(403, "Platform administrator access required without tenantId")
         } else {
             if (!SecurityUtils.canAccessTenant(user, tid.toString())) return error(403, "Forbidden")
-            if (!SecurityUtils.hasAbility(user, "audit:read")) return error(403, "Insufficient permissions")
+            if (!SecurityUtils.hasAbility(user, tid.toString(), "audit:read")) return error(403, "Insufficient permissions")
         }
         fun instant(name: String, value: String?): Any? = value?.takeIf { it.isNotBlank() }?.let {
             runCatching { Instant.parse(it) }.getOrNull() ?: return error(400, "Invalid $name, expected an ISO-8601 instant")
@@ -191,7 +191,7 @@ class AuditResource {
     private fun noteAccess(user: User, tenantId: UUID?, ability: String): Response? {
         if (tenantId == null) return if (user.isSuperAdmin()) null else error(403, "Platform administrator access required")
         if (!SecurityUtils.canAccessTenant(user, tenantId.toString())) return error(403, "Forbidden")
-        if (!SecurityUtils.hasAbility(user, ability)) return error(403, "Insufficient permissions")
+        if (!SecurityUtils.hasAbility(user, tenantId.toString(), ability)) return error(403, "Insufficient permissions")
         return null
     }
 

@@ -43,7 +43,7 @@ class SecretResource {
     private fun authorize(tenantId: String, vararg abilities: String = arrayOf("secret:manage")): Response? {
         val user = currentUser() ?: return Response.status(401).entity(mapOf("error" to "Unauthorized")).build()
         if (!SecurityUtils.canAccessTenant(user, tenantId)) return Response.status(403).entity(mapOf("error" to "Forbidden")).build()
-        if (abilities.none { SecurityUtils.hasAbility(user, it) }) return Response.status(403).entity(mapOf("error" to "Insufficient permissions")).build()
+        if (abilities.none { SecurityUtils.hasAbility(user, tenantId, it) }) return Response.status(403).entity(mapOf("error" to "Insufficient permissions")).build()
         return null
     }
 

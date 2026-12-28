@@ -113,7 +113,7 @@ class RoleResource {
             if (!SecurityUtils.canAccessTenant(currentUser, tenantId)) {
                 return Response.status(403).entity(mapOf("error" to "Forbidden")).build()
             }
-            if (!SecurityUtils.hasAbility(currentUser, "tenant:manage")) {
+            if (!SecurityUtils.hasAbility(currentUser, tenantId, "tenant:manage")) {
                 return Response.status(403).entity(mapOf("error" to "Insufficient permissions")).build()
             }
             em.createQuery("SELECT r FROM Role r WHERE r.tenant.id = :tenantId", Role::class.java)
@@ -145,7 +145,7 @@ class RoleResource {
         if (tenantId != null && !SecurityUtils.canAccessTenant(currentUser, tenantId)) {
             return Response.status(403).entity(mapOf("error" to "Forbidden")).build()
         }
-        if (tenantId != null && !SecurityUtils.hasAbility(currentUser, "tenant:manage")) {
+        if (tenantId != null && !SecurityUtils.hasAbility(currentUser, tenantId, "tenant:manage")) {
             return Response.status(403).entity(mapOf("error" to "Insufficient permissions")).build()
         }
         if (tenantId == null && !currentUser.isSuperAdmin()) {
@@ -161,6 +161,9 @@ class RoleResource {
         }
         
         val grantedAbilities = authorizationGrantService.normalize(request["abilities"] as? Collection<*>)
+        SecurityUtils.notGrantable(currentUser, tenant?.id, grantedAbilities).takeIf { it.isNotEmpty() }?.let {
+            return Response.status(403).entity(mapOf("error" to "You cannot grant permissions you do not hold: ${it.joinToString()}")).build()
+        }
         val role = Role().apply {
             this.name = name
             this.tenant = tenant
@@ -205,7 +208,7 @@ class RoleResource {
                 if (!SecurityUtils.canAccessTenant(currentUser, tenantId)) {
                     return Response.status(403).entity(mapOf("error" to "Forbidden")).build()
                 }
-                if (!SecurityUtils.hasAbility(currentUser, "tenant:manage")) {
+                if (!SecurityUtils.hasAbility(currentUser, tenantId, "tenant:manage")) {
                     return Response.status(403).entity(mapOf("error" to "Insufficient permissions")).build()
                 }
             }
@@ -234,7 +237,7 @@ class RoleResource {
             if (tenantId == null && !currentUser.isSuperAdmin()) {
                 return Response.status(403).entity(mapOf("error" to "Only superadmin can change global roles")).build()
             }
-            if (!SecurityUtils.hasAbility(currentUser, "tenant:manage")) {
+            if (!SecurityUtils.hasAbility(currentUser, tenantId, "tenant:manage")) {
                 return Response.status(403).entity(mapOf("error" to "Insufficient permissions")).build()
             }
             // IAM-05: a built-in template cannot be modified; the one thing that may change is
@@ -243,6 +246,11 @@ class RoleResource {
                 return Response.status(403)
                     .entity(mapOf("error" to "Cannot modify system role; clone it instead"))
                     .build()
+            }
+            // Only what is added counts: a holder of fewer rights may still narrow the role.
+            val added = authorizationGrantService.normalize(request["abilities"] as? Collection<*>) - role.definedAbilities().toSet()
+            SecurityUtils.notGrantable(currentUser, role.tenant?.id, added).takeIf { it.isNotEmpty() }?.let {
+                return Response.status(403).entity(mapOf("error" to "You cannot grant permissions you do not hold: ${it.joinToString()}")).build()
             }
             (request["isDisabled"] as? Boolean)?.let { disable ->
                 if (disable && !currentUser.isSuperAdmin() && holdsRole(currentUser, role)) {
@@ -305,7 +313,7 @@ class RoleResource {
         if (tenantId == null && !currentUser.isSuperAdmin()) {
             return Response.status(403).entity(mapOf("error" to "Only superadmin can clone global roles")).build()
         }
-        if (!SecurityUtils.hasAbility(currentUser, "tenant:manage")) {
+        if (!SecurityUtils.hasAbility(currentUser, tenantId, "tenant:manage")) {
             return Response.status(403).entity(mapOf("error" to "Insufficient permissions")).build()
         }
         val name = (request?.get("name") as? String)?.trim()?.takeIf { it.isNotEmpty() } ?: "${source.name} (copy)"
@@ -314,6 +322,9 @@ class RoleResource {
         if (taken) return Response.status(409).entity(mapOf("error" to "A role with this name already exists")).build()
 
         val abilities = authorizationGrantService.normalize(source.definedAbilities())
+        SecurityUtils.notGrantable(currentUser, source.tenant?.id, abilities).takeIf { it.isNotEmpty() }?.let {
+            return Response.status(403).entity(mapOf("error" to "You cannot grant permissions you do not hold: ${it.joinToString()}")).build()
+        }
         val copy = Role().apply {
             this.name = name
             this.tenant = source.tenant
@@ -357,7 +368,7 @@ class RoleResource {
             if (tenantId != null && !SecurityUtils.canAccessTenant(currentUser, tenantId)) {
                 return Response.status(403).entity(mapOf("error" to "Forbidden")).build()
             }
-            if (!SecurityUtils.hasAbility(currentUser, "tenant:manage")) {
+            if (!SecurityUtils.hasAbility(currentUser, tenantId, "tenant:manage")) {
                 return Response.status(403).entity(mapOf("error" to "Insufficient permissions")).build()
             }
             val roleTenantId = role.tenant?.id

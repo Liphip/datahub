@@ -270,7 +270,7 @@ class AuthService {
              lastName = user.lastName,
              tenantId = primaryTenant?.id?.toString(),
              roleName = primaryTenant?.id?.let { user.getMembershipForTenant(it)?.role?.name },
-             abilities = user.getAllAbilities().toList(),
+             abilities = user.getAllAbilities(primaryTenant?.id).toList(),
              superadmin = user.isSuperAdmin()
          )
     }

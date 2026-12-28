@@ -82,7 +82,7 @@ class TenantResource {
     private fun requireTenantManager(): Pair<User?, Response?> {
         val user = getCurrentUser()
             ?: return Pair(null, Response.status(401).entity(mapOf("error" to "Unauthorized")).build())
-        if (!user.isSuperAdmin() && !user.hasAbility("tenant:manage")) {
+        if (!user.isSuperAdmin() && !user.hasAbilityAnywhere("tenant:manage")) {
             return Pair(null, Response.status(403).entity(mapOf("error" to "Forbidden")).build())
         }
         return Pair(user, null)
@@ -93,7 +93,7 @@ class TenantResource {
      */
     private fun canManageTenant(user: User, tenantId: UUID): Boolean {
         if (user.isSuperAdmin()) return true
-        return user.hasAbility("tenant:manage") && user.canAccessTenant(tenantId)
+        return user.hasAbility("tenant:manage", tenantId)
     }
 
     /**

@@ -148,24 +148,33 @@ open class User : PanacheBase() {
     }
     
     /**
-     * Evaluates the named capability or state predicate.
+     * Whether the user holds [ability] in [tenantId]. Only memberships in that tenant or one of its
+     * ancestors count: being an administrator in one tenant says nothing about another one.
      */
-    fun hasAbility(ability: String): Boolean {
+    fun hasAbility(ability: String, tenantId: UUID): Boolean =
+        holds(ability) { it.tenant?.let { t -> t.id == tenantId || t.hasDescendant(tenantId) } == true }
+
+    /**
+     * Whether the user holds [ability] in at least one tenant. Never an access decision on a
+     * tenant's data; only for things that belong to no tenant (static defaults, showing a list
+     * that is itself filtered by tenant).
+     */
+    fun hasAbilityAnywhere(ability: String): Boolean = holds(ability) { true }
+
+    private fun holds(ability: String, applies: (Membership) -> Boolean): Boolean {
         if (isSuperAdmin()) return true
         if (grantedAbilities.any { it.value == "*" || it.value == ability }) return true
         if (AbilityEvaluator.hasAbility(abilities, ability)) return true
 
-        return activeMemberships().any { membership ->
+        return activeMemberships().filter(applies).any { membership ->
             membership.grantedAbilities.any { it.value == "*" || it.value == ability } ||
                 AbilityEvaluator.hasAbility(membership.abilities, ability) ||
                 membership.role?.hasAbility(ability) == true
         }
     }
     
-    /**
-     * Retrieves or enumerates the requested state.
-     */
-    fun getAllAbilities(): Set<String> {
+    /** Everything the user may do in [tenantId]; without a tenant only what applies in every one. */
+    fun getAllAbilities(tenantId: UUID?): Set<String> {
         val result = mutableSetOf<String>()
         val directAbilities = AbilityEvaluator.parse(abilities) + grantedAbilities.map { it.value }
         if (isSuperAdmin() || "*" in directAbilities) {
@@ -175,7 +184,9 @@ open class User : PanacheBase() {
 
         result.addAll(directAbilities)
         
-        activeMemberships().forEach { membership ->
+        activeMemberships().filter { m ->
+            tenantId != null && m.tenant?.let { it.id == tenantId || it.hasDescendant(tenantId) } == true
+        }.forEach { membership ->
             membership.role?.getAbilitiesList()?.forEach { result.add(it) }
             membership.grantedAbilities.forEach { result.add(it.value) }
             result.addAll(AbilityEvaluator.parse(membership.abilities))

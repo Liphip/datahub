@@ -69,7 +69,7 @@ class AlertResource {
         if (!SecurityUtils.canAccessTenant(user, tenantId)) {
             return Response.status(403).entity(mapOf("error" to "Forbidden")).build()
         }
-        if (!SecurityUtils.hasAbility(user, ability)) {
+        if (!SecurityUtils.hasAbility(user, tenantId, ability)) {
             return Response.status(403).entity(mapOf("error" to "Insufficient permissions")).build()
         }
         return null
