@@ -805,7 +805,8 @@ Change against version 1.1: **=** unchanged, **~** wording changed (idea kept), 
 | UI-10 | = | | Done (theme switch in the sidebar) |
 | UI-11 | ~ | Moved to MVP (implemented). | Done |
 | UI-12 – UI-14 | = | | Done |
-| UI-15, UI-16, UI-18, UI-19 | + | Single UI, Grafana for users, system area, in-app docs. | Open |
+| UI-15, UI-16, UI-19 | + | Single UI, Grafana for users, in-app docs. | Open |
+| UI-18 | + | System area. | Done (page System; the metrics and logs open in the system Grafana) |
 | UI-17 | + | Component activity. | Done (tabs in the edit dialogs of tenants, connectors, roles and alert channels; an activity dialog for pipelines, modules, memberships, API keys, data tables, metadata types and objects). Dashboards live in Grafana and have none; the trail of a connection is in the audit view |
 | UI-20 | + | UI texts exist in English and German. | Done (`i18n.test.ts`: both languages have the same keys and placeholders, every used key exists, and no component contains text that bypasses the translations, checked on the syntax tree). Codes such as run states and messages from the API are English |
 | UI-21 | + | Accessibility. | Open |
@@ -834,7 +835,7 @@ Change against version 1.1: **=** unchanged, **~** wording changed (idea kept), 
 | IAM-11 | + | Break-glass passwords. | Done (process-configured local password policy with explicit account UUID allowlist; invalid restricted settings fail startup; OIDC unaffected. No UI policy editor.) |
 | IAM-14 | + | Former FR-004. | Done (authorization version in the token; changes invalidate sessions) |
 | IAM-15 | + | Former FR-002/FR-027. | Partial (explanation API `AuthorizationResource`; used in the Users page) |
-| AUD-01 | + | Paper-trail requirement (extends NFR-S5). | Partial (every create/update/delete in the management API, connector start/stop/clone/retry, run trigger/cancel/retry, logins, retention deletions, Grafana synchronisation; no permission denials, automatic expiry, deployment or backup events) |
+| AUD-01 | + | Paper-trail requirement (extends NFR-S5). | Partial (every create/update/delete in the management API, connector start/stop/clone/retry, run trigger/cancel/retry, logins, retention deletions, Grafana synchronisation, backups and restores; no permission denials, automatic expiry or deployment events) |
 | AUD-02, AUD-04 | + | | Open (no system-scope data-access auditing; the record is written in the caller's transaction where there is one, but not every action has one, and there is no intent/outcome pair for actions outside the database) |
 | AUD-03 | + | | Partial (time, actor id and name snapshot, address, user agent, action, target type and id, tenant, outcome, source `api`/`system`, correlation id, redacted metadata. Missing: actor type, authentication method and session, target name snapshot and parent, scope, structured before/after, reason) |
 | AUD-05 | + | | Partial (hash chain over all records with `GET /api/internal/v1/audit/verify` and a "Verify chain" action in the UI; PostgreSQL refuses `UPDATE` on `audit_events`. A database superuser can still drop the trigger and rewrite the chain from the tampered record on; an external anchor for the head hash is not built. Records older than the chain are reported as unchained) |
@@ -842,7 +843,12 @@ Change against version 1.1: **=** unchanged, **~** wording changed (idea kept), 
 | AUD-07 | + | | Partial (`GET /api/internal/v1/audit`: time range, actor, action, target, tenant, outcome, full text, paging; CSV/JSON export that is itself audited; UI page `/audit`; no saved filters, no filter by source) |
 | AUD-08 | + | | Done (`audit:read` within a tenant; the installation-wide view needs a platform administrator) |
 | AUD-09, AUD-10 | + | | Open (installation-wide retention days exist, see OPS-07/STR-07; no minimum, no export before deletion, no forwarding) |
-| OPS-01 – OPS-06 | + | System administrator persona. | Open |
+| OPS-01 | + | System administrator persona. | Done with Docker Compose (state, version, replicas and restarts of every component); the Kubernetes reading is written but never ran on a cluster |
+| OPS-02 | + | | Partial (migrations run automatically, the UI shows the version. Not started from the UI on purpose: with Docker Compose the control API would replace itself and nothing could undo a failed upgrade; see `docs/operations/backup-restore.md`) |
+| OPS-03 | + | | Done with Docker Compose (daily schedule, directory or S3 storage, checksums, restore from the UI that keeps the replaced databases, alert when a backup fails or is missed). Kubernetes: prepared, never run; not for the HA overlay |
+| OPS-04 | + | | Partial (linked from the system area, for system administrators) |
+| OPS-05 | + | | Done (`maxUsers`, `maxPipelines`, ingest, executions, retention; only system administrators change them) |
+| OPS-06 | + | | Done (restart policy for every Compose service, Kubernetes by itself; connectors reconnect; module containers are replaced) |
 | OPS-07 | + | Run history grows by one row per record (review 2026-09-27). | Done (`RetentionCleanupService` deletes by age and folds each deleted run into `pipeline_run_hourly_stats` — counts per pipeline/hour/status — first; `GET /api/internal/v1/pipelines/runs/hourly-stats`) |
 | MET-01 – MET-10 | + | New requirements group: a metadata component per device, datapoint, endpoint and location that enriches pipelines (decision of 2026-09-27). | Done (types, templates, as-of versioning, enrich/export node types, `/metadata` UI) |
 | NFR-P1 | ~ | Scoped to multi-node autoscaling Kubernetes with a benchmark. | Open |

@@ -31,6 +31,9 @@ class MembershipResource {
     private val objectMapper = com.dataturntable.json.JsonObjectMappers.create()
 
     @Inject
+    lateinit var limits: com.dataturntable.tenant.TenantLimits
+
+    @Inject
     lateinit var jwt: JsonWebToken
 
     @PersistenceContext
@@ -201,6 +204,7 @@ class MembershipResource {
             return Response.status(409).entity(mapOf("error" to "Root-tenant admins cannot hold sub-tenant memberships")).build()
         }
 
+        limits.userProblem(tenant)?.let { return Response.status(409).entity(mapOf("error" to it)).build() }
         val (validFrom, validUntil) = validity(request)
         val grantedAbilities = authorizationGrantService.normalize(request["abilities"] as? Collection<*>)
         SecurityUtils.notGrantable(currentUser, tenantUuid, role.definedAbilities() + grantedAbilities).takeIf { it.isNotEmpty() }?.let {

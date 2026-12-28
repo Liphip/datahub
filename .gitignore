@@ -18,7 +18,6 @@ frontend/*.config.js
 frontend/*.config.d.ts
 frontend/tsconfig.tsbuildinfo
 !scripts/backup/
-!scripts/backup/backup.sh
 !scripts/backup/restore.sh
 !scripts/dev/
 !scripts/dev/generate-dev-keys.sh

@@ -53,6 +53,9 @@ class PipelineResource {
     }
 
     @Inject
+    lateinit var limits: com.dataturntable.tenant.TenantLimits
+
+    @Inject
     lateinit var pipelineVersions: PipelineVersionService
 
     @Inject
@@ -1026,6 +1029,7 @@ class PipelineResource {
         val tenant = em.find(com.dataturntable.tenant.Tenant::class.java, tenantUuid)
             ?: return Response.status(400).entity(mapOf("error" to "Tenant not found")).build()
 
+        limits.pipelineProblem(tenant)?.let { return Response.status(409).entity(mapOf("error" to it)).build() }
         val graphDefinition = request["graphDefinition"]
         val graphValidationError = validateGraphDefinition(tenantUuid, graphDefinition)
         if (graphValidationError != null) {

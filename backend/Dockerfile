@@ -12,7 +12,8 @@ FROM eclipse-temurin:25.0.4_7-jre-alpine-3.24
 # apk upgrade first: docker-cli's own dependency chain can pull an Alpine package (e.g. libexpat)
 # older than the version already patched in the 3.24 stable repo, which Trivy then flags even
 # though a fix is available — upgrading everything already-installed closes exactly that gap.
-RUN apk upgrade --no-cache && apk add --no-cache docker-cli
+# The PostgreSQL client writes and loads backups; it must be at least as new as the servers.
+RUN apk upgrade --no-cache && apk add --no-cache docker-cli postgresql18-client
 
 WORKDIR /app
 

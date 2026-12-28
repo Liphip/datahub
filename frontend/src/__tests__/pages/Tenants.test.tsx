@@ -5,7 +5,7 @@ import api from '../../services/api';
 
 vi.mock('../../stores/auth', () => ({ useAuthStore: () => ({ user: { superadmin: true }, tenantContexts: [], selectedTenantId: 't1' }) }));
 vi.mock('../../services/api', () => ({ default: {
-  getTenantsRecursive: vi.fn(async () => [{ id: 't1', name: 'Root', quota: { max_users: 100, retentionPipelineRunsDays: 30, ingestRecordsPerMinute: 600 } }]),
+  getTenantsRecursive: vi.fn(async () => [{ id: 't1', name: 'Root', quota: { maxUsers: 100, retentionPipelineRunsDays: 30, ingestRecordsPerMinute: 600 } }]),
   updateTenant: vi.fn(async () => ({})),
 } }));
 
@@ -21,7 +21,7 @@ describe('Tenant quota settings', () => {
     fireEvent.change(screen.getByLabelText('Alert history retention (days)'), { target: { value: '-1' } });
     fireEvent.change(screen.getByLabelText('Ingest records per minute'), { target: { value: '0' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(api.updateTenant).toHaveBeenCalledWith('t1', { name: 'Root', quota: { max_users: 100, ingestRecordsPerMinute: 0, retentionAlertHistoryDays: -1 } }));
+    await waitFor(() => expect(api.updateTenant).toHaveBeenCalledWith('t1', { name: 'Root', quota: { maxUsers: 100, ingestRecordsPerMinute: 0, retentionAlertHistoryDays: -1 } }));
   });
 
   it('keeps edits visible when the server refuses the update', async () => {

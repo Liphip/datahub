@@ -165,7 +165,7 @@ class AuthService {
         val tenant = Tenant().apply {
             name = request.tenantName
             settings = "{}"
-            quota = """{"max_users": 100, "max_pipelines": 50, "max_storage_mb": 10240}"""
+            quota = "{}"
             createdAt = java.time.Instant.now()
             updatedAt = java.time.Instant.now()
         }

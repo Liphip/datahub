@@ -1,9 +1,12 @@
 import axios, { AxiosError, AxiosInstance } from 'axios';
 import type { AuthResponse, User, Tenant, TenantLineageDefaults, TenantLineageDefaultsDiagnostics, TenantLineageDiagnosticsPolicy, CodeModule, ModuleVersion, Pipeline, PipelineRun, PipelineRunLineage, TenantPipelineRun, PipelineRunSummary, TenantRunSummary, AlertChannel, AlertHistory, DataSummaryResponse, DataTableRegistrationResult, Connector, ConnectorImpactSummary, ConnectorInboxItem, ConnectorReferenceSummary, ConnectorStatus, RejectedDelivery, Role, Membership, TenantContext, BrokerCredential, MetadataType, MetadataTemplate, SecretReference, AuthorizationExplanation, ApiKey, AuditChainReport, AuditFilter, AuditNote, AuditPage, DeadLetter, MetadataObjectSummary, MetadataObjectDetail, SaveMetadataMapping,
+  BackupOverview,
+  BackupSchedule,
   ConnectionRequest,
   ExternalConnection,
   GrantedConnections,
   SaveConnectionGrant,
+  SystemStatus,
 } from '../types';
 
 /** Error shape returned by backend endpoints (`{ error, missing }` JSON bodies). */
@@ -1239,6 +1242,30 @@ class ApiService {
 
   async deleteMetadataObject(id: string): Promise<void> {
     await this.client.delete(`/metadata/objects/${id}`);
+  }
+
+  async getSystemStatus(): Promise<SystemStatus> {
+    return (await this.client.get<SystemStatus>('/system/status')).data;
+  }
+
+  async getBackups(): Promise<BackupOverview> {
+    return (await this.client.get<BackupOverview>('/system/backups')).data;
+  }
+
+  async startBackup(): Promise<void> {
+    await this.client.post('/system/backups');
+  }
+
+  async saveBackupSchedule(schedule: BackupSchedule): Promise<void> {
+    await this.client.put('/system/backups/schedule', schedule);
+  }
+
+  async deleteBackup(id: string): Promise<void> {
+    await this.client.delete(`/system/backups/${id}`);
+  }
+
+  async restoreBackup(id: string): Promise<void> {
+    await this.client.post(`/system/backups/${id}/restore`, { confirm: id });
   }
 }
 

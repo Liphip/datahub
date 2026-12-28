@@ -8,19 +8,16 @@ Pipeline-Daten-Datenbank (Messwerte und weitere von Pipelines geschriebene Tabel
 kein eigenes Backup: Es gibt keinen Dateispeicher (STR-08), und Kafka-/Grafana-Zustand laesst sich
 neu aufbauen.
 
-Skripte: `scripts/backup/backup.sh` und `scripts/backup/restore.sh` (zwei `pg_dump`/`pg_restore`-
-Aufrufe). Vollstaendiges Verfahren, Containernamen und Umgebungsvariablen: siehe die Seite
-*Backup and Restore* im Entwicklerbereich.
+Systemadministratoren erstellen, planen und spielen Sicherungen unter **System** ein. Einrichtung des Ziels,
+Wiederherstellung auf einem neuen Server und Aktualisierung: siehe die Seite *Backup and Restore* im Entwicklerbereich.
 
 ## Restore-Drill
 
-1. Beide Dumps in eine frische, isolierte Instanz einspielen.
-2. Flyway-Historie und einige Kerntabellen pruefen (`connectors`, `pipelines`, `tenants`).
-3. Anmelden und eine Pipeline Ende-zu-Ende ausfuehren.
+1. Dieselbe Version auf einem anderen Rechner installieren, mit demselben `CONNECTOR_CONFIG_KEY` und demselben Sicherungsziel.
+2. Die neueste Sicherung unter **System** wiederherstellen.
+3. Anmelden und eine Pipeline Ende-zu-Ende ausführen.
 4. Wiederherstellungsdauer gegen das Recovery-Time-Objective messen und dokumentieren.
 
 ## Status
 
-Fuer die Docker-Compose-Einzelknoten-Topologie durch einen echten Restore-Test verifiziert.
-**Noch nicht** auf Kubernetes (Einzelinstanz oder HA-Overlay) verifiziert — siehe
-Anforderungsspezifikation, Anhang A, NFR-R11.
+Mit Docker Compose verifiziert. **Nicht** auf Kubernetes verifiziert.

@@ -841,3 +841,39 @@ export interface ConnectionRequest {
   requestedBy?: string | null;
   connectionName?: string | null;
 }
+
+export interface SystemComponent {
+  name: string;
+  version: string;
+  state: 'OK' | 'STARTING' | 'DOWN' | 'DONE';
+  detail?: string | null;
+  ready: number;
+  wanted: number;
+  restarts?: number | null;
+}
+
+export interface SystemStatus {
+  version: string;
+  platform: string;
+  components: SystemComponent[];
+  /** Why the components could not be listed. */
+  error?: string | null;
+  monitoringUrl?: string | null;
+  brokerUsers: { enabled: boolean; lastSuccess?: string | null; lastError?: string | null };
+}
+
+export interface BackupSchedule {
+  enabled: boolean;
+  time: string;
+  zone: string;
+  keep: number;
+}
+
+export interface BackupOverview {
+  /** Null when the installation has no destination for backups. */
+  destination?: string | null;
+  schedule: BackupSchedule;
+  activity: { status: 'IDLE' | 'RUNNING' | 'SUCCEEDED' | 'FAILED'; action?: 'backup' | 'restore' | null; backup?: string | null; startedAt?: string | null; finishedAt?: string | null; error?: string | null };
+  items: { id: string; createdAt: string; seconds: number; version: string; scheduled: boolean; size: number; restorable: boolean }[];
+  error?: string | null;
+}

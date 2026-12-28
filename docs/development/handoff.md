@@ -2103,3 +2103,20 @@ password logins per account; the specification promised a limit, but there was n
   limited to `tenants/{tenantId}/` now. Topics entered before stay as they are: check them once in an installation
   that existed before.
 - Verified on the Compose stack: anonymous clients refused, a user created in the UI can sign in about a second later.
+
+### System area (OPS-01 – OPS-06, UI-18)
+
+- `system/BackupService` runs in the control API, one backup or restore at a time in the whole installation
+  (`system_state`, V13). The list comes from the manifests at the destination, not from the database, so a new
+  installation finds the backups of a lost one. `PostgresTools` calls `pg_dump`/`pg_restore`; the image has the client now.
+- A restore loads both databases next to the current ones and then renames. Live on the Compose stack requests failed
+  for about a second. The other services reconnect by themselves.
+- A backup is only restored by a release with the same database structure (`releaseSchema`, from the migrations in the
+  release, not from the database, so that going back after a failed upgrade works).
+- `max_users`, `max_pipelines` and `max_storage_mb` were stored with every tenant and never applied, and tenant
+  administrators could change their own quota. V13 removes the three; `maxUsers` and `maxPipelines` are enforced
+  (`TenantLimits`), and only system administrators change a quota. A sub-tenant has limits of its own, not those of its parent.
+- No Compose service had a restart policy: nothing came back after a crash or a reboot. All have one now.
+- `scripts/backup/backup.sh` is gone. `restore.sh` restores backups of the platform when the control API does not start.
+- S3 as destination was tested against SeaweedFS (`BackupStorageTest`), not from the UI. Large databases were not measured,
+  and nothing ran on a cluster.

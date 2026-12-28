@@ -126,7 +126,8 @@
     "tenant": "Mandant",
     "superadmin": "Superadmin",
     "openMenu": "Menü öffnen",
-    "connections": "Verbindungen"
+    "connections": "Verbindungen",
+    "system": "System"
   },
   "auth": {
     "login": "Anmelden",
@@ -1437,11 +1438,13 @@
     "configureTenantDefaults": "Mandantenweite Standardwerte für Pipeline-Verlaufstriage konfigurieren. Diese dienen als Baseline-Verhalten über Pipelines hinweg.",
     "tuneAdvisoryThresholds": "Empfehlungsschwellenwerte für diesen Mandanten anpassen. Änderungen gelten sofort für Diagnosen in beiden Bereichen: Mandanten und Pipelines.",
     "quotaTitle": "Kontingente und Aufbewahrung",
-    "quotaHelp": "Leer verwendet den Installationsstandard. Eingang: 0 deaktiviert das Limit (pro Instanz und Minute). Aufbewahrung: -1 bewahrt den Verlauf unbegrenzt auf; 0 gibt den gesamten bisherigen Verlauf für die nächste Bereinigung frei. Änderungen gelten nach dem nächsten Pipeline-Abgleich.",
+    "quotaHelp": "Leer verwendet den Installationsstandard. Eingang: 0 deaktiviert das Limit (pro Instanz und Minute). Aufbewahrung: -1 bewahrt den Verlauf unbegrenzt auf; 0 gibt den gesamten bisherigen Verlauf für die nächste Bereinigung frei. Änderungen gelten nach dem nächsten Pipeline-Abgleich. Benutzer und Pipelines: 0 oder leer bedeutet unbegrenzt.",
     "quotaDefault": "Installationsstandard",
     "quotaInvalid": "Geben Sie ganze Zahlen im erlaubten Bereich ein.",
     "quotaSaveFailed": "Mandanteneinstellungen konnten nicht gespeichert werden.",
     "quota": {
+      "maxUsers": "Benutzer",
+      "maxPipelines": "Pipelines",
       "ingestRecordsPerMinute": "Eingehende Datensätze pro Minute",
       "maxConcurrentExecutions": "Gleichzeitige Ausführungen",
       "retentionPipelineRunsDays": "Laufverlauf aufbewahren (Tage)",
@@ -1460,7 +1463,8 @@
     "createFirstTenant": "Ersten Mandanten erstellen",
     "createTenant": "Mandant erstellen",
     "tenantName2": "Mandantenname",
-    "noParentRootTenant": "— kein übergeordneter Mandant (Wurzel) —"
+    "noParentRootTenant": "— kein übergeordneter Mandant (Wurzel) —",
+    "quotaReadOnly": "Nur Systemadministratoren können diese Grenzen ändern."
   },
   "errors": {
     "generic": "Ein Fehler ist aufgetreten",
@@ -1788,5 +1792,48 @@
     "statusGranted": "freigegeben",
     "statusRejected": "abgelehnt",
     "statusWithdrawn": "zurückgezogen"
+  },
+  "system": {
+    "title": "System",
+    "intro": "Zustand und Versionen der Komponenten sowie Sicherungen dieser Installation.",
+    "noPermission": "Nur Systemadministratoren können diese Seite öffnen.",
+    "components": "Komponenten",
+    "component": "Komponente",
+    "monitoring": "Systemüberwachung öffnen",
+    "restarts": "Neustarts",
+    "stateOk": "Läuft",
+    "stateStarting": "Startet",
+    "stateDown": "Gestört",
+    "stateDone": "Abgeschlossen",
+    "versionLine": "Version {{version}} auf {{platform}}",
+    "allFine": "alles läuft",
+    "someDown": "{{count}} gestört",
+    "inventoryFailed": "Die Komponenten konnten nicht ermittelt werden: {{error}}",
+    "brokerFailed": "MQTT-Benutzer konnten nicht an den Broker übertragen werden: {{error}}",
+    "upgradeHint": "Aktualisierungen werden auf dem Server eingespielt, nicht hier. Erstellen Sie vorher eine Sicherung und folgen Sie dem Abschnitt zu Aktualisierungen in der Betriebsdokumentation.",
+    "backups": "Sicherungen",
+    "backupNow": "Jetzt sichern",
+    "noDestination": "Es ist kein Ziel für Sicherungen eingerichtet. Setzen Sie DATATURNTABLE_BACKUP_DIR oder DATATURNTABLE_BACKUP_S3_BUCKET für die Control-API.",
+    "destination": "Ziel: {{destination}}",
+    "destinationFailed": "Das Ziel kann nicht gelesen werden: {{error}}",
+    "backupRunning": "Sicherung {{id}} wird erstellt.",
+    "restoreRunning": "Sicherung {{id}} wird wiederhergestellt. Änderungen, die jetzt gemacht werden, gehen verloren.",
+    "backupFailed": "Sicherung {{id}} ist fehlgeschlagen: {{error}}",
+    "restoreFailed": "Die Wiederherstellung von {{id}} ist fehlgeschlagen, die aktuellen Daten blieben erhalten: {{error}}",
+    "restoreDone": "Sicherung {{id}} wurde am {{time}} wiederhergestellt. Die vorherigen Datenbanken wurden aufbewahrt.",
+    "daily": "Täglich sichern",
+    "time": "Uhrzeit",
+    "zone": "Zeitzone",
+    "keep": "Aufzubewahrende geplante Sicherungen",
+    "noBackups": "Noch keine Sicherungen.",
+    "size": "Größe",
+    "scheduled": "Geplant",
+    "manual": "Manuell",
+    "restore": "Wiederherstellen",
+    "otherStructure": "Von einer Version mit anderer Datenbankstruktur erstellt. Stellen Sie sie mit dieser Version wieder her.",
+    "deleteConfirm": "Sicherung {{id}} löschen?",
+    "restoreTitle": "Sicherung wiederherstellen",
+    "restoreWarning": "Alle Mandanten, Benutzer, Pipelines und gespeicherten Daten gehen auf den Stand dieser Sicherung zurück. Alles, was seitdem entstanden ist, ist nicht mehr sichtbar. Die aktuellen Datenbanken bleiben unter anderem Namen auf dem Server. Die Plattform ist kurz nicht erreichbar.",
+    "restoreConfirm": "Geben Sie zur Bestätigung {{id}} ein"
   }
 }

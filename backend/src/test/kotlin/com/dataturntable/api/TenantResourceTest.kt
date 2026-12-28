@@ -160,7 +160,7 @@ class TenantResourceTest {
         val rootId = root.getString("[0].id")
         val name = root.getString("[0].name")
         given().header("Authorization", "Bearer $token").contentType(ContentType.JSON)
-            .body(mapOf("quota" to "{\"max_users\":100}"))
+            .body(mapOf("quota" to "{\"maxUsers\":100}"))
             .patch("/api/internal/v1/tenants/$rootId").then().statusCode(200)
         val invalid = listOf<Any?>(
             null, mapOf("ingestRecordsPerMinute" to 1), "{", "[]", "null",
@@ -176,7 +176,7 @@ class TenantResourceTest {
                 .patch("/api/internal/v1/tenants/$rootId").then().statusCode(400)
         }
         given().header("Authorization", "Bearer $token").get("/api/internal/v1/tenants/$rootId")
-            .then().statusCode(200).body("name", equalTo(name)).body("quota.max_users", equalTo(100))
+            .then().statusCode(200).body("name", equalTo(name)).body("quota.maxUsers", equalTo(100))
     }
 
     @Test

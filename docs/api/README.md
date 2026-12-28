@@ -131,6 +131,7 @@ Paths relative to the base path. The OpenAPI document lists parameters and bodie
 | Modules | `/modules`, `/modules/{id}`, versions | Immutable versions (MOD-14) |
 | Pipelines | `/pipelines`, `/pipelines/{id}`, `/{id}/run`, `/{id}/runs`, `/runs/summary`, run cancel/retry | Graph validated on save (PIP-17) |
 | Connections | `/connections`, `/connections/types`, `/connections/{id}/test`, `/connections/{id}/grants/{tenantId}` | System administrators only; credentials are never returned (CON-09, CON-10) |
+| System | `/system/status`, `/system/backups`, `/system/backups/schedule`, `/system/backups/{id}`, `/system/backups/{id}/restore` | System administrators only. A backup or restore answers `202` and runs in the background; `activity` in `GET /system/backups` shows the result (OPS-01, OPS-03) |
 | Connections of a tenant | `/connections/granted?tenantId=`, `/connections/requests`, `/connections/requests/{id}/grant`, `/reject`, `/withdraw` | Request with `tenant:manage`, answer as system administrator (CON-11) |
 | Connectors | `/connectors`, `/{id}/connect`, `/{id}/disconnect`, `/{id}/test`, `/{id}/clone`, `/{id}/revisions`, `/{id}/inbox`, `/{id}/inbox/{itemId}/retry`, `/{id}/lease`, `/mqtt/defaults`, `/mqtt/credentials` | Credentials only through `secretRefs` (CON-18); destinations checked (NFR-S9) |
 | Secrets | `/secrets`, `/secrets/{id}/rotate` | Write-only values |
@@ -219,8 +220,8 @@ that are not being edited; send `{ "quota": "{}" }` to remove all overrides. Eve
 an integer fitting a signed 32-bit number. Unknown keys, malformed JSON, strings, fractions, null,
 negative ingest limits and concurrency below 1 return `400` before any tenant state is changed.
 Accepted keys are `ingestRecordsPerMinute`, `maxConcurrentExecutions`,
-`retentionPipelineRunsDays`, `retentionAlertHistoryDays`, and the existing stored provisioning
-fields `max_users`, `max_pipelines`, `max_storage_mb` (nonnegative; these three are not enforced).
+`retentionPipelineRunsDays`, `retentionAlertHistoryDays`, `maxUsers` and `maxPipelines` (0 or missing: unlimited; one
+more answers `409`). Only system administrators change the quota: a different value from anybody else answers `403`.
 Ingest changes take effect after the pipeline directory refresh; retention uses the current quota
 at cleanup time. Retention for readings and per-tenant audit retention remain unimplemented.
 

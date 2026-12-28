@@ -5,6 +5,7 @@ namespace: dataturntable
 
 resources:
   - backend/execution-rbac.yaml
+  - backend/control-rbac.yaml
   - backend/execution-network-policy.yaml
   - storage/secrets.yaml
   - storage/postgres.yaml

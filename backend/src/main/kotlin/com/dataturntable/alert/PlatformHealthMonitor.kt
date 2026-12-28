@@ -52,6 +52,9 @@ class PlatformHealthMonitor {
     lateinit var alertDispatcher: AlertDispatcher
 
     @Inject
+    lateinit var backups: com.dataturntable.system.BackupService
+
+    @Inject
     lateinit var mailer: Mailer
 
     @PersistenceContext
@@ -117,7 +120,7 @@ class PlatformHealthMonitor {
      */
     @Transactional
     fun findings(now: Instant = Instant.now()): List<Finding> =
-        repeatedRunFailures(now) + processingLag(now) + deadLetters(now) + undeliveredAlerts(now) + stuckConnectorWrites()
+        repeatedRunFailures(now) + processingLag(now) + deadLetters(now) + undeliveredAlerts(now) + stuckConnectorWrites() + backupProblem(now)
 
     /**
      * Raises at most one tenant alert and one administrator email per problem per dedupe window.
@@ -344,6 +347,10 @@ class PlatformHealthMonitor {
     }
 
     /** A lakehouse target that keeps refusing batches: the data is safe but does not arrive. */
+    private fun backupProblem(now: Instant): List<Finding> = listOfNotNull(backups.problem(now)?.let { problem ->
+        Finding(check = CHECK_BACKUP, key = "installation", severity = "ERROR", title = "No current backup", message = problem, tenantId = null, tenantName = null, payload = emptyMap())
+    })
+
     private fun stuckConnectorWrites(): List<Finding> = em.createQuery(
         "SELECT c, b FROM ConnectorDeliveryBatch b JOIN Connector c ON c.id = b.connectorId " +
             "WHERE b.openKey IS NOT NULL AND b.attempts >= 5 AND b.lastError IS NOT NULL",
@@ -411,6 +418,7 @@ class PlatformHealthMonitor {
         const val CHECK_DEAD_LETTERS = "dead-letter-records"
         const val CHECK_UNDELIVERED = "undelivered-alerts"
         const val CHECK_CONNECTOR_WRITES = "connector-writes"
+        const val CHECK_BACKUP = "backup"
 
         /** Marks a platform alert, so it is distinguishable from a tenant's ALERT node alerts. */
         const val PREFIX = "platform:"

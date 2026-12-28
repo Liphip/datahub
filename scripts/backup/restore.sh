@@ -1,60 +1,45 @@
 #!/usr/bin/env bash
-# Restores a backup produced by backup.sh into a running docker-compose.dev.yml stack.
+# Restores a backup of the platform when the control API cannot do it itself, for example because
+# it does not start. Otherwise use System > Backups, which keeps the current databases.
 #
-# Usage: ./restore.sh <backup-dir>
+# Usage: ./scripts/backup/restore.sh <backup-dir>
 #
-# This is destructive to the target databases — it is meant for restoring into a
-# freshly started, empty stack (disaster recovery, or a scratch environment for a restore drill),
-# not for merging into a stack with existing data. See docs/operations/backup-restore.md for the
-# full drill procedure including the identity/pipeline/run/data integrity checks to run
-# after this script completes.
+# <backup-dir> holds platform.dump, pipeline-data.dump and manifest.json. From the Compose volume:
+#   docker cp dataturntable-control-api:/data/backups/<id> .
+# This DELETES the current contents of both databases. Stop the backend services first, start the
+# release named in manifest.json ("version") afterwards. See docs/operations/backup-restore.md.
 set -euo pipefail
 
 BACKUP_DIR="${1:?Usage: restore.sh <backup-dir>}"
-if [[ ! -d "${BACKUP_DIR}" ]]; then
-  echo "ERROR: ${BACKUP_DIR} is not a directory" >&2
-  exit 1
-fi
+MANIFEST="${BACKUP_DIR}/manifest.json"
+[[ -f "${MANIFEST}" ]] || { echo "ERROR: ${MANIFEST} is missing: not a complete backup" >&2; exit 1; }
 
-PRIMARY_CONTAINER="${PRIMARY_DB_CONTAINER:-dataturntable-postgres}"
-PRIMARY_DB="${PRIMARY_DB_NAME:-dataturntable}"
-PRIMARY_USER="${PRIMARY_DB_USER:-dataturntable}"
+# value <database> <jq filter>
+value() { jq -r --arg database "$1" ".files[] | select(.database == \$database) | $2" "${MANIFEST}"; }
 
-PIPELINE_CONTAINER="${PIPELINE_DB_CONTAINER:-dataturntable-pipeline-postgres}"
-PIPELINE_DB="${PIPELINE_DB_NAME:-pipeline_data}"
-PIPELINE_USER="${PIPELINE_DB_USER:-pipeline_data}"
+for database in platform pipeline-data; do
+  echo "$(value "${database}" .sha256)  ${BACKUP_DIR}/${database}.dump" | sha256sum -c -
+done
 
-echo "==> Verifying checksums"
-(cd "${BACKUP_DIR}" && sha256sum -c CHECKSUMS.sha256)
+restore() {
+  local label="$1" container="$2" name="$3" user="$4"
+  sql() { docker exec -i "${container}" psql -q -v ON_ERROR_STOP=1 -U "${user}" -d "$1"; }
+  echo "==> Restoring ${name} in ${container}"
+  # Roles own the tables of the tenants but are not part of a dump.
+  value "${label}" '.roles[]' | while read -r role; do
+    [[ "${role}" =~ ^[A-Za-z0-9_-]+$ ]] || { echo "ERROR: unexpected role name" >&2; exit 1; }
+    echo "SELECT 'CREATE ROLE \"${role}\" NOLOGIN' WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${role}') \gexec"
+  done | sql postgres
+  sql postgres <<SQL
+DROP DATABASE IF EXISTS "${name}" WITH (FORCE);
+CREATE DATABASE "${name}" TEMPLATE template0;
+SQL
+  # TimescaleDB must not work on the tables while they are loaded.
+  echo 'CREATE EXTENSION IF NOT EXISTS timescaledb; SELECT timescaledb_pre_restore();' | sql "${name}" >/dev/null
+  docker exec -i "${container}" pg_restore -U "${user}" -d "${name}" --exit-on-error < "${BACKUP_DIR}/${label}.dump"
+  echo 'SELECT timescaledb_post_restore(); ANALYZE;' | sql "${name}" >/dev/null
+}
 
-# NOTE: `pg_restore --clean --if-exists` against a TimescaleDB-enabled database is unsafe — DROP
-# statements for `_timescaledb_catalog` objects run interleaved with the extension's own dependent
-# state, which aborts enough of the restore (30+ ignored errors) that `public` schema table data
-# silently never gets restored even though pg_restore exits 0/warns instead of failing hard. This
-# was caught by actually running a restore drill against real TimescaleDB containers, not assumed.
-# The safe, TimescaleDB-documented pattern instead: drop and recreate an *empty* database (which
-# correctly tears down the extension as a whole via DROP DATABASE, not piecemeal object drops),
-# then restore into that clean database with no --clean flag.
-echo "==> Recreating ${PRIMARY_DB} (empty) on ${PRIMARY_CONTAINER}"
-docker exec "${PRIMARY_CONTAINER}" psql -U "${PRIMARY_USER}" -d postgres \
-  -c "DROP DATABASE IF EXISTS \"${PRIMARY_DB}\";" -c "CREATE DATABASE \"${PRIMARY_DB}\" OWNER \"${PRIMARY_USER}\";"
-docker exec "${PRIMARY_CONTAINER}" psql -U "${PRIMARY_USER}" -d "${PRIMARY_DB}" \
-  -c "CREATE EXTENSION IF NOT EXISTS timescaledb;"
-
-echo "==> Restoring ${PRIMARY_DB} into ${PRIMARY_CONTAINER}"
-docker exec -i "${PRIMARY_CONTAINER}" pg_restore -U "${PRIMARY_USER}" -d "${PRIMARY_DB}" \
-  --no-owner < "${BACKUP_DIR}/primary-${PRIMARY_DB}.dump"
-
-echo "==> Recreating ${PIPELINE_DB} (empty) on ${PIPELINE_CONTAINER}"
-docker exec "${PIPELINE_CONTAINER}" psql -U "${PIPELINE_USER}" -d postgres \
-  -c "DROP DATABASE IF EXISTS \"${PIPELINE_DB}\";" -c "CREATE DATABASE \"${PIPELINE_DB}\" OWNER \"${PIPELINE_USER}\";"
-docker exec "${PIPELINE_CONTAINER}" psql -U "${PIPELINE_USER}" -d "${PIPELINE_DB}" \
-  -c "CREATE EXTENSION IF NOT EXISTS timescaledb;"
-
-echo "==> Restoring ${PIPELINE_DB} into ${PIPELINE_CONTAINER}"
-docker exec -i "${PIPELINE_CONTAINER}" pg_restore -U "${PIPELINE_USER}" -d "${PIPELINE_DB}" \
-  --no-owner < "${BACKUP_DIR}/pipeline-${PIPELINE_DB}.dump"
-
-echo "==> Restore complete. Run the integrity checks in docs/operations/backup-restore.md before"
-echo "    trusting this environment (NFR-017 requires a passing documented integrity check, not"
-echo "    just a script exit code of 0)."
+restore platform "${PRIMARY_DB_CONTAINER:-dataturntable-postgres}" "${PRIMARY_DB_NAME:-dataturntable}" "${PRIMARY_DB_USER:-dataturntable}"
+restore pipeline-data "${PIPELINE_DB_CONTAINER:-dataturntable-pipeline-postgres}" "${PIPELINE_DB_NAME:-pipeline_data}" "${PIPELINE_DB_USER:-pipeline_data}"
+echo "==> Done. Start the backend services and check the tenants and the latest data."

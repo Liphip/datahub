@@ -35,6 +35,7 @@ spec:
             matchLabels:
               app: dataturntable
               component: control-api
+      serviceAccountName: dataturntable-control
       # JWT signing/verification keys for every backend role. Without them no role can
       # verify a token, so the pods start and migrate but never pass /q/health/ready.
       volumes:
@@ -138,6 +139,43 @@ spec:
                 secretKeyRef:
                   name: dataturntable-secrets
                   key: mqtt-admin-password
+                  optional: true
+            # Storage with the S3 interface for backups; without a bucket the system area offers none.
+            - name: DATATURNTABLE_BACKUP_S3_ENDPOINT
+              valueFrom:
+                secretKeyRef:
+                  name: dataturntable-secrets
+                  key: backup-s3-endpoint
+                  optional: true
+            - name: DATATURNTABLE_BACKUP_S3_REGION
+              valueFrom:
+                secretKeyRef:
+                  name: dataturntable-secrets
+                  key: backup-s3-region
+                  optional: true
+            - name: DATATURNTABLE_BACKUP_S3_BUCKET
+              valueFrom:
+                secretKeyRef:
+                  name: dataturntable-secrets
+                  key: backup-s3-bucket
+                  optional: true
+            - name: DATATURNTABLE_BACKUP_S3_PREFIX
+              valueFrom:
+                secretKeyRef:
+                  name: dataturntable-secrets
+                  key: backup-s3-prefix
+                  optional: true
+            - name: DATATURNTABLE_BACKUP_S3_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: dataturntable-secrets
+                  key: backup-s3-access-key-id
+                  optional: true
+            - name: DATATURNTABLE_BACKUP_S3_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: dataturntable-secrets
+                  key: backup-s3-secret-access-key
                   optional: true
             - name: KAFKA_BOOTSTRAP_SERVERS
               value: "kafka:9092"

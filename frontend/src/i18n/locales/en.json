@@ -126,7 +126,8 @@
     "tenant": "Tenant",
     "superadmin": "Superadmin",
     "openMenu": "Open menu",
-    "connections": "Connections"
+    "connections": "Connections",
+    "system": "System"
   },
   "auth": {
     "login": "Login",
@@ -1437,11 +1438,13 @@
     "configureTenantDefaults": "Configure tenant-wide defaults for pipeline lineage triage. These act as baseline behavior across pipelines.",
     "tuneAdvisoryThresholds": "Tune advisory thresholds for this tenant. Changes apply immediately to diagnostics in both Tenants and Pipelines.",
     "quotaTitle": "Quotas and retention",
-    "quotaHelp": "Blank uses the installation default. Ingest: 0 disables the limit (per instance, per minute). Retention: -1 keeps history indefinitely; 0 makes all past history eligible for deletion at the next cleanup. Changes apply within the pipeline refresh interval.",
+    "quotaHelp": "Blank uses the installation default. Ingest: 0 disables the limit (per instance, per minute). Retention: -1 keeps history indefinitely; 0 makes all past history eligible for deletion at the next cleanup. Changes apply within the pipeline refresh interval. Users and pipelines: 0 or blank means unlimited.",
     "quotaDefault": "Installation default",
     "quotaInvalid": "Enter whole numbers within the allowed range.",
     "quotaSaveFailed": "Failed to save tenant settings.",
     "quota": {
+      "maxUsers": "Users",
+      "maxPipelines": "Pipelines",
       "ingestRecordsPerMinute": "Ingest records per minute",
       "maxConcurrentExecutions": "Concurrent executions",
       "retentionPipelineRunsDays": "Run history retention (days)",
@@ -1460,7 +1463,8 @@
     "createFirstTenant": "Create First Tenant",
     "createTenant": "Create Tenant",
     "tenantName2": "Tenant Name",
-    "noParentRootTenant": "— no parent (root tenant) —"
+    "noParentRootTenant": "— no parent (root tenant) —",
+    "quotaReadOnly": "Only system administrators can change these limits."
   },
   "errors": {
     "generic": "An error occurred",
@@ -1788,5 +1792,48 @@
     "statusGranted": "granted",
     "statusRejected": "rejected",
     "statusWithdrawn": "withdrawn"
+  },
+  "system": {
+    "title": "System",
+    "intro": "State and versions of the components, and backups of this installation.",
+    "noPermission": "Only system administrators can open this page.",
+    "components": "Components",
+    "component": "Component",
+    "monitoring": "Open system monitoring",
+    "restarts": "Restarts",
+    "stateOk": "Running",
+    "stateStarting": "Starting",
+    "stateDown": "Not working",
+    "stateDone": "Finished",
+    "versionLine": "Version {{version}} on {{platform}}",
+    "allFine": "everything is running",
+    "someDown": "{{count}} not working",
+    "inventoryFailed": "The components could not be listed: {{error}}",
+    "brokerFailed": "MQTT users could not be transferred to the broker: {{error}}",
+    "upgradeHint": "Upgrades are installed on the server, not here. Create a backup first and follow the section on upgrades in the operations documentation.",
+    "backups": "Backups",
+    "backupNow": "Back up now",
+    "noDestination": "No destination for backups is configured. Set DATATURNTABLE_BACKUP_DIR or DATATURNTABLE_BACKUP_S3_BUCKET for the control API.",
+    "destination": "Destination: {{destination}}",
+    "destinationFailed": "The destination cannot be read: {{error}}",
+    "backupRunning": "Backup {{id}} is being created.",
+    "restoreRunning": "Backup {{id}} is being restored. Changes made now will be lost.",
+    "backupFailed": "Backup {{id}} failed: {{error}}",
+    "restoreFailed": "Restoring {{id}} failed, the current data was kept: {{error}}",
+    "restoreDone": "Backup {{id}} was restored on {{time}}. The previous databases were kept.",
+    "daily": "Back up daily",
+    "time": "Time",
+    "zone": "Time zone",
+    "keep": "Scheduled backups to keep",
+    "noBackups": "No backups yet.",
+    "size": "Size",
+    "scheduled": "Scheduled",
+    "manual": "Manual",
+    "restore": "Restore",
+    "otherStructure": "Made by a version with another database structure. Restore it with that version.",
+    "deleteConfirm": "Delete backup {{id}}?",
+    "restoreTitle": "Restore backup",
+    "restoreWarning": "All tenants, users, pipelines and stored data go back to the state of this backup. Everything created since then is no longer visible. The current databases are kept on the server under another name. The platform is briefly unavailable.",
+    "restoreConfirm": "Type {{id}} to confirm"
   }
 }

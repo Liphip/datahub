@@ -771,7 +771,7 @@ class TenantResource {
             this.name = name
             this.parent = parent
             this.settings = "{}"
-            this.quota = """{"max_users": 100, "max_pipelines": 50, "max_storage_mb": 10240}"""
+            this.quota = "{}"
             this.createdAt = java.time.Instant.now()
             this.updatedAt = java.time.Instant.now()
         }
@@ -825,7 +825,7 @@ class TenantResource {
         val minimums = mapOf(
             "ingestRecordsPerMinute" to 0, "maxConcurrentExecutions" to 1,
             "retentionPipelineRunsDays" to -1, "retentionAlertHistoryDays" to -1,
-            "max_users" to 0, "max_pipelines" to 0, "max_storage_mb" to 0
+            "maxUsers" to 0, "maxPipelines" to 0
         )
         tree.fields().forEachRemaining { (key, number) ->
             val minimum = minimums[key] ?: throw IllegalArgumentException("Unknown quota key: $key")
@@ -862,6 +862,10 @@ class TenantResource {
                     return Response.status(400).entity(mapOf("error" to e.message)).build()
                 }
             } else null
+            // Limits are set by system administrators (OPS-05); the form of a tenant administrator sends them unchanged.
+            if (quota != null && !user.isSuperAdmin() && objectMapper.readTree(quota) != objectMapper.readTree(tenant.quota?.ifBlank { null } ?: "{}")) {
+                return Response.status(403).entity(mapOf("error" to "Only system administrators change the limits of a tenant")).build()
+            }
             request["name"]?.let { tenant.name = it as String }
             request["settings"]?.let { tenant.settings = it as String }
             quota?.let { tenant.quota = it }

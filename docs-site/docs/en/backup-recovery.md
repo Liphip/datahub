@@ -7,19 +7,16 @@ pipelines, connectors, secrets, metadata objects, audit events) and the pipeline
 (readings and other tables pipelines write to). Nothing else needs a separate backup: there is no
 file store (STR-08), and Kafka/Grafana state can be rebuilt.
 
-Scripts: `scripts/backup/backup.sh` and `scripts/backup/restore.sh` (two `pg_dump`/`pg_restore`
-calls). Full procedure, container names and environment overrides: see the developer section's
-*Backup and Restore* page.
+System administrators create, schedule and restore backups under **System**. How to set up the destination, restore on a
+new server and upgrade: see the *Backup and Restore* page in the developer section.
 
 ## Recovery drill
 
-1. Restore both dumps into a fresh, isolated instance.
-2. Confirm Flyway's schema history and a few key tables (`connectors`, `pipelines`, `tenants`).
+1. Install the same release on another machine, with the same `CONNECTOR_CONFIG_KEY` and backup destination.
+2. Restore the latest backup under **System**.
 3. Log in and run one pipeline end to end.
 4. Measure the restore time against your recovery time objective and record it.
 
 ## Status
 
-Verified for the single-node Docker Compose topology by an actual restore drill. **Not yet**
-verified on Kubernetes (single-instance or the HA overlay) — see the requirements specification,
-Appendix A, NFR-R11.
+Verified with Docker Compose. **Not** verified on Kubernetes.

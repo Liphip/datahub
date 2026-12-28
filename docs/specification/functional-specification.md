@@ -1423,7 +1423,7 @@ The system area of the UI (UI-18) is available to holders of system-scope permis
 | Function | Description | Requirement |
 | -------- | ----------- | ----------- |
 | Health and versions | State, version and scaling of every bundled component | OPS-01 |
-| Upgrades | Start and follow upgrades; migrations run automatically; built-in role template changes shown and audited | OPS-02, IAM-07 |
+| Upgrades | Version in the UI, the upgrade itself on the server (see `docs/operations/backup-restore.md`); migrations run automatically; built-in role template changes shown and audited | OPS-02, IAM-07 |
 | Backups | Schedules and restores to the configured backup destination | OPS-03 |
 | System monitoring | Embedded system Grafana (Prometheus, Loki); no tenant payloads | OPS-04 |
 | Tenants and quotas | Create tenants, set quotas | OPS-05 |

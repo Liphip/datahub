@@ -29,7 +29,7 @@ export default function Tenants() {
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
-  const quotaFields = ['ingestRecordsPerMinute', 'maxConcurrentExecutions', 'retentionPipelineRunsDays', 'retentionAlertHistoryDays'] as const;
+  const quotaFields = ['maxUsers', 'maxPipelines', 'ingestRecordsPerMinute', 'maxConcurrentExecutions', 'retentionPipelineRunsDays', 'retentionAlertHistoryDays'] as const;
   const [quotaValues, setQuotaValues] = useState<Record<string, string>>({});
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedTenantIds, setExpandedTenantIds] = useState<Record<string, boolean>>({});
@@ -484,9 +484,9 @@ export default function Tenants() {
                   autoFocus
                 />
               </div>
-              <fieldset className="mb-4 space-y-3">
+              <fieldset className="mb-4 space-y-3" disabled={!user?.superadmin}>
                 <legend className="font-medium">{t('tenants.quotaTitle')}</legend>
-                <p className="text-sm text-gray-600">{t('tenants.quotaHelp')}</p>
+                <p className="text-sm text-gray-600">{t('tenants.quotaHelp')}{!user?.superadmin && ` ${t('tenants.quotaReadOnly')}`}</p>
                 {quotaFields.map(key => (
                   <label key={key} className="block text-sm">
                     {t(`tenants.quota.${key}`)}

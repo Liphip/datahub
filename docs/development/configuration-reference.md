@@ -118,6 +118,9 @@ development only; set explicit credentials in every other deployment.
 | `MQTT_INTEGRATED_WEBSOCKET_URL` | `ws://localhost:9001` | MQTT over WebSocket (UI default) |
 | `MQTT_INTEGRATED_TENANT_TOPIC_PREFIX` | `tenants/{tenantId}` | Below this prefix tenant administrators choose the topics of broker users themselves; others need a system administrator (CON-12) |
 | `DATATURNTABLE_MQTT_ADMIN_USERNAME`, `DATATURNTABLE_MQTT_ADMIN_PASSWORD` | `dataturntable-admin`, empty | Account with which the control API manages the users of the bundled Mosquitto. Empty password: users are not transferred. The broker container needs the same values as `MQTT_ADMIN_USERNAME` and `MQTT_ADMIN_PASSWORD` |
+| `DATATURNTABLE_BACKUP_DIR` | empty; Compose: `/data/backups` | Directory for backups at the control API. Has precedence over S3 (OPS-03) |
+| `DATATURNTABLE_BACKUP_S3_BUCKET`, `_ENDPOINT`, `_REGION`, `_PREFIX`, `_ACCESS_KEY_ID`, `_SECRET_ACCESS_KEY` | empty | Storage with the S3 interface for backups. Without a directory or bucket there are no backups |
+| `DATATURNTABLE_BACKUP_TOOLS_DIR` | empty (`PATH`) | Where `pg_dump` and `pg_restore` are. They must be at least as new as the PostgreSQL servers |
 
 ## Profiles
 

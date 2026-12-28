@@ -21,6 +21,7 @@ interface NavItem {
   href: string;
   exact?: boolean;
   adminOnly?: boolean;
+  superadminOnly?: boolean;
   /** Shown only to users with this ability. */
   ability?: string;
   icon: React.ReactNode;
@@ -151,6 +152,18 @@ const navItems: NavItem[] = [
     icon: (
       <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round">
         <path d="M3 21h18M9 8h1M9 12h1M9 16h1M14 8h1M14 12h1M14 16h1M5 21V5a2 2 0 012-2h10a2 2 0 012 2v16" />
+      </svg>
+    ),
+  },
+  {
+    key: 'nav.system',
+    href: '/system',
+    superadminOnly: true,
+    icon: (
+      <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round">
+        <rect x="3" y="4" width="18" height="7" rx="1.5" />
+        <rect x="3" y="13" width="18" height="7" rx="1.5" />
+        <path d="M7 7.5h.01M7 16.5h.01M11 7.5h6M11 16.5h6" />
       </svg>
     ),
   },
@@ -370,7 +383,7 @@ export default function Layout({ children }: LayoutProps) {
     user?.superadmin || user?.abilities?.includes('*') || user?.abilities?.includes('tenant:manage')
   );
   const hasAbility = (ability: string) => Boolean(user?.superadmin || user?.abilities?.includes('*') || user?.abilities?.includes(ability));
-  const visibleNav = navItems.filter((item) => (!item.adminOnly || canManageTenants) && (!item.ability || hasAbility(item.ability)));
+  const visibleNav = navItems.filter((item) => (!item.adminOnly || canManageTenants) && (!item.superadminOnly || user?.superadmin) && (!item.ability || hasAbility(item.ability)));
 
   /**
    * Implements `useEffect` for this source unit.
