@@ -91,6 +91,17 @@ const navItems: NavItem[] = [
     ),
   },
   {
+    key: 'nav.dashboards',
+    href: '/dashboards',
+    ability: 'data:read',
+    icon: (
+      <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round">
+        <path d="M3 3v18h18" />
+        <path d="M7 15l4-5 3 3 5-7" />
+      </svg>
+    ),
+  },
+  {
     key: 'nav.metadata',
     href: '/metadata',
     icon: (

@@ -85,6 +85,17 @@ class GrafanaSyncService {
         )
     }
 
+    /** Memberships that started or ended between [from] and [to] join or leave the organisation in Grafana. */
+    @Transactional
+    fun queueBoundaries(from: Instant, to: Instant) = em.createQuery(
+        "SELECT m FROM Membership m WHERE (m.validFrom > :from AND m.validFrom <= :to) OR (m.validUntil > :from AND m.validUntil <= :to)", Membership::class.java
+    ).setParameter("from", from).setParameter("to", to).resultList.forEach(::queueMembershipSync)
+
+    /** Failed changes are tried again; Grafana may only have been starting. */
+    @Transactional
+    fun retryFailed(before: Instant): Int = em.createQuery("UPDATE GrafanaSyncState g SET g.syncStatus = :pending WHERE g.syncStatus = :failed AND g.updatedAt < :before")
+        .setParameter("pending", GrafanaSyncStatus.PENDING).setParameter("failed", GrafanaSyncStatus.FAILED).setParameter("before", before).executeUpdate()
+
     @Transactional
     /**
      * Implements `queueTenantSync` for this source unit.
@@ -327,9 +338,8 @@ class GrafanaSyncService {
         val user = membership.authUser
         val tenant = membership.tenant
         return mapOf(
-            // Independent Grafana sessions cannot enforce interval boundaries yet (IAM-09).
-            // Do not provision a persistent external grant from a bounded platform membership.
-            "deleted" to (membership.validFrom != null || membership.validUntil != null),
+            // Carried over again when the membership starts or ends, see queueBoundaries.
+            "deleted" to (membership.validFrom?.isAfter(Instant.now()) == true || membership.validUntil?.isAfter(Instant.now()) == false),
             "membershipId" to membership.id?.toString(),
             "tenantId" to tenant?.id?.toString(),
             "tenantName" to tenant?.name,
@@ -354,9 +364,10 @@ class GrafanaSyncService {
             append(membership.role?.abilities ?: "")
         }.lowercase()
 
+        // Never "Admin" for a tenant: it could add data sources to anything Grafana can reach.
         return when {
-            roleName.contains("tenant admin") || roleName.contains("tenantadmin") -> "Admin"
-            "tenant:manage" in abilities || "user:write" in abilities -> "Admin"
+            roleName.contains("tenant admin") || roleName.contains("tenantadmin") -> "Editor"
+            "*" in abilities || "tenant:manage" in abilities || "user:write" in abilities -> "Editor"
             "module:write" in abilities || "pipeline:write" in abilities || "data:write" in abilities -> "Editor"
             else -> "Viewer"
         }

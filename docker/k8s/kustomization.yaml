@@ -21,6 +21,13 @@ resources:
   - monitoring/grafana.yaml
   - monitoring/infra-metrics.yaml
 
+configMapGenerator:
+  - name: dashboard-grafana-plugin
+    files:
+      - monitoring/grafana-plugin/plugin.json
+      - monitoring/grafana-plugin/module.js
+      - monitoring/grafana-plugin/logo.svg
+
 labels:
   - pairs:
       app: dataturntable

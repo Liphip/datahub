@@ -767,7 +767,7 @@ Change against version 1.1: **=** unchanged, **~** wording changed (idea kept), 
 | EXP-01 – EXP-03 | = | | Done |
 | EXP-04 | = | | Partial (UDP output in connector runtime) |
 | EXP-05 | ~ | Hot tier plus third-party lakehouses through connectors (decision of 2026-12-28). | Done |
-| EXP-06 | ~ | SimpleJSON endpoint replaced by permission-checked query API and Grafana data source; own Iceberg catalog dropped (2026-12-28). | Partial (query API; no Grafana data source) |
+| EXP-06 | ~ | SimpleJSON endpoint replaced by permission-checked query API and Grafana data source; own Iceberg catalog dropped (2026-12-28). | Done (query API and Grafana data source, see INT-01) |
 | EXP-07, EXP-08 | = | | Done |
 | EXP-09 | + | "Send as is" (2026-09-28). | Done (§14a example, `Energy14aExampleTest`) |
 | CON-01 | ~ | File split into FILE, FTP/FTPS, SFTP and EMAIL (IMAP) pull inputs. | Done |
@@ -805,13 +805,14 @@ Change against version 1.1: **=** unchanged, **~** wording changed (idea kept), 
 | UI-10 | = | | Done (theme switch in the sidebar) |
 | UI-11 | ~ | Moved to MVP (implemented). | Done |
 | UI-12 – UI-14 | = | | Done |
-| UI-15, UI-16, UI-19 | + | Single UI, Grafana for users, in-app docs. | Open |
+| UI-15, UI-19 | + | Single UI, in-app docs. | Open (UI-15: both Grafanas are part of the UI session, the documentation is not) |
+| UI-16 | + | Grafana for users. | Done with Docker Compose (page Dashboards; one organisation per tenant, set up automatically). Kubernetes: prepared, never run |
 | UI-18 | + | System area. | Done (page System; the metrics and logs open in the system Grafana) |
 | UI-17 | + | Component activity. | Done (tabs in the edit dialogs of tenants, connectors, roles and alert channels; an activity dialog for pipelines, modules, memberships, API keys, data tables, metadata types and objects). Dashboards live in Grafana and have none; the trail of a connection is in the audit view |
 | UI-20 | + | UI texts exist in English and German. | Done (`i18n.test.ts`: both languages have the same keys and placeholders, every used key exists, and no component contains text that bypasses the translations, checked on the syntax tree). Codes such as run states and messages from the API are English |
 | UI-21 | + | Accessibility. | Open |
 | API-01, API-02 | ~ | API-02 names the data API path. | Done |
-| API-03 | ~ | Browser session via cookie for reverse-proxy authentication. | Done (HttpOnly cookie with a custom-header CSRF check and sliding renewal up to 12 hours; bearer tokens and API keys for machine clients; other components are not behind this session, see IAM-09) |
+| API-03 | ~ | Browser session via cookie for reverse-proxy authentication. | Done (HttpOnly cookie with a custom-header CSRF check and sliding renewal up to 12 hours; bearer tokens and API keys for machine clients; the bundled Grafanas use the same session, see IAM-09) |
 | API-04, API-05 | ~ | Expiry added. | Done (ingest keys for exact pipelines and connectors; management keys acting as service accounts with explicit scopes, at most those of the creator) |
 | API-06 | ~ | Contract generated and linted in CI. | Done |
 | API-10 | + | Former FR-028. | Done |
@@ -829,7 +830,8 @@ Change against version 1.1: **=** unchanged, **~** wording changed (idea kept), 
 | IAM-01, IAM-02 | + | Persona and permission model; exact-token matching (former FR-001). | Partial (one naming style, exact-token evaluation; roles editable per tenant) |
 | IAM-05 | + | Role templates. | Partial (Viewer, Editor and Tenant Admin of a new tenant are marked built-in, cannot be edited or deleted, and can be inspected, cloned and disabled; a disabled role grants nothing and cannot be assigned. Roles of tenants created before this stay editable. The system-scope templates — System Operator, Config Auditor, Cross-Tenant Data Analyst — do not exist, see TEN-05) |
 | IAM-08 | + | No granting beyond one's own permissions. | Partial (enforced for roles, clones, memberships and API keys; the last platform administrator is not protected from removal) |
-| IAM-06, IAM-07, IAM-09, IAM-12, IAM-13 | + | Scopes, time-bounded assignments, auth proxy, sessions. | Open |
+| IAM-06, IAM-07, IAM-12, IAM-13 | + | Scopes, time-bounded assignments, sessions. | Open |
+| IAM-09 | + | One login for all components. | Partial (both Grafanas through the reverse proxy and the platform session; the documentation site and Prometheus are not behind it. Kubernetes: ingress annotations prepared, never run) |
 | IAM-10 | + | External identities. | Partial (one OIDC provider through process configuration; administrator-managed issuer/subject links in Users; no runtime provider editor, claim mapping or JIT provisioning) |
 | IAM-03, IAM-04 | + | Scoped, time-bounded assignments. | Partial (tenant membership validity bounds, API/UI editor, per-request expiry enforcement and authorization explanations; system grants, multiple assignment schedules and common component sessions remain open) |
 | IAM-11 | + | Break-glass passwords. | Done (process-configured local password policy with explicit account UUID allowlist; invalid restricted settings fail startup; OIDC unaffected. No UI policy editor.) |
@@ -906,7 +908,7 @@ Change against version 1.1: **=** unchanged, **~** wording changed (idea kept), 
 | DAT-10 | + | Model-artifact exception to STR-08 (owner request 2026-09-28). | Done |
 | DAT-08 | = | | Open |
 | DAT-09 | + | Tenant offboarding and GDPR erasure. | Open |
-| INT-01 | ~ | SimpleJSON endpoint replaced by a permission-checked Grafana data source. | Open |
+| INT-01 | ~ | SimpleJSON endpoint replaced by a permission-checked Grafana data source. | Done (`GrafanaDataResource`, plugin `dataturntable-datasource`: tables, calculations per interval, series per label, filters, variables; permissions are checked for every query) |
 | INT-02 | = | | Open |
 | INT-03 | = | | Partial (MQTT v3.1.1 client only) |
 | INT-04, INT-05 | = | | Done |

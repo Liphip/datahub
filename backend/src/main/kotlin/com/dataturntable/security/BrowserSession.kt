@@ -66,8 +66,9 @@ class BrowserSession {
             return builder.entity(auth.copy(token = null)).header("Set-Cookie", cookie(token, uri, forwardedProto))
         }
 
+        /** The path covers the bundled components, for which the reverse proxy asks about the session (IAM-09). */
         fun cookie(token: String, uri: UriInfo, forwardedProto: String?, maxAge: Long = TOKEN_SECONDS): String =
-            "$COOKIE=$token; Path=/api; HttpOnly; SameSite=Strict; Max-Age=$maxAge" + secure(uri, forwardedProto)
+            "$COOKIE=$token; Path=/; HttpOnly; SameSite=Strict; Max-Age=$maxAge" + secure(uri, forwardedProto)
 
         /** `; Secure` when the browser came over HTTPS, also when TLS ends at the reverse proxy. */
         fun secure(uri: UriInfo, forwardedProto: String?): String =

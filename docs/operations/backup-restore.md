@@ -19,7 +19,8 @@ machine. Use S3 storage elsewhere, or copy the volume elsewhere.
 Then switch on the daily backup under System. Only scheduled backups are removed when there are more than the number to
 keep; manual ones stay until they are deleted. A failed or missed scheduled backup is a platform health alert (ALT-13).
 
-**Keep `CONNECTOR_CONFIG_KEY` somewhere else.** Stored credentials are encrypted with it and it is not in the backup.
+**Keep a copy of the encryption key somewhere else.** Stored credentials are encrypted with it and it is not in the backup:
+with Docker Compose `secrets/dev-keys/connector-config.key`, otherwise `CONNECTOR_CONFIG_KEY`.
 Without it a restored installation cannot use them.
 
 ## Restore
@@ -41,7 +42,7 @@ DROP DATABASE "dataturntable_before_20261228t174622z";
 To go back to one instead, stop the backend services, rename the databases and allow connections again
 (`ALTER DATABASE … WITH ALLOW_CONNECTIONS true`).
 
-**On a new server:** install the same release with the same `CONNECTOR_CONFIG_KEY`, give it the same destination, create
+**On a new server:** install the same release with the same encryption key, give it the same destination, create
 the first administrator, and restore. The accounts are those of the backup afterwards.
 
 **When the control API does not start:** `scripts/backup/restore.sh <backup-dir>` does the same from the shell of the

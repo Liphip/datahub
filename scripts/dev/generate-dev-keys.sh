@@ -18,6 +18,14 @@ set -euo pipefail
 KEY_DIR="${KEY_DIR:-./secrets/dev-keys}"
 KEY_BITS="${KEY_BITS:-2048}"
 
+# Encrypts stored credentials of connectors and connections. Never replaced, not even with FORCE=1:
+# without it they are lost. Keep a copy of it apart from the backups.
+if [ ! -s "${KEY_DIR}/connector-config.key" ]; then
+  mkdir -p "${KEY_DIR}"
+  (umask 077; head -c 32 /dev/urandom | base64 > "${KEY_DIR}/connector-config.key")
+  echo "==> Wrote the key for stored credentials to ${KEY_DIR}/connector-config.key. Keep a copy of it."
+fi
+
 if [ -f "${KEY_DIR}/signing.pem" ] && [ -f "${KEY_DIR}/public.pem" ] && [ "${FORCE:-0}" != "1" ]; then
   echo "==> Keys already present in ${KEY_DIR}; nothing to do."
   echo "    Set FORCE=1 to regenerate (this invalidates all issued tokens)."

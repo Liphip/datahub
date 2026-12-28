@@ -269,13 +269,8 @@ dataturntable:
       # leave the target unconfigured.
       admin-user: ${DATATURNTABLE_GRAFANA_DASHBOARD_ADMIN_USER:}
       admin-password: ${DATATURNTABLE_GRAFANA_DASHBOARD_ADMIN_PASSWORD:}
-      datasource:
-        host: ${DATATURNTABLE_GRAFANA_DASHBOARD_DATASOURCE_HOST:}
-        port: ${DATATURNTABLE_GRAFANA_DASHBOARD_DATASOURCE_PORT:5432}
-        database: ${DATATURNTABLE_GRAFANA_DASHBOARD_DATASOURCE_DATABASE:}
-        user: ${DATATURNTABLE_GRAFANA_DASHBOARD_DATASOURCE_USER:}
-        password: ${DATATURNTABLE_GRAFANA_DASHBOARD_DATASOURCE_PASSWORD:}
-        ssl-mode: ${DATATURNTABLE_GRAFANA_DASHBOARD_DATASOURCE_SSL_MODE:disable}
+      # Where this Grafana reaches the public API, which answers the queries of its data source.
+      data-url: ${DATATURNTABLE_GRAFANA_DASHBOARD_DATA_URL:http://public-api:8080}
     monitoring:
       enabled: ${DATATURNTABLE_GRAFANA_MONITORING_ENABLED:false}
       base-url: ${DATATURNTABLE_GRAFANA_MONITORING_BASE_URL:http://grafana:3000}

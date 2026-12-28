@@ -36,4 +36,11 @@ class EncryptionUtilsTest {
         val tampered = cipher.dropLast(1) + if (cipher.last() == 'A') "B" else "A"
         assertThrows(IllegalArgumentException::class.java) { EncryptionUtils.decrypt(tampered) }
     }
+
+    @Test
+    fun `production is recognised among several profiles`() {
+        org.junit.jupiter.api.Assertions.assertTrue(EncryptionUtils.isProduction("prod,control-api"))
+        org.junit.jupiter.api.Assertions.assertFalse(EncryptionUtils.isProduction("control-api"))
+        org.junit.jupiter.api.Assertions.assertFalse(EncryptionUtils.isProduction(null))
+    }
 }

@@ -129,7 +129,6 @@ export default function Data() {
 
   const tenantId = selectedTenantId || user?.tenantId || tenantContexts[0]?.tenantId;
 
-  const [activeTab, setActiveTab] = useState<'tables' | 'grafana'>('tables');
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
   const [error, setError] = useState('');
 
@@ -404,8 +403,6 @@ export default function Data() {
     );
   }
 
-  const grafanaUrl = (window as { GRAFANA_URL?: string }).GRAFANA_URL || '/dashboard';
-  const tableSchema = `tenant_${tenantId.replace(/-/g, '_')}`;
 
   return (
     <div className="px-4 py-6 sm:px-0">
@@ -419,25 +416,8 @@ export default function Data() {
         <h1 className="text-2xl font-bold text-slate-900">{t('data.title')}</h1>
       </div>
 
-      {/* Tab switcher */}
-      <div className="mb-6 flex space-x-2">
-        {(['tables', 'grafana'] as const).map((tab) => (
-          <button
-            key={tab}
-            onClick={() => setActiveTab(tab)}
-            className={`px-4 py-2 rounded-lg text-sm font-medium capitalize ${
-              activeTab === tab ? 'bg-primary-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-            }`}
-          >
-            {tab === 'tables' ? t('data.tabTables') : 'Grafana'}
-          </button>
-        ))}
-      </div>
-
       {error && <div className="mb-4 rounded-sm border border-red-200 bg-red-50 px-4 py-3 text-red-700">{error}</div>}
 
-      {/* Tables tab */}
-      {activeTab === 'tables' && (
         <div>
           {/* SDK snippet callout */}
           <div className="mb-4 rounded-sm border border-slate-200 bg-slate-50">
@@ -767,49 +747,7 @@ rows = dt.input_data  # list of dicts from the upstream node`}</pre>
             </div>
           )}
         </div>
-      )}
 
-      {/* Grafana tab */}
-      {activeTab === 'grafana' && (
-        <div className="space-y-4">
-          <div className="rounded-sm border border-blue-200 bg-blue-50 px-4 py-4">
-            <h2 className="text-base font-semibold text-blue-900 mb-2">{t('data.grafanaDataExplorer')}</h2>
-            <p className="text-sm text-blue-800 mb-3">
-              {t('data.useThePostgresqlDatasourceInGrafana')}
-            </p>
-            <div className="rounded-sm bg-white border border-blue-200 px-3 py-2 flex items-center justify-between gap-2 mb-3">
-              <code className="text-sm font-mono text-slate-800">{tableSchema}.{'<table_name>'}</code>
-              <button
-                onClick={() => navigator.clipboard.writeText(tableSchema).then(() => showToast(t('data.copiedSchema'), 'success'))}
-                className="text-xs text-blue-700 hover:text-blue-900"
-              >
-                {t('data.copySchema')}
-              </button>
-            </div>
-            <p className="text-xs text-blue-700">
-              {t('data.exampleTheTableSensorReadingsIsAccessible', { tableSchema })}
-            </p>
-          </div>
-
-          <div className="rounded-sm border border-slate-200 bg-slate-50 px-4 py-3">
-            <p className="text-sm text-slate-700 mb-2">
-              {t('data.grafanaIsAvailableAt')}{' '}<a href={grafanaUrl} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline font-mono">{grafanaUrl}</a>
-            </p>
-            <p className="text-xs text-slate-500">
-              {t('data.ifGrafanaRequiresAuthenticationUse')}
-            </p>
-          </div>
-
-          <div className="rounded-sm border border-slate-200 overflow-hidden" style={{ height: 600 }}>
-            <iframe
-              src={grafanaUrl}
-              className="w-full h-full"
-              title="Grafana"
-              sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
-            />
-          </div>
-        </div>
-      )}
     </div>
   );
 }

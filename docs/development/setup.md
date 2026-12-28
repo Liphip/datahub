@@ -20,7 +20,7 @@ Main components: Quarkus 3.39, Kotlin 2.4, PostgreSQL 18 with TimescaleDB 2.30 (
 ## Full stack with Docker Compose
 
 ```bash
-./scripts/dev/generate-dev-keys.sh                 # throwaway JWT keys in secrets/dev-keys/ (git-ignored)
+./scripts/dev/generate-dev-keys.sh                 # keys for tokens and stored credentials in secrets/dev-keys/ (git-ignored)
 docker compose -f docker/docker-compose.dev.yml up -d
 ```
 
@@ -47,8 +47,8 @@ redundant (NFR-R8).
 | Kafka | localhost:9092 |
 | MQTT (bundled Mosquitto) | localhost:1883, WebSocket 9001; needs a broker user (UI: Connectors) |
 | Prometheus | http://localhost:9090 |
-| Monitoring Grafana | http://localhost:3001, http://monitoring.localhost, http://localhost/monitoring (`admin/admin`, development only) |
-| Dashboard Grafana | http://localhost:3003, http://dashboard.localhost, http://localhost/dashboard (`admin/admin`, development only) |
+| System monitoring (Grafana) | http://localhost/monitoring/, for system administrators of the platform |
+| Dashboards (Grafana) | In the UI under Dashboards, or http://localhost/dashboard/. Both use the session of the platform; there is no separate login |
 | Documentation site | http://localhost:3002, http://docs.localhost, http://localhost/docs |
 | Loki API | http://localhost:3100 |
 

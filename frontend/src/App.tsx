@@ -75,6 +75,7 @@ const Alerts = lazy(() => import('./pages/Alerts'));
 const Metadata = lazy(() => import('./pages/Metadata'));
 const ApiKeys = lazy(() => import('./pages/ApiKeys'));
 const Connections = lazy(() => import('./pages/Connections'));
+const Dashboards = lazy(() => import('./pages/Dashboards'));
 const System = lazy(() => import('./pages/System'));
 const Audit = lazy(() => import('./pages/Audit'));
 const Data = lazy(() => import('./pages/Data'));
@@ -187,6 +188,7 @@ function App() {
                   <Route path="/pipelines/:id/runs/:runId" element={<RunDetail />} />
                   <Route path="/connectors" element={<Connectors />} />
                   <Route path="/connections" element={<Connections />} />
+                  <Route path="/dashboards" element={<Dashboards />} />
                   <Route path="/system" element={<System />} />
                   <Route path="/tenants" element={<Tenants />} />
                   <Route path="/users" element={<Users />} />

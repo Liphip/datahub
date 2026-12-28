@@ -38,13 +38,6 @@ spec:
                 name: dataturntable-public-api
                 port:
                   number: 8080
-          - path: /dashboard
-            pathType: Prefix
-            backend:
-              service:
-                name: dashboard-grafana
-                port:
-                  number: 3000
           - path: /
             pathType: Prefix
             backend:
@@ -59,26 +52,6 @@ spec:
                 name: dataturntable-public-api
                 port:
                   number: 8080
-    - host: monitoring.dataturntable.example.com
-      http:
-        paths:
-          - path: /
-            pathType: Prefix
-            backend:
-              service:
-                name: monitoring-grafana
-                port:
-                  number: 3000
-    - host: dashboard.dataturntable.example.com
-      http:
-        paths:
-          - path: /
-            pathType: Prefix
-            backend:
-              service:
-                name: dashboard-grafana
-                port:
-                  number: 3000
     - host: docs.dataturntable.example.com
       http:
         paths:
@@ -94,3 +67,53 @@ spec:
   #   - hosts:
   #       - dataturntable.example.com
   #     secretName: dataturntable-tls
+---
+# One sign-in (IAM-09): the platform names the user to Grafana.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: dashboard-grafana
+  labels:
+    app: dataturntable
+  annotations:
+    kubernetes.io/ingress.class: nginx
+    nginx.ingress.kubernetes.io/auth-url: "http://dataturntable-control-api.dataturntable.svc.cluster.local:8080/api/internal/v1/components/dashboard/access"
+    nginx.ingress.kubernetes.io/auth-signin: "https://$host/login"
+    nginx.ingress.kubernetes.io/auth-response-headers: "X-Component-User"
+spec:
+  rules:
+    - host: dataturntable.example.com
+      http:
+        paths:
+          - path: /dashboard
+            pathType: Prefix
+            backend:
+              service:
+                name: dashboard-grafana
+                port:
+                  number: 3000
+---
+# One sign-in (IAM-09): the platform names the user to Grafana.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: monitoring-grafana
+  labels:
+    app: dataturntable
+  annotations:
+    kubernetes.io/ingress.class: nginx
+    nginx.ingress.kubernetes.io/auth-url: "http://dataturntable-control-api.dataturntable.svc.cluster.local:8080/api/internal/v1/components/monitoring/access"
+    nginx.ingress.kubernetes.io/auth-signin: "https://$host/login"
+    nginx.ingress.kubernetes.io/auth-response-headers: "X-Component-User"
+spec:
+  rules:
+    - host: dataturntable.example.com
+      http:
+        paths:
+          - path: /monitoring
+            pathType: Prefix
+            backend:
+              service:
+                name: monitoring-grafana
+                port:
+                  number: 3000

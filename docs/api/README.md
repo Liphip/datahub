@@ -139,6 +139,8 @@ Paths relative to the base path. The OpenAPI document lists parameters and bodie
 | Metadata | `/metadata/types`, `/metadata/objects`, `/metadata/objects/upsert`, `/metadata/objects/import`, `/metadata/resolve`, `/metadata/templates/{key}/install` | As-of versioning (MET) |
 | Dead letters | `/events/dlq`, `/events/dlq/{id}/retry` | PIP-13 |
 | Executions | `/executions`, `/executions/{id}`, `/executions/{id}/cancel` | Submit, read and cancel a module execution |
+| Components behind the login | `/components/{dashboard\|monitoring}/access` (asked by the reverse proxy), `/components/dashboard?tenantId=` (address of the tenant's dashboards) | Members of a tenant; monitoring: platform administrators |
+| Grafana data source | `/api/grafana/v1/{tenantId}/tables`, `.../query` (public API, not under this prefix) | Dashboard Grafana only, with the tenant's token and the name of the signed-in user, whose permissions are checked |
 | Grafana sync | `/grafana/sync-states`, `/grafana/reconcile`, `/grafana/apply-pending` | Platform administrators |
 | Data (`/api/v1`) | `/data/{tenantId}/query`, tables | Tenant-scoped (`data:read`, `data:write`) |
 | Alerts (`/api/v1`) | `/alerts/channels`, `/alerts/channels/{id}`, `/alerts/history` | Channels use secret references (ALT-12) |
@@ -278,8 +280,6 @@ The passage of time is checked against the database membership on each request, 
 on a scheduled job or token refresh. Direct user grants and platform administration are separate.
 
 Users → Access validity edits membership dates in the browser's local timezone and sends UTC
-instants. Clearing a field removes that boundary. This covers tenant memberships; time-bounded
-system grants and propagation of expiry to independently authenticated embedded components still
-require the unfinished common-session/identity work. Bounded memberships therefore do not provision
-persistent Grafana organization access; changing an existing membership to bounded queues removal
-of that external grant through the existing synchronization worker.
+instants. Clearing a field removes that boundary. This covers tenant memberships;
+time-bounded system grants are not built. In Grafana a bounded membership exists only while it is
+valid: the synchronization adds and removes it at its boundaries.

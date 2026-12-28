@@ -8,7 +8,10 @@ metadata:
 spec:
   podSelector:
     matchLabels:
-      app: dataturntable-execution
+      # kustomization.yaml sets `app` in every selector to `dataturntable`; without `component` this
+      # policy would cut off the whole platform. The labels come from KubernetesJobExecutionBackend.
+      app: dataturntable
+      component: module-execution
   policyTypes:
     - Ingress
     - Egress

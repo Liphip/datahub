@@ -89,6 +89,8 @@ spec:
               value: "true"
             - name: DATATURNTABLE_GRAFANA_DASHBOARD_BASE_URL
               value: "http://dashboard-grafana:3000"
+            - name: DATATURNTABLE_GRAFANA_DASHBOARD_DATA_URL
+              value: "http://dataturntable-public-api:8080"
             - name: DATATURNTABLE_GRAFANA_DASHBOARD_ADMIN_USER
               valueFrom:
                 secretKeyRef:
@@ -101,22 +103,6 @@ spec:
                   name: dataturntable-secrets
                   key: grafana-dashboard-admin-password
                   optional: true
-            - name: DATATURNTABLE_GRAFANA_DASHBOARD_DATASOURCE_HOST
-              value: pipeline-postgresql
-            - name: DATATURNTABLE_GRAFANA_DASHBOARD_DATASOURCE_PORT
-              value: "5432"
-            - name: DATATURNTABLE_GRAFANA_DASHBOARD_DATASOURCE_DATABASE
-              value: pipeline_data
-            - name: DATATURNTABLE_GRAFANA_DASHBOARD_DATASOURCE_USER
-              valueFrom:
-                secretKeyRef:
-                  name: pipeline-db-credentials
-                  key: username
-            - name: DATATURNTABLE_GRAFANA_DASHBOARD_DATASOURCE_PASSWORD
-              valueFrom:
-                secretKeyRef:
-                  name: pipeline-db-credentials
-                  key: password
             - name: DATATURNTABLE_GRAFANA_MONITORING_ENABLED
               value: "true"
             - name: DATATURNTABLE_GRAFANA_MONITORING_BASE_URL
@@ -184,6 +170,8 @@ spec:
             # satisfy them. See docker/k8s/storage/secrets.yaml for how to populate it.
             - name: DATATURNTABLE_JWT_PUBLIC_KEY_LOCATION
               value: "file:///keys/public.pem"
+            - name: CONNECTOR_CONFIG_KEY_FILE
+              value: "/keys/connector-config.key"
             - name: DATATURNTABLE_JWT_SIGNING_KEY_LOCATION
               value: "file:///keys/signing.pem"
           volumeMounts:
@@ -355,6 +343,8 @@ spec:
             # satisfy them. See docker/k8s/storage/secrets.yaml for how to populate it.
             - name: DATATURNTABLE_JWT_PUBLIC_KEY_LOCATION
               value: "file:///keys/public.pem"
+            - name: CONNECTOR_CONFIG_KEY_FILE
+              value: "/keys/connector-config.key"
             - name: DATATURNTABLE_JWT_SIGNING_KEY_LOCATION
               value: "file:///keys/signing.pem"
           volumeMounts:
@@ -532,6 +522,8 @@ spec:
             # satisfy them. See docker/k8s/storage/secrets.yaml for how to populate it.
             - name: DATATURNTABLE_JWT_PUBLIC_KEY_LOCATION
               value: "file:///keys/public.pem"
+            - name: CONNECTOR_CONFIG_KEY_FILE
+              value: "/keys/connector-config.key"
             - name: DATATURNTABLE_JWT_SIGNING_KEY_LOCATION
               value: "file:///keys/signing.pem"
           resources:
@@ -717,6 +709,8 @@ spec:
             # satisfy them. See docker/k8s/storage/secrets.yaml for how to populate it.
             - name: DATATURNTABLE_JWT_PUBLIC_KEY_LOCATION
               value: "file:///keys/public.pem"
+            - name: CONNECTOR_CONFIG_KEY_FILE
+              value: "/keys/connector-config.key"
             - name: DATATURNTABLE_JWT_SIGNING_KEY_LOCATION
               value: "file:///keys/signing.pem"
           volumeMounts:

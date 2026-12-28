@@ -1,0 +1,15 @@
+{
+  "$schema": "https://raw.githubusercontent.com/grafana/grafana/main/docs/sources/developers/plugins/plugin.schema.json",
+  "type": "datasource",
+  "name": "DataTurntable",
+  "id": "dataturntable-datasource",
+  "metrics": true,
+  "info": {
+    "description": "Queries the tables of a tenant with the permissions of the signed-in user.",
+    "author": { "name": "DataTurntable" },
+    "logos": { "small": "logo.svg", "large": "logo.svg" },
+    "version": "1.0.0",
+    "updated": "2026-12-28"
+  },
+  "dependencies": { "grafanaDependency": ">=12.0.0", "plugins": [] }
+}

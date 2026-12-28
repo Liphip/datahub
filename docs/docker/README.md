@@ -57,7 +57,7 @@ kubectl apply -k docker/k8s-ha     # HA overlay (install the operators first, se
 
 Before applying:
 - Populate `docker/k8s/storage/secrets.yaml` (database credentials) and the
-  `dataturntable-jwt-keys` Secret (keys `signing.pem`, `public.pem`); both ship empty. Every
+  `dataturntable-jwt-keys` Secret (keys `signing.pem`, `public.pem`, `connector-config.key`); both ship empty. Every
   backend workload mounts the JWT keys read-only at `/keys`.
 - Set `CONNECTOR_CONFIG_KEY` and, if connectors must reach internal systems,
   `DATATURNTABLE_CONNECTORS_ALLOWED_NETWORKS` ([configuration reference](../development/configuration-reference.md)).

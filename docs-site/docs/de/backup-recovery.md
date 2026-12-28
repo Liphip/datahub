@@ -13,7 +13,7 @@ Wiederherstellung auf einem neuen Server und Aktualisierung: siehe die Seite *Ba
 
 ## Restore-Drill
 
-1. Dieselbe Version auf einem anderen Rechner installieren, mit demselben `CONNECTOR_CONFIG_KEY` und demselben Sicherungsziel.
+1. Dieselbe Version auf einem anderen Rechner installieren, mit demselben Schlüssel (`connector-config.key`) und demselben Sicherungsziel.
 2. Die neueste Sicherung unter **System** wiederherstellen.
 3. Anmelden und eine Pipeline Ende-zu-Ende ausführen.
 4. Wiederherstellungsdauer gegen das Recovery-Time-Objective messen und dokumentieren.

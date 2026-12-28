@@ -127,7 +127,8 @@
     "superadmin": "Superadmin",
     "openMenu": "Open menu",
     "connections": "Connections",
-    "system": "System"
+    "system": "System",
+    "dashboards": "Dashboards"
   },
   "auth": {
     "login": "Login",
@@ -1164,15 +1165,7 @@
     "timeTimestamptzDeviceIdTextValueFloat": "time (TIMESTAMPTZ), device_id (TEXT), value (FLOAT), tags (JSONB)",
     "timeSeriesTablesAlwaysUseThisSchema": "Time-series tables always use this schema. Data is partitioned by time.",
     "columns": "Columns",
-    "addColumn": "+ Add column",
-    "grafanaDataExplorer": "Grafana Data Explorer",
-    "useThePostgresqlDatasourceInGrafana": "Use the PostgreSQL datasource in Grafana to query your data tables directly. Tenant data lives in a dedicated schema and tables are addressed as:",
-    "copiedSchema": "Copied schema",
-    "copySchema": "Copy schema",
-    "exampleTheTableSensorReadingsIsAccessible": "Example: the table sensor_readings is accessible as {{tableSchema}}.sensor_readings.",
-    "grafanaIsAvailableAt": "Grafana is available at:",
-    "ifGrafanaRequiresAuthenticationUse": "If Grafana requires authentication, use the credentials provided by your platform administrator.",
-    "tabTables": "Tables"
+    "addColumn": "+ Add column"
   },
   "alerts": {
     "title": "Alerts",
@@ -1624,7 +1617,7 @@
   },
   "membershipValidity": {
     "title": "Access validity",
-    "help": "Times use your local timezone. Blank means no boundary. The start is inclusive; the end is exclusive. Saving changes revokes existing tokens. Time-bounded memberships do not grant Grafana organization access until shared-session enforcement is available.",
+    "help": "Times use your local timezone. Blank means no boundary. The start is inclusive; the end is exclusive. Saving changes revokes existing tokens.",
     "from": "Valid from",
     "until": "Valid until",
     "invalid": "The end must be after the start.",
@@ -1835,5 +1828,11 @@
     "restoreTitle": "Restore backup",
     "restoreWarning": "All tenants, users, pipelines and stored data go back to the state of this backup. Everything created since then is no longer visible. The current databases are kept on the server under another name. The platform is briefly unavailable.",
     "restoreConfirm": "Type {{id}} to confirm"
+  },
+  "dashboards": {
+    "title": "Dashboards",
+    "intro": "Build dashboards from the tables of this tenant. Everybody sees only the data they may read.",
+    "newTab": "Open in a new tab",
+    "notReady": "The dashboards of this tenant are not set up yet. This takes less than a minute after a tenant was created. If it does not change, ask a system administrator whether Grafana is running."
   }
 }

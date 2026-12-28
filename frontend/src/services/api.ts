@@ -1244,6 +1244,10 @@ class ApiService {
     await this.client.delete(`/metadata/objects/${id}`);
   }
 
+  async getDashboardUrl(tenantId: string): Promise<string | null> {
+    return (await this.client.get<{ url: string | null }>('/components/dashboard', { params: { tenantId } })).data.url;
+  }
+
   async getSystemStatus(): Promise<SystemStatus> {
     return (await this.client.get<SystemStatus>('/system/status')).data;
   }

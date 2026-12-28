@@ -22,7 +22,7 @@ defaults are convenient, not production secrets. Update this page in the same ch
 | `DATATURNTABLE_MAX_LOGIN_FAILURES`, `DATATURNTABLE_LOGIN_FAILURE_WINDOW_SECONDS` | `10`, `900` | `dataturntable.auth.*` | Wrong passwords per account before password login is refused for the window; `0` switches the limit off |
 | `DATATURNTABLE_JWT_SIGNING_KEY_LOCATION` | none | PKCS#8 private key for issuing tokens. Required; the backend does not start without it (NFR-S7, NFR-S11). Development: `scripts/dev/generate-dev-keys.sh` |
 | `DATATURNTABLE_JWT_PUBLIC_KEY_LOCATION` | none | Matching SPKI public key for verifying tokens. Required |
-| `CONNECTOR_CONFIG_KEY` | none | Base64 of exactly 32 bytes; AES key for connector configurations and secrets at rest. Required with the `prod` profile (startup fails without it); without it outside `prod`, values are stored unencrypted |
+| `CONNECTOR_CONFIG_KEY`, or a file named by `CONNECTOR_CONFIG_KEY_FILE` | none; Compose: `/keys/connector-config.key` | Base64 of exactly 32 bytes; AES key for connector configurations and secrets at rest. Required with the `prod` profile, also in a list such as `prod,control-api`. Without it outside `prod`, values are stored unencrypted and a warning is logged. Values stored before a key was set stay readable and are encrypted when they are saved again. Keep a copy: a backup does not contain it |
 | `DATATURNTABLE_CONNECTORS_ALLOWED_NETWORKS` | empty | Comma-separated CIDR list of internal networks connectors may reach, e.g. `10.20.0.0/16,192.168.5.0/24`. Empty: loopback, private, link-local and multicast destinations are refused; cloud metadata endpoints are refused always (NFR-S9) |
 | `DATATURNTABLE_REQUIRE_CONNECTIONS` | `false` | `true`: tenants can create connectors only on connections that a system administrator granted them (CON-09). Existing connectors with settings of their own keep running |
 
@@ -96,7 +96,7 @@ All categories default to `-1` (keep indefinitely) until an installation opts in
 | `DATATURNTABLE_GRAFANA_DASHBOARD_BASE_URL` | `http://dashboard-grafana:3000` | Admin API base URL |
 | `DATATURNTABLE_GRAFANA_MONITORING_BASE_URL` | `http://grafana:3000` | Admin API base URL |
 | `DATATURNTABLE_GRAFANA_{DASHBOARD,MONITORING}_ADMIN_USER`, `..._ADMIN_PASSWORD` | none | Required when enabled; no default credentials |
-| `DATATURNTABLE_GRAFANA_DASHBOARD_DATASOURCE_{HOST,PORT,DATABASE,USER,PASSWORD,SSL_MODE}` | port `5432`, SSL `disable` | Pipeline-data database provisioned as tenant data sources |
+| `DATATURNTABLE_GRAFANA_DASHBOARD_DATA_URL` | `http://public-api:8080` | Where the dashboard Grafana reaches the public API. Its data source queries there with the name of the signed-in user (INT-01) |
 
 The Compose stack starts both Grafana instances with `admin/admin`. That is for local
 development only; set explicit credentials in every other deployment.

@@ -2120,3 +2120,23 @@ password logins per account; the specification promised a limit, but there was n
 - `scripts/backup/backup.sh` is gone. `restore.sh` restores backups of the platform when the control API does not start.
 - S3 as destination was tested against SeaweedFS (`BackupStorageTest`), not from the UI. Large databases were not measured,
   and nothing ran on a cluster.
+
+### Grafana (INT-01, UI-16, IAM-09)
+
+- **Security hole closed:** the data source of every tenant logged in to the pipeline database with the shared account,
+  which with Docker Compose is a superuser. Whoever could edit a panel could read the tables of all tenants. The data
+  source `dataturntable-datasource` replaces it. It has no database login; `GrafanaDataResource` checks the permissions of
+  the user for every query. `GrafanaSyncJob` replaces the old data sources at the first start.
+- The plugin has no build step: `docker/k8s/monitoring/grafana-plugin/module.js` is what Grafana loads. Compose mounts the
+  directory, Kustomize makes a ConfigMap of it. It is unsigned and allowed by name.
+- Grafana trusts the header `X-Component-User`. Only the reverse proxy may reach it: never publish its port again.
+- Until now nobody but `admin` could sign in to Grafana (users were created with a random password nobody knew), the
+  synchronisation ran only when called by hand, and adding a user to an organisation always failed (wrong field name).
+- `POST /api/v1/data/{tenantId}/insert` never worked on PostgreSQL (type of `tenant_id`). Fixed.
+- Stored credentials were not encrypted with Docker Compose, and on Kubernetes the check for the missing key did not
+  recognise the profile `prod,control-api`. The key is a file now (`generate-dev-keys.sh` creates it).
+- Kubernetes: Kustomize had turned the network policy for modules into one that cuts off the whole platform, and the
+  labels it selects were on the job instead of the pod, so modules had network access. Both corrected, not run on a cluster.
+- Open: dashboards built by hand are only in Grafana's database, which is not part of the backups.
+- **Existing installations:** run `scripts/dev/generate-dev-keys.sh` once more (it keeps existing keys) and save
+  `secrets/dev-keys/connector-config.key` outside the backups.

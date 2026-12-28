@@ -38,7 +38,7 @@ class BrowserSessionTest {
         assertNull(response.jsonPath().getString("token"))
         assertEquals("admin@example.com", response.jsonPath().getString("user.email"))
         val header = response.header("Set-Cookie")
-        listOf("dt_session=", "HttpOnly", "SameSite=Strict", "Path=/api").forEach { assertTrue(it in header, "$it missing in $header") }
+        listOf("dt_session=", "HttpOnly", "SameSite=Strict", "Path=/;").forEach { assertTrue(it in header, "$it missing in $header") }
         assertFalse("Secure" in header)
         assertTrue("; Secure" in login(proto = "https").header("Set-Cookie"))
 

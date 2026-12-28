@@ -7,6 +7,7 @@ import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 import java.security.SecureRandom
 import jakarta.enterprise.inject.spi.DeploymentException
+import org.jboss.logging.Logger
 
 /**
  * Defines the object `EncryptionUtils`, the contract implemented by this source unit.
@@ -21,10 +22,10 @@ object EncryptionUtils {
      * Retrieves or enumerates the requested state.
      */
     private fun getKey(): ByteArray? {
-        val raw = System.getenv("CONNECTOR_CONFIG_KEY") ?: System.getProperty("connector.config.key")
+        val raw = System.getenv("CONNECTOR_CONFIG_KEY")?.takeIf { it.isNotBlank() } ?: System.getProperty("connector.config.key") ?: keyFromFile
         if (raw == null || raw.isBlank()) {
             if (isProductionProfile()) {
-                throw DeploymentException("CONNECTOR_CONFIG_KEY is required in production")
+                throw DeploymentException("CONNECTOR_CONFIG_KEY or CONNECTOR_CONFIG_KEY_FILE is required in production")
             }
             return null
         }
@@ -46,8 +47,18 @@ object EncryptionUtils {
     }
 
     private fun isProductionProfile(): Boolean =
-        System.getProperty("quarkus.profile") == "prod" ||
-            System.getenv("QUARKUS_PROFILE") == "prod"
+        isProduction(System.getProperty("quarkus.profile")) || isProduction(System.getenv("QUARKUS_PROFILE"))
+
+    /** Several profiles can be active at once, as in `prod,control-api`. */
+    internal fun isProduction(profiles: String?): Boolean = profiles.orEmpty().split(',').any { it.trim() == "prod" }
+
+    /** Read once: a key that appears later would leave earlier values readable only without it. */
+    private val keyFromFile: String? by lazy {
+        val file = System.getenv("CONNECTOR_CONFIG_KEY_FILE")?.takeIf { it.isNotBlank() }?.let { java.io.File(it) }
+        val key = file?.takeIf { it.isFile }?.readText()?.trim()
+        if (key.isNullOrBlank()) Logger.getLogger(EncryptionUtils::class.java).warn("Credentials are stored UNENCRYPTED: set CONNECTOR_CONFIG_KEY or CONNECTOR_CONFIG_KEY_FILE. With Docker Compose, run scripts/dev/generate-dev-keys.sh and restart")
+        key
+    }
 
     /**
      * Implements `encrypt` for this source unit.

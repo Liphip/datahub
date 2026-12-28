@@ -17,18 +17,8 @@ class GrafanaInstanceConfig(
     private val dashboardAdminUser: Optional<String>,
     @ConfigProperty(name = "dataturntable.grafana.dashboard.admin-password", defaultValue = "")
     private val dashboardAdminPassword: Optional<String>,
-    @ConfigProperty(name = "dataturntable.grafana.dashboard.datasource.host", defaultValue = "")
-    private val dashboardDatasourceHost: Optional<String>,
-    @ConfigProperty(name = "dataturntable.grafana.dashboard.datasource.port", defaultValue = "5432")
-    private val dashboardDatasourcePort: Int,
-    @ConfigProperty(name = "dataturntable.grafana.dashboard.datasource.database", defaultValue = "")
-    private val dashboardDatasourceDatabase: Optional<String>,
-    @ConfigProperty(name = "dataturntable.grafana.dashboard.datasource.user", defaultValue = "")
-    private val dashboardDatasourceUser: Optional<String>,
-    @ConfigProperty(name = "dataturntable.grafana.dashboard.datasource.password", defaultValue = "")
-    private val dashboardDatasourcePassword: Optional<String>,
-    @ConfigProperty(name = "dataturntable.grafana.dashboard.datasource.ssl-mode", defaultValue = "disable")
-    private val dashboardDatasourceSslMode: String,
+    @ConfigProperty(name = "dataturntable.grafana.dashboard.data-url", defaultValue = "http://public-api:8080")
+    private val dashboardDataUrl: String,
     @ConfigProperty(name = "dataturntable.grafana.monitoring.enabled", defaultValue = "false")
     private val monitoringEnabled: Boolean,
     @ConfigProperty(name = "dataturntable.grafana.monitoring.base-url", defaultValue = "")
@@ -47,31 +37,14 @@ class GrafanaInstanceConfig(
         val baseUrl: String,
         val adminUser: String,
         val adminPassword: String,
-        val datasource: DatasourceTarget? = null,
+        /** Where this Grafana reaches the service that answers queries (INT-01). */
+        val dataUrl: String? = null,
     ) {
         /**
          * Evaluates the named capability or state predicate.
          */
         fun isConfigured(): Boolean =
             enabled && baseUrl.isNotBlank() && adminUser.isNotBlank() && adminPassword.isNotBlank()
-    }
-
-    /**
-     * Defines the class `DatasourceTarget`, the contract implemented by this source unit.
-     */
-    data class DatasourceTarget(
-        val host: String,
-        val port: Int,
-        val database: String,
-        val user: String,
-        val password: String,
-        val sslMode: String,
-    ) {
-        /**
-         * Evaluates the named capability or state predicate.
-         */
-        fun isConfigured(): Boolean =
-            host.isNotBlank() && port > 0 && database.isNotBlank() && user.isNotBlank() && password.isNotBlank()
     }
 
     /**
@@ -84,14 +57,7 @@ class GrafanaInstanceConfig(
                 dashboardBaseUrl.trimEnd('/'),
                 dashboardAdminUser.orElse(""),
                 dashboardAdminPassword.orElse(""),
-                DatasourceTarget(
-                    dashboardDatasourceHost.orElse(""),
-                    dashboardDatasourcePort,
-                    dashboardDatasourceDatabase.orElse(""),
-                    dashboardDatasourceUser.orElse(""),
-                    dashboardDatasourcePassword.orElse(""),
-                    dashboardDatasourceSslMode
-                ).takeIf { it.isConfigured() }
+                dashboardDataUrl.trimEnd('/')
             )
             GrafanaTargetInstance.MONITORING -> Target(
                 monitoringEnabled,

@@ -634,7 +634,7 @@ class DataResource {
                 val numericValue = formatValue(value)
                 if (numericValue == null) statement.setNull(3, Types.DOUBLE) else statement.setDouble(3, numericValue)
                 if (isH2(connection)) statement.setString(4, tags) else statement.setObject(4, tags, Types.OTHER)
-                statement.setObject(5, tenantId)
+                statement.setObject(5, UUID.fromString(tenantId))
                 statement.executeUpdate()
             }
         }

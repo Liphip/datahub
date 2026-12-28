@@ -26,6 +26,7 @@ class RuntimeRoleFilter : ContainerRequestFilter {
         val allowed = when {
             path.startsWith("api/internal/") -> runtimeRoleConfig.isControlApi()
             path.startsWith("api/ingest/") -> runtimeRoleConfig.isIngestEdge()
+            path.startsWith("api/grafana/") -> runtimeRoleConfig.isPublicApi()
             path.startsWith("api/v") -> runtimeRoleConfig.isPublicApi()
             else -> true
         }

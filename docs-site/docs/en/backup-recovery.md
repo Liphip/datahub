@@ -12,7 +12,7 @@ new server and upgrade: see the *Backup and Restore* page in the developer secti
 
 ## Recovery drill
 
-1. Install the same release on another machine, with the same `CONNECTOR_CONFIG_KEY` and backup destination.
+1. Install the same release on another machine, with the same encryption key (`connector-config.key`) and backup destination.
 2. Restore the latest backup under **System**.
 3. Log in and run one pipeline end to end.
 4. Measure the restore time against your recovery time objective and record it.

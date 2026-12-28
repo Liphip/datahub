@@ -307,7 +307,7 @@ jobs:
           DATATURNTABLE_IT_DB_URL: jdbc:postgresql://localhost:5432/dataturntable
           DATATURNTABLE_IT_DB_USER: dataturntable
           DATATURNTABLE_IT_DB_PASSWORD: dataturntable-ci
-        run: mvn --batch-mode test -Dtest=PostgresMigrationBehaviorTest,BackupRestoreTest -Dquarkus.test.profile=postgres-it
+        run: mvn --batch-mode test -Dtest=PostgresMigrationBehaviorTest,BackupRestoreTest,GrafanaDataResourceTest -Dquarkus.test.profile=postgres-it
       - name: Verify critical production tables and the STR-08 regression guard
         env:
           PGHOST: localhost

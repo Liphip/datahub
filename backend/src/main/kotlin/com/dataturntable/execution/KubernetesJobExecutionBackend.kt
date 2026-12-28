@@ -123,10 +123,12 @@ class KubernetesJobExecutionBackend : ExecutionBackend {
             "securityContext" to mapOf("runAsNonRoot" to true, "runAsUser" to 1000, "runAsGroup" to 1000, "seccompProfile" to mapOf("type" to "RuntimeDefault")),
             "containers" to listOf(container)
         )
+        // The network policy selects the pods by these labels, so they belong on the pod, not only on the job.
+        val labels = mapOf("app" to "dataturntable", "component" to "module-execution", "executionId" to request.executionId.toString(), "tenantId" to request.tenantId.toString())
         return mapOf(
             "apiVersion" to "batch/v1", "kind" to "Job",
-            "metadata" to mapOf("name" to name, "labels" to mapOf("app" to "dataturntable-execution", "executionId" to request.executionId.toString(), "tenantId" to request.tenantId.toString())),
-            "spec" to mapOf("ttlSecondsAfterFinished" to 300, "activeDeadlineSeconds" to limits.timeoutSeconds, "template" to mapOf("spec" to podSpec))
+            "metadata" to mapOf("name" to name, "labels" to labels),
+            "spec" to mapOf("ttlSecondsAfterFinished" to 300, "activeDeadlineSeconds" to limits.timeoutSeconds, "template" to mapOf("metadata" to mapOf("labels" to labels), "spec" to podSpec))
         )
     }
 }

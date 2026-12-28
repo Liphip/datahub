@@ -830,7 +830,7 @@ Roles, their permissions and assignments are defined per installation (IAM-02); 
 
 **Machine clients:** JWT Bearer tokens or API keys (hashed at rest, explicit ability set, optional expiry, plaintext shown once).
 
-*Implementation note:* the UI and the API use the session cookie; Grafana, the documentation and other components are not behind the login yet. Single sessions cannot be listed or revoked; changing the password, the role assignments or the activation ends all sessions of a user.
+*Implementation note:* the UI, the API and both Grafana instances use the session cookie; the documentation and Prometheus are not behind the login. Single sessions cannot be listed or revoked; changing the password, the role assignments or the activation ends all sessions of a user.
 
 ---
 
@@ -933,7 +933,7 @@ Rate limiting is planned for V2 (API-09); the default will be 100 requests per m
 /data                      — Data explorer and charts
 /catalog                   — Data catalog (tables, schemas, snapshots, lineage)        [target]
 /sql                       — SQL workspace                                             [target]
-/dashboards                — Embedded Grafana (tenant dashboards)                      [target]
+/dashboards                — Embedded Grafana (tenant dashboards)
 /alerts                    — Alert channels and history
 /tenants, /users           — Tenants, members, role assignments
 /audit                     — Audit trail search, export; dead letters (platform admin)
@@ -984,7 +984,7 @@ Users of every level build their own dashboards in the bundled Grafana, embedded
 - Data access goes through a bundled data source plugin that queries the platform's query API with the logged-in user's identity, so dashboards obey the same fine-grained, time-bounded permissions (INT-01).
 - A second Grafana instance holds system monitoring (Prometheus, Loki), visible only to holders of `system.monitoring:read` (OPS-04).
 
-*Implementation note:* tenant data sources currently connect with one shared database user separated only by `searchPath`, and Grafana users have separate passwords.
+*Implementation note:* the plugin (`docker/k8s/monitoring/grafana-plugin`) sends every query through Grafana's server, which adds the tenant's token and the name of the user; the public API checks the permission of that user for every query. Members of a tenant are at most editors in Grafana: administrators could add data sources to anything Grafana can reach. Grafana's own alerting is off; alerts are rules of the platform.
 
 ### 12.7 Data Visualisation (Built-in)
 
@@ -1356,9 +1356,7 @@ Target: a single Helm chart installs the platform with its bundled components an
 | ------- | ---- | -------- |
 | Reverse proxy | 80 | HTTP |
 | Frontend (direct) | 3000 | HTTP |
-| Monitoring Grafana (direct) | 3001 | HTTP |
 | Docs (direct) | 3002 | HTTP |
-| Dashboard Grafana (direct) | 3003 | HTTP |
 | PostgreSQL / TimescaleDB | 5432 – 5435 | TCP |
 | Kafka | 9092 | TCP |
 | MQTT | 1883 | TCP |

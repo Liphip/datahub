@@ -127,7 +127,8 @@
     "superadmin": "Superadmin",
     "openMenu": "Menü öffnen",
     "connections": "Verbindungen",
-    "system": "System"
+    "system": "System",
+    "dashboards": "Dashboards"
   },
   "auth": {
     "login": "Anmelden",
@@ -1164,15 +1165,7 @@
     "timeTimestamptzDeviceIdTextValueFloat": "time (TIMESTAMPTZ), device_id (TEXT), value (FLOAT), tags (JSONB)",
     "timeSeriesTablesAlwaysUseThisSchema": "Zeitreihentabellen verwenden immer dieses Schema. Die Daten sind nach Zeit partitioniert.",
     "columns": "Spalten",
-    "addColumn": "+ Spalte hinzufügen",
-    "grafanaDataExplorer": "Grafana-Datenexplorer",
-    "useThePostgresqlDatasourceInGrafana": "Mit der PostgreSQL-Datenquelle in Grafana fragen Sie Ihre Datentabellen direkt ab. Die Daten des Mandanten liegen in einem eigenen Schema, Tabellen werden so angesprochen:",
-    "copiedSchema": "Schema kopiert",
-    "copySchema": "Schema kopieren",
-    "exampleTheTableSensorReadingsIsAccessible": "Beispiel: Die Tabelle sensor_readings ist unter {{tableSchema}}.sensor_readings erreichbar.",
-    "grafanaIsAvailableAt": "Grafana ist erreichbar unter:",
-    "ifGrafanaRequiresAuthenticationUse": "Falls Grafana eine Anmeldung verlangt, verwenden Sie die Zugangsdaten von Ihrer Plattformadministration.",
-    "tabTables": "Tabellen"
+    "addColumn": "+ Spalte hinzufügen"
   },
   "alerts": {
     "title": "Alarme",
@@ -1624,7 +1617,7 @@
   },
   "membershipValidity": {
     "title": "Zugriffsgültigkeit",
-    "help": "Zeiten gelten in Ihrer lokalen Zeitzone. Leer bedeutet unbegrenzt. Der Beginn ist einschließlich, das Ende ausschließlich. Änderungen widerrufen bestehende Tokens. Zeitlich begrenzte Mitgliedschaften gewähren bis zur gemeinsamen Sitzungsprüfung keinen Grafana-Organisationszugriff.",
+    "help": "Zeiten gelten in Ihrer lokalen Zeitzone. Leer bedeutet unbegrenzt. Der Beginn ist einschließlich, das Ende ausschließlich. Änderungen widerrufen bestehende Tokens.",
     "from": "Gültig ab",
     "until": "Gültig bis",
     "invalid": "Das Ende muss nach dem Beginn liegen.",
@@ -1835,5 +1828,11 @@
     "restoreTitle": "Sicherung wiederherstellen",
     "restoreWarning": "Alle Mandanten, Benutzer, Pipelines und gespeicherten Daten gehen auf den Stand dieser Sicherung zurück. Alles, was seitdem entstanden ist, ist nicht mehr sichtbar. Die aktuellen Datenbanken bleiben unter anderem Namen auf dem Server. Die Plattform ist kurz nicht erreichbar.",
     "restoreConfirm": "Geben Sie zur Bestätigung {{id}} ein"
+  },
+  "dashboards": {
+    "title": "Dashboards",
+    "intro": "Erstellen Sie Dashboards aus den Tabellen dieses Mandanten. Alle sehen nur die Daten, die sie lesen dürfen.",
+    "newTab": "In neuem Tab öffnen",
+    "notReady": "Die Dashboards dieses Mandanten sind noch nicht eingerichtet. Das dauert nach dem Anlegen eines Mandanten weniger als eine Minute. Wenn sich nichts ändert, fragen Sie einen Systemadministrator, ob Grafana läuft."
   }
 }

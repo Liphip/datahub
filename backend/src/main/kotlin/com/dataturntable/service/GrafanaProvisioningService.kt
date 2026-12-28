@@ -44,6 +44,9 @@ class GrafanaProvisioningService {
     @Inject
     lateinit var redactor: SensitiveDataRedactor
 
+    @Inject
+    lateinit var dataToken: com.dataturntable.grafana.GrafanaDataToken
+
     @PersistenceContext
     lateinit var em: EntityManager
 
@@ -110,6 +113,9 @@ class GrafanaProvisioningService {
             skipped = skipped
         )
     }
+
+    /** The id of the organisation called [name], null when it does not exist or Grafana is not set up. */
+    fun organisation(target: GrafanaTargetInstance, name: String): Int? = grafanaInstanceConfig.forTarget(target).takeIf { it.isConfigured() }?.let { findOrgIdByName(it, name) }
 
     /**
      * Implements `applyState` for this source unit.
@@ -199,7 +205,9 @@ class GrafanaProvisioningService {
         })
         val orgId = findOrgIdByName(config, tenantName) ?: createOrg(config, tenantName)
         val role = desired.path("grafanaRole").asText("Viewer")
-        ensureUserInOrg(config, orgId, user.path("id").asInt(), role)
+        ensureUserInOrg(config, orgId, user.path("id").asInt(), email, role)
+        // Grafana puts every new user into its first organisation, which belongs to no tenant.
+        if (orgId != FIRST_ORGANISATION) removeUserFromOrg(config, FIRST_ORGANISATION, user.path("id").asInt())
     }
 
     /**
@@ -231,35 +239,25 @@ class GrafanaProvisioningService {
      * Implements `ensureTenantDatasource` for this source unit.
      */
     private fun ensureTenantDatasource(config: GrafanaInstanceConfig.Target, orgId: Int, desired: JsonNode) {
-        val datasourceConfig = config.datasource ?: return
-        val datasourceName = desired.path("dashboardGrafana").path("datasourceName").asText("").ifBlank {
-            "tenant-${desired.path("tenantId").asText("unknown")}-data"
-        }
-        val schema = desired.path("pipelineSchema").asText("").ifBlank {
-            throw IllegalStateException("Missing pipeline schema for tenant datasource")
-        }
+        val dataUrl = config.dataUrl ?: return
+        val tenantId = java.util.UUID.fromString(desired.path("tenantId").asText())
+        val datasourceName = desired.path("dashboardGrafana").path("datasourceName").asText("").ifBlank { "tenant-$tenantId-data" }
 
         val payload = mapOf(
             "name" to datasourceName,
-            "type" to "postgres",
+            "type" to DATASOURCE_TYPE,
             "access" to "proxy",
-            "url" to "${datasourceConfig.host}:${datasourceConfig.port}",
-            "user" to datasourceConfig.user,
-            "database" to datasourceConfig.database,
+            "url" to "$dataUrl/api/grafana/v1/$tenantId",
             "isDefault" to true,
-            "editable" to false,
-            "jsonData" to mapOf(
-                "sslmode" to datasourceConfig.sslMode,
-                "postgresVersion" to 1500,
-                "timescaledb" to true,
-                "database" to datasourceConfig.database,
-                "searchPath" to schema
-            ),
-            "secureJsonData" to mapOf(
-                "password" to datasourceConfig.password
-            )
+            "jsonData" to mapOf("httpHeaderName1" to com.dataturntable.api.GrafanaDataResource.TOKEN),
+            "secureJsonData" to mapOf("httpHeaderValue1" to dataToken.of(tenantId))
         )
 
+        // Until version 2 this was a PostgreSQL login that could read the data of every tenant.
+        findDatasourceByName(config, orgId, datasourceName)?.takeIf { it.path("type").asText() != DATASOURCE_TYPE }?.let { old ->
+            val response = send(config, "DELETE", "/api/datasources/uid/${old.path("uid").asText()}", null, mapOf("X-Grafana-Org-Id" to orgId.toString()))
+            check(response.statusCode() in 200..299) { "Failed to remove the old Grafana datasource $datasourceName: HTTP ${response.statusCode()}" }
+        }
         val existing = findDatasourceByName(config, orgId, datasourceName)
         if (existing == null) {
             val createResponse = send(config, "POST", "/api/datasources", payload, mapOf("X-Grafana-Org-Id" to orgId.toString()))
@@ -345,8 +343,8 @@ class GrafanaProvisioningService {
     /**
      * Implements `ensureUserInOrg` for this source unit.
      */
-    private fun ensureUserInOrg(config: GrafanaInstanceConfig.Target, orgId: Int, userId: Int, role: String) {
-        val payload = mapOf("userId" to userId, "role" to role)
+    private fun ensureUserInOrg(config: GrafanaInstanceConfig.Target, orgId: Int, userId: Int, email: String, role: String) {
+        val payload = mapOf("loginOrEmail" to email, "role" to role)
         val addResponse = send(config, "POST", "/api/orgs/$orgId/users", payload)
         when (addResponse.statusCode()) {
             in 200..299 -> return
@@ -458,5 +456,10 @@ class GrafanaProvisioningService {
     private fun basicAuth(user: String, password: String): String {
         val token = Base64.getEncoder().encodeToString("$user:$password".toByteArray(StandardCharsets.UTF_8))
         return "Basic $token"
+    }
+
+    private companion object {
+        const val DATASOURCE_TYPE = "dataturntable-datasource"
+        const val FIRST_ORGANISATION = 1
     }
 }
