@@ -1134,7 +1134,8 @@
     "failed": "Aktivität konnte nicht geladen oder gespeichert werden. Bitte erneut versuchen.",
     "system": "System",
     "previous": "Zurück",
-    "next": "Weiter"
+    "next": "Weiter",
+    "titleFor": "Aktivität von {{name}}"
   },
   "membershipValidity": {
     "title": "Zugriffsgültigkeit",

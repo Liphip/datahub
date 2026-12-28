@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAuthStore } from '../stores/auth';
 import api from '../services/api';
+import { ActivityButton } from '../components/ComponentTabs';
 import type { DataSummaryResponse } from '../types';
 
 /**
@@ -481,6 +482,7 @@ rows = dt.input_data  # list of dicts from the upstream node`}</pre>
                   {t('data.createTable')}
                 </button>
               )}
+              {selectedTable && <ActivityButton key={selectedTable} tenantId={tenantId} resourceType="data_table" resourceId={selectedTable} name={selectedTable} className="btn-secondary text-sm" />}
               <button
                 onClick={() => setConfirmDelete(true)}
                 disabled={!canWriteData || !selectedTable || deletingTable}

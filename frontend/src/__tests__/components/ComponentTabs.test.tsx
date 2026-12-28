@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import ComponentTabs from '../../components/ComponentTabs';
+import ComponentTabs, { ActivityButton } from '../../components/ComponentTabs';
 import { useAuthStore } from '../../stores/auth';
 import api from '../../services/api';
 vi.mock('../../stores/auth', () => ({ useAuthStore: vi.fn() }));
 vi.mock('../../services/api', () => ({ default: {
   searchAudit: vi.fn(async () => ({ total: 21, limit: 20, offset: 0, items: [{ id: 'a1', occurredAt: '2026-11-16T12:00:00Z', action: 'tenant.updated', outcome: 'SUCCESS' }] })),
-  getComponentNotes: vi.fn(async () => [{ id: 'n1', createdAt: '2026-11-16T12:00:00Z', note: 'Approved', authorId: 'admin1' }]),
+  getComponentNotes: vi.fn(async () => [{ id: 'n1', createdAt: '2026-11-16T12:00:00Z', note: 'Approved', authorId: 'admin1', authorName: 'admin@example.org' }]),
   addComponentNote: vi.fn(async () => ({})),
 } }));
 const show = () => render(<ComponentTabs tenantId="tenant1" resourceType="tenant" resourceId="tenant1" onClose={vi.fn()}><p>Configuration form</p></ComponentTabs>);
@@ -35,5 +35,15 @@ describe('component activity', () => {
     vi.mocked(useAuthStore).mockReturnValue({ user: { abilities: ['audit:read'] } } as never);
     show();fireEvent.click(screen.getByRole('tab', { name: 'Activity' }));
     expect(await screen.findByText('Approved')).toBeInTheDocument();expect(screen.queryByLabelText('Add a note')).not.toBeInTheDocument();
+  });
+  it('opens the activity of a component in a dialog and closes it with Escape', async () => {
+    render(<ActivityButton tenantId="tenant1" resourceType="module" resourceId="m1" name="Doubler" />);
+    expect(api.searchAudit).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Activity' }));
+    expect(screen.getByRole('dialog', { name: 'Activity of Doubler' })).toBeInTheDocument();
+    expect(await screen.findByText(/admin@example\.org/)).toBeInTheDocument();
+    expect(api.searchAudit).toHaveBeenCalledWith({ tenantId: 'tenant1', resourceType: 'module', resourceId: 'm1' }, 20, 0);
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAuthStore } from '../stores/auth';
 import api from '../services/api';
-import ComponentTabs from '../components/ComponentTabs';
+import ComponentTabs, { ActivityButton } from '../components/ComponentTabs';
 import MembershipValidityEditor from '../components/MembershipValidityEditor';
 import IdentityLinks from '../components/IdentityLinks';
 import { PERMISSION_GROUPS } from '../lib/permissions';
@@ -643,6 +643,7 @@ export default function Users() {
                               </span>
                             ) : (
                               <span className="space-x-3">
+                                {membership && <ActivityButton tenantId={selectedTenantId} resourceType="membership" resourceId={membership.id} name={u.email} />}
                                 {membership && <button className="text-primary-600" onClick={() => setValidityMember(membership)}>{t('membershipValidity.title')}</button>}
                                 {user?.superadmin && <button className="text-primary-600" onClick={() => setIdentityUser({ id: u.id, email: u.email })}>{t('auth.identityLinks')}</button>}
                                 {membership && !isEditingThis && (

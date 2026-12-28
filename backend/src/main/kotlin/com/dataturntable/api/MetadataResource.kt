@@ -1,5 +1,6 @@
 package com.dataturntable.api
 
+import com.dataturntable.audit.AuditService
 import com.dataturntable.auth.User
 import com.dataturntable.metadata.MetadataAttributeVersion
 import com.dataturntable.metadata.MetadataIdentifier
@@ -50,6 +51,12 @@ class MetadataResource {
 
     @Inject
     lateinit var nodes: MetadataNodes
+
+    @Inject
+    lateinit var audit: AuditService
+
+    private fun audited(tenantId: UUID?, action: String, resourceType: String, resourceId: Any?, details: Map<String, Any?>) =
+        audit.record(currentUser()?.id, tenantId, action, resourceType, resourceId?.toString(), mapOf("outcome" to "succeeded") + details)
 
     // ── Access ───────────────────────────────────────────────────────────────
 
@@ -112,6 +119,7 @@ class MetadataResource {
             attributeSchema = json(body["attributeSchema"]); identifierSchemes = json(body["identifierSchemes"]); relationSchema = json(body["relationSchema"])
         }
         em.persist(type)
+        audited(tid, "metadata.type.created", "metadata_type", type.id, mapOf("typeKey" to key))
         return Response.status(201).entity(typeDto(type)).build()
     }
 
@@ -127,6 +135,7 @@ class MetadataResource {
         if (body.containsKey("identifierSchemes")) type.identifierSchemes = json(body["identifierSchemes"])
         if (body.containsKey("relationSchema")) type.relationSchema = json(body["relationSchema"])
         type.updatedAt = Instant.now()
+        audited(type.tenantId, "metadata.type.updated", "metadata_type", type.id, mapOf("typeKey" to type.typeKey, "changed" to body.keys.sorted()))
         return Response.ok(typeDto(type)).build()
     }
 
@@ -139,6 +148,7 @@ class MetadataResource {
         val count = em.createQuery("SELECT COUNT(o) FROM MetadataObject o WHERE o.typeId = :t", java.lang.Long::class.java).setParameter("t", type.id).singleResult
         if (count > 0) return error(409, "Type still has $count objects")
         em.remove(type)
+        audited(type.tenantId, "metadata.type.deleted", "metadata_type", type.id, mapOf("typeKey" to type.typeKey))
         return Response.noContent().build()
     }
 
@@ -177,6 +187,7 @@ class MetadataResource {
                 template = key
             }.also { em.persist(it) }.typeKey
         }
+        audited(tid, "metadata.template.installed", "metadata_template", key, mapOf("types" to installed))
         return Response.ok(mapOf("installed" to installed, "skipped" to (tpl["types"] as List<*>).size - installed.size)).build()
     }
 
@@ -269,6 +280,9 @@ class MetadataResource {
                 source = "api:${currentUser()?.email}",
             ))
         }
+        if (result.created || result.changed) {
+            audited(tid, if (result.created) "metadata.object.created" else "metadata.object.updated", "metadata_object", result.objectId, mapOf("type" to typeKey, "fields" to (body.keys - "match" - "type").sorted()))
+        }
         return Response.ok(mapOf("id" to result.objectId, "created" to result.created, "changed" to result.changed)).build()
     }
 
@@ -284,6 +298,7 @@ class MetadataResource {
         val records = body["records"] as? List<*> ?: return error(400, "records is required")
         if (records.size > 50_000) return error(400, "At most 50,000 records per import")
         val result = validated { nodes.save(tid, SaveMetadataConfig.parse(mapping), records, source = "import:${currentUser()?.email}") }
+        audited(tid, "metadata.objects.imported", "metadata_type", mapping["type"], mapOf("records" to records.size, "created" to result.created, "changed" to result.changed))
         return Response.ok(mapOf("created" to result.created, "changed" to result.changed, "unchanged" to result.unchanged)).build()
     }
 
@@ -296,6 +311,7 @@ class MetadataResource {
         em.remove(obj)
         em.flush()
         metadata.invalidateAll()
+        audited(obj.tenantId, "metadata.object.deleted", "metadata_object", obj.id, mapOf("name" to obj.name))
         return Response.noContent().build()
     }
 

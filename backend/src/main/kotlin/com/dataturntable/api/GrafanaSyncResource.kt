@@ -1,5 +1,6 @@
 package com.dataturntable.api
 
+import com.dataturntable.audit.AuditService
 import com.dataturntable.auth.User
 import com.dataturntable.grafana.GrafanaSyncStatus
 import com.dataturntable.grafana.GrafanaTargetInstance
@@ -37,6 +38,12 @@ class GrafanaSyncResource {
 
     @Inject
     lateinit var redactor: SensitiveDataRedactor
+
+    @Inject
+    lateinit var audit: AuditService
+
+    private fun audited(action: String, stateId: UUID?, details: Map<String, Any?>) =
+        audit.record(currentUser()?.id, null, action, "grafana_sync", stateId?.toString(), mapOf("outcome" to "succeeded") + details)
 
     @PersistenceContext
     lateinit var em: EntityManager
@@ -116,7 +123,9 @@ class GrafanaSyncResource {
      */
     fun reconcile(): Response {
         requireGrafanaAdmin()?.let { return it }
-        return Response.ok(grafanaSyncService.reconcileAll()).build()
+        val result = grafanaSyncService.reconcileAll()
+        audited("grafana.sync.reconciled", null, emptyMap())
+        return Response.ok(result).build()
     }
 
     @POST
@@ -138,6 +147,7 @@ class GrafanaSyncResource {
             }
         }
         val summary = grafanaProvisioningService.applyPending(limit ?: 50, targetInstance)
+        audited("grafana.sync.applied", null, mapOf("target" to targetInstance?.name, "synced" to summary.synced, "failed" to summary.failed))
         return Response.ok(
             mapOf(
                 "processed" to summary.processed,
@@ -163,6 +173,7 @@ class GrafanaSyncResource {
         }
         val state = grafanaSyncService.markSynced(stateId)
             ?: return Response.status(404).entity(mapOf("error" to "Sync state not found")).build()
+        audited("grafana.sync.marked_synced", state.id, emptyMap())
         return Response.ok(mapOf("id" to state.id, "syncStatus" to state.syncStatus.name, "lastSyncedAt" to state.lastSyncedAt)).build()
     }
 
@@ -181,6 +192,7 @@ class GrafanaSyncResource {
         }
         val state = grafanaSyncService.markFailed(stateId, request?.get("error")?.toString())
             ?: return Response.status(404).entity(mapOf("error" to "Sync state not found")).build()
+        audited("grafana.sync.marked_failed", state.id, emptyMap())
         return Response.ok(mapOf("id" to state.id, "syncStatus" to state.syncStatus.name, "lastError" to redactor.text(state.lastError))).build()
     }
 }

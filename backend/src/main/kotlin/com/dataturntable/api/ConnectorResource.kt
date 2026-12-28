@@ -1279,6 +1279,8 @@ class ConnectorResource {
             this.updatedAt = java.time.Instant.now()
         }
         clone.persist()
+        audit.record(currentUser?.id, clone.tenant?.id, "connector.cloned", "connector", clone.id.toString(),
+            mapOf("outcome" to "succeeded", "name" to clone.name, "sourceConnectorId" to source.id, "secretsKept" to keepSecrets))
 
         return Response.status(201).entity(
             connectorToMap(clone, 0) + mapOf(
@@ -1326,6 +1328,7 @@ class ConnectorResource {
             }
         }
 
+        audit.record(currentUser?.id, connector.tenant?.id, "connector.connected", "connector", connector.id.toString(), mapOf("outcome" to "succeeded", "name" to connector.name))
         return Response.ok(connectorToMap(connector) + mapOf("message" to "Connector connected")).build()
     }
 
@@ -1395,6 +1398,7 @@ class ConnectorResource {
             }
         }
 
+        audit.record(currentUser?.id, connector.tenant?.id, "connector.disconnected", "connector", connector.id.toString(), mapOf("outcome" to "succeeded", "name" to connector.name, "forced" to (force == true)))
         return Response.ok(connectorToMap(connector) + mapOf("message" to "Connector disconnected")).build()
     }
 
@@ -1580,8 +1584,10 @@ class ConnectorResource {
             return Response.status(403).entity(mapOf("error" to "Forbidden")).build()
         }
         val item = parseUuid(itemId) ?: return Response.status(400).entity(mapOf("error" to "Invalid item id")).build()
-        return if (inboxPoller.retry(connector.id!!, item)) Response.noContent().build()
-        else Response.status(409).entity(mapOf("error" to "Only failed items can be retried")).build()
+        return if (inboxPoller.retry(connector.id!!, item)) {
+            audit.record(getCurrentUser()?.id, connector.tenant?.id, "connector.inbox.retried", "connector", connector.id.toString(), mapOf("outcome" to "succeeded", "itemId" to item))
+            Response.noContent().build()
+        } else Response.status(409).entity(mapOf("error" to "Only failed items can be retried")).build()
     }
 
     // ── Status endpoints ──────────────────────────────────────────────────────
@@ -1710,6 +1716,7 @@ class ConnectorResource {
             ConnectorType.WEBSOCKET -> webSocketConnectionManager.refreshConnector(updatedId)
             else -> connectorPollingService.onConnectorChanged(updatedId)
         }
+        audit.record(currentUser.id, connector.tenant?.id, "connector.revision.restored", "connector", connector.id.toString(), mapOf("outcome" to "succeeded", "name" to connector.name, "revision" to revision))
         return Response.ok(mapOf("id" to connector.id, "restoredFromRevision" to revision)).build()
     }
 

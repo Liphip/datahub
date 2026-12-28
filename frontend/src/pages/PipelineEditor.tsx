@@ -3,6 +3,7 @@ import { useParams, useNavigate, Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { useAuthStore } from '../stores/auth';
 import api, { type ApiError } from '../services/api';
+import { ActivityButton } from '../components/ComponentTabs';
 import type { AlertChannel, Pipeline, CodeModule, Connector, EnrichConfig, MetadataType, ModuleVersion, PipelineRun, SaveMetadataMapping } from '../types';
 import { EnrichForm, SaveMetadataForm } from '../components/MetadataNodeForms';
 import { DEFAULT_ENRICH, DEFAULT_SAVE_METADATA, validateMetadataNode } from '../lib/metadataNodes';
@@ -674,6 +675,7 @@ export default function PipelineEditor() {
           </label>
         </div>
         <div className="flex items-center gap-2">
+          {pipeline && <ActivityButton tenantId={pipeline.tenantId} resourceType="pipeline" resourceId={pipeline.id} name={pipeline.name} className="btn-secondary text-sm" />}
           {pipeline && canExecutePipelines && (
             <button
               onClick={handleTrigger}

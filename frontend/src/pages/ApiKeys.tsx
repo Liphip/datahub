@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useAuthStore } from '../stores/auth';
 import api from '../services/api';
 import { PERMISSION_GROUPS } from '../lib/permissions';
+import { ActivityButton } from '../components/ComponentTabs';
 import type { ApiKey, Connector, Pipeline } from '../types';
 import { errorMessage } from '../lib/errorMessage';
 
@@ -97,9 +98,12 @@ export default function ApiKeys() {
                       {key.expiresAt ? new Date(key.expiresAt).toLocaleDateString() : t('apiKeys.noExpiry')}
                     </div>
                   </div>
-                  {key.isActive && (
-                    <button className="text-sm text-red-600 hover:text-red-800" onClick={() => revoke(key)}>{t('apiKeys.revoke')}</button>
-                  )}
+                  <div className="flex items-start gap-3">
+                    <ActivityButton tenantId={tenantId} resourceType="api_key" resourceId={key.id} name={key.name} className="text-sm text-primary-600" />
+                    {key.isActive && (
+                      <button className="text-sm text-red-600 hover:text-red-800" onClick={() => revoke(key)}>{t('apiKeys.revoke')}</button>
+                    )}
+                  </div>
                 </div>
               </li>
             );

@@ -1,5 +1,6 @@
 package com.dataturntable.api
 
+import com.dataturntable.audit.AuditService
 import com.dataturntable.auth.User
 import com.dataturntable.security.SecurityUtils
 import com.dataturntable.tenant.Tenant
@@ -51,6 +52,9 @@ class DataResource {
 
     @ConfigProperty(name = "dataturntable.pipeline-data.jdbc.username", defaultValue = "")
     lateinit var configuredJdbcUsername: Optional<String>
+
+    @Inject
+    lateinit var audit: AuditService
 
     @ConfigProperty(name = "dataturntable.pipeline-data.jdbc.password", defaultValue = "")
     lateinit var configuredJdbcPassword: Optional<String>
@@ -431,6 +435,7 @@ class DataResource {
                 insertDataIntoTable(connection, tenantId, tableName, data)
                 connection.commit()
             }
+            audit.record(currentUser.id, tenantUuid, "data.inserted", "data_table", tableName, mapOf("outcome" to "succeeded", "rows" to data.size))
             Response.ok(mapOf(
                 "inserted" to data.size,
                 "table" to tableName
@@ -496,6 +501,7 @@ class DataResource {
     
     @DELETE
     @Path("/{tenantId}/tables/{table}")
+    @Transactional
     /**
      * Removes, stops, or releases the requested state.
      */
@@ -527,6 +533,7 @@ class DataResource {
             ).setParameter("tid", tenantUuid)
                 .setParameter("table", sanitizedTable)
                 .executeUpdate()
+            audit.record(currentUser.id, tenantUuid, "data.table.deleted", "data_table", sanitizedTable, mapOf("outcome" to "succeeded"))
             Response.noContent().build()
         } catch (e: Exception) {
             Response.status(500).entity(mapOf("error" to "Delete failed: ${e.message}")).build()
@@ -758,6 +765,7 @@ class DataResource {
 
             upsertTableRegistryEntry(tenantUuid, tableName, tableType, schemaJson)
 
+            audit.record(currentUser.id, tenantUuid, "data.table.registered", "data_table", tableName, mapOf("outcome" to "succeeded", "tableType" to tableType))
             Response.status(201).entity(mapOf("tableName" to tableName, "tableType" to tableType)).build()
         } catch (e: WebApplicationException) {
             e.response

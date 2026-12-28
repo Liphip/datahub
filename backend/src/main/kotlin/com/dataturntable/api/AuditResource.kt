@@ -184,7 +184,8 @@ class AuditResource {
 
     private fun noteDto(note: AuditNote) = mapOf(
         "id" to note.id, "eventId" to note.eventId, "tenantId" to note.tenantId, "resourceType" to note.resourceType,
-        "resourceId" to note.resourceId, "authorId" to note.authorId, "note" to note.note, "createdAt" to note.createdAt,
+        "resourceId" to note.resourceId, "authorId" to note.authorId,
+        "authorName" to note.authorId?.let { em.find(User::class.java, it)?.email }, "note" to note.note, "createdAt" to note.createdAt,
     )
 
     /** Reading needs `audit:read`, writing `audit.note:write`, both in the tenant the note belongs to. */

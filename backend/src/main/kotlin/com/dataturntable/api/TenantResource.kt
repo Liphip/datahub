@@ -1061,6 +1061,7 @@ class TenantResource {
         em.merge(tenant)
 
         resetLineageDefaultsDiagnostics(tenantId, tenant)
+        audit.record(user.id, tenantId, "tenant.lineage_diagnostics.reset", "tenant", tenantId.toString(), mapOf("outcome" to "succeeded", "reason" to reason))
         return Response.ok(lineageDefaultsDiagnosticsSnapshot(tenant)).build()
     }
 
@@ -1152,6 +1153,7 @@ class TenantResource {
         tenant.updatedAt = java.time.Instant.now()
         em.merge(tenant)
 
+        audit.record(user.id, tenantId, "tenant.lineage_diagnostics_policy.updated", "tenant", tenantId.toString(), mapOf("outcome" to "succeeded", "changed" to changedFields))
         val updatedVersion = tenant.updatedAt.toString()
         return Response.ok(buildLineageDiagnosticsPolicyResponse(tenant.settings, updatedVersion)).build()
     }
@@ -1246,6 +1248,7 @@ class TenantResource {
         em.merge(tenant)
 
         val updatedVersion = tenant.updatedAt.toString()
+        audit.record(user.id, tenantId, "tenant.lineage_defaults.updated", "tenant", tenantId.toString(), mapOf("outcome" to "succeeded", "changed" to changedFields))
         markLineageDefaultsDiagnostics(tenantId, "PATCH_200")
         storeLineageDiagnosticsCounters(tenant, lineageDefaultsDiagnostics(tenantId))
         return Response.ok(buildLineageDefaultsResponse(tenant.settings, updatedVersion))

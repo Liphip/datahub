@@ -738,6 +738,7 @@ export interface AuditNote {
   id: string;
   eventId?: string | null;
   authorId?: string | null;
+  authorName?: string | null;
   note: string;
   createdAt: string;
 }

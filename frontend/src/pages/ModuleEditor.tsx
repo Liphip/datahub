@@ -5,6 +5,7 @@ import '../lib/monaco';
 import { useTranslation } from 'react-i18next';
 import { useAuthStore } from '../stores/auth';
 import api from '../services/api';
+import { ActivityButton } from '../components/ComponentTabs';
 import type { CodeModule } from '../types';
 
 /** Older APIs returned JSON text; decode it before formatting the editor's object. */
@@ -431,6 +432,7 @@ export default function ModuleEditor() {
           )}
         </div>
         <div className="flex space-x-3">
+          <ActivityButton tenantId={module.tenantId} resourceType="module" resourceId={module.id} name={module.name} className="btn-secondary" />
           <button
             onClick={() => navigate('/modules')}
             className="btn-secondary"

@@ -1,5 +1,6 @@
 package com.dataturntable.api
 
+import com.dataturntable.audit.AuditService
 import com.dataturntable.module.CodeModule
 import com.dataturntable.module.ModuleVersion
 import com.dataturntable.module.ModuleType
@@ -33,6 +34,17 @@ class ModuleResource {
 
     @PersistenceContext
     lateinit var em: EntityManager
+
+    @Inject
+    lateinit var audit: AuditService
+
+    /**
+     * Modules are code that runs on the tenant's data, so every change is on record. The code itself
+     * is not: the digest identifies it, and the version keeps it.
+     */
+    private fun audited(user: User, module: CodeModule, action: String, details: Map<String, Any?> = emptyMap()) =
+        audit.record(user.id, module.tenant?.id, action, "module", module.id.toString(),
+            mapOf("outcome" to "succeeded", "name" to module.name) + details)
 
     /**
      * Implements `currentUser` for this source unit.
@@ -235,7 +247,8 @@ class ModuleResource {
             this.updatedAt = java.time.Instant.now()
         }
         module.persist()
-        
+        audited(currentUser, module, "module.created", mapOf("moduleType" to parsedModuleType.name))
+
         return Response.status(201).entity(mapOf("id" to module.id, "name" to module.name)).build()
     }
     
@@ -296,6 +309,7 @@ class ModuleResource {
         request["isActive"]?.let { module.isActive = it as Boolean }
         module.updatedAt = java.time.Instant.now()
         module.persist()
+        audited(currentUser, module, "module.updated", mapOf("changed" to request.keys.sorted(), "isActive" to module.isActive))
         return Response.ok(moduleToMap(module, includeVersions = true)).build()
     }
     
@@ -322,6 +336,7 @@ class ModuleResource {
             if (!SecurityUtils.hasAbility(currentUser, moduleTenantId, "module:delete")) {
                 return Response.status(403).entity(mapOf("error" to "Insufficient permissions")).build()
             }
+            audited(currentUser, module, "module.deleted")
             module.delete()
             Response.noContent().build()
         } else {
@@ -436,6 +451,7 @@ class ModuleResource {
         }
         module.updatedAt = java.time.Instant.now()
         module.persist()
+        audited(currentUser, module, "module.version.created", mapOf("version" to version.version, "codeDigest" to version.artifactDigest, "requirementsDigest" to version.dependencyDigest))
 
         return Response.status(201).entity(versionToMap(version) + mapOf("createdNewVersion" to true)).build()
     }
@@ -493,6 +509,7 @@ class ModuleResource {
             module.persist()
         }
 
+        audited(currentUser, module, "module.version.updated", mapOf("version" to version.version, "isActive" to version.isActive, "versionTag" to version.versionTag, "defaultVersion" to module.defaultVersion?.version))
         return Response.ok(versionToMap(version) + mapOf("defaultVersionId" to module.defaultVersion?.id)).build()
     }
 
@@ -534,9 +551,11 @@ class ModuleResource {
             return Response.status(400).entity(mapOf("error" to "Default version must be active")).build()
         }
 
+        val previous = module.defaultVersion?.version
         module.defaultVersion = version
         module.updatedAt = java.time.Instant.now()
         module.persist()
+        audited(currentUser, module, "module.version.default_changed", mapOf("version" to version.version, "previousVersion" to previous))
         return Response.ok(moduleToMap(module, includeVersions = true)).build()
     }
 }

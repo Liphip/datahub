@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useAuthStore } from '../stores/auth';
 import api from '../services/api';
 import { parseCsv } from '../lib/csv';
+import { ActivityButton } from '../components/ComponentTabs';
 import type { MetadataObjectDetail, MetadataObjectSummary, MetadataPeriod, MetadataTemplate, MetadataType, SaveMetadataMapping } from '../types';
 import { errorMessage } from '../lib/errorMessage';
 
@@ -215,6 +216,7 @@ export default function Metadata() {
               <ObjectDetail
                 key={selectedId}
                 id={selectedId}
+                tenantId={tenantId}
                 canWrite={canWrite}
                 onNavigate={setSelectedId}
                 onEdit={setEditing}
@@ -257,6 +259,7 @@ export default function Metadata() {
                 <div className="flex items-center gap-3 text-sm">
                   <span className="text-slate-500">{t('metadata.objectCount', { count: type.objectCount })}</span>
                   {type.template && <span className="px-2 py-1 text-xs rounded-sm bg-slate-100">{t('metadata.fromTemplate', { template: type.template })}</span>}
+                  <ActivityButton tenantId={tenantId} resourceType="metadata_type" resourceId={type.id} name={type.name} />
                   {canWrite && type.objectCount === 0 && (
                     <button className="text-red-600 hover:text-red-800" onClick={() => deleteType(type)}>{t('common.delete')}</button>
                   )}
@@ -317,8 +320,9 @@ export default function Metadata() {
 }
 
 /** Object as valid at a chosen time, with the full history of identifiers, attributes and relations. */
-function ObjectDetail({ id, canWrite, onNavigate, onEdit, onDeleted, showToast }: {
+function ObjectDetail({ id, tenantId, canWrite, onNavigate, onEdit, onDeleted, showToast }: {
   id: string;
+  tenantId?: string | null;
   canWrite: boolean;
   onNavigate: (id: string) => void;
   onEdit: (detail: MetadataObjectDetail) => void;
@@ -358,8 +362,9 @@ function ObjectDetail({ id, canWrite, onNavigate, onEdit, onDeleted, showToast }
           <h2 className="text-lg font-semibold">{detail.name}</h2>
           <p className="text-xs text-slate-500">{detail.typeName} · <span className="font-mono">{detail.id}</span></p>
         </div>
-        {canWrite && (
-          <div className="flex items-center gap-3 text-sm">
+        <div className="flex items-center gap-3 text-sm">
+          <ActivityButton tenantId={tenantId} resourceType="metadata_object" resourceId={detail.id} name={detail.name} />
+          {canWrite && <>
             <button className="text-primary-600 hover:text-primary-800" onClick={() => onEdit(detail)}>{t('common.edit')}</button>
             {confirmDelete ? (
               <>
@@ -370,8 +375,8 @@ function ObjectDetail({ id, canWrite, onNavigate, onEdit, onDeleted, showToast }
             ) : (
               <button className="text-red-600 hover:text-red-800" onClick={() => setConfirmDelete(true)}>{t('common.delete')}</button>
             )}
-          </div>
-        )}
+          </>}
+        </div>
       </div>
 
       <label className="flex flex-wrap items-center gap-2 text-sm">

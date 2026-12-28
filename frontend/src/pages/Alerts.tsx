@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useAuthStore } from '../stores/auth';
 import api from '../services/api';
 import { hasSecret, withSecretRefs } from '../lib/secrets';
+import ComponentTabs from '../components/ComponentTabs';
 import type { AlertChannel, AlertHistory, Connector } from '../types';
 
 /**
@@ -457,6 +458,7 @@ export default function Alerts() {
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
           <div className="bg-white rounded-lg p-6 max-w-md w-full max-h-[90vh] overflow-y-auto">
             <h2 className="text-xl font-bold mb-4">{editingChannel ? t('alerts.editChannel') : t('alerts.addChannel')}</h2>
+            <ComponentTabs tenantId={tenantId} resourceType="alert_channel" resourceId={editingChannel?.id} onClose={() => setShowChannelModal(false)}>
             <form onSubmit={handleCreateChannel}>
               <div className="mb-4">
                 <label className="block text-sm font-medium text-gray-700 mb-1">{t('alerts.channelName')}</label>
@@ -545,6 +547,7 @@ export default function Alerts() {
                 </button>
               </div>
             </form>
+            </ComponentTabs>
           </div>
         </div>
       )}
