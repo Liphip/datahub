@@ -45,6 +45,9 @@ class IngestSpool {
     private val lock = ReentrantLock()
     private val pending = AtomicLong()
 
+    /** One replay at a time: the shutdown drain and the scheduled replay would otherwise send the same records twice. */
+    private val replayLock = ReentrantLock()
+
     @ConfigProperty(name = "dataturntable.ingest.spool-dir")
     lateinit var spoolDir: String
 
@@ -93,7 +96,9 @@ class IngestSpool {
      * segment by segment in order. A segment is deleted only when all its records were sent.
      * Returns the number of records forwarded.
      */
-    fun replay(send: (Entry) -> Unit): Int {
+    fun replay(send: (Entry) -> Unit): Int = replayLock.withLock { replaySegments(send) }
+
+    private fun replaySegments(send: (Entry) -> Unit): Int {
         var sent = 0
         for (segment in segments()) {
             // Close the segment being written, so later records start a new one.

@@ -1,4 +1,5 @@
 import ComponentTabs from '../components/ComponentTabs';
+import RejectedRecords from '../components/RejectedRecords';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
@@ -15,7 +16,7 @@ import type {
   StatusCheck,
 } from '../types';
 
-const connectorTypes = ['MQTT', 'REST', 'WEBSOCKET', 'UDP', 'FILE', 'FTP', 'SFTP', 'EMAIL', 'CUSTOM'] as const;
+const connectorTypes = ['MQTT', 'REST', 'WEBSOCKET', 'UDP', 'FILE', 'FTP', 'SFTP', 'EMAIL', 'S3', 'ICEBERG', 'JDBC', 'CUSTOM'] as const;
 const directions = ['INPUT', 'OUTPUT'] as const;
 /**
  * Defines the type `ConnectorType`, the contract implemented by this source unit.
@@ -24,9 +25,17 @@ type ConnectorType = typeof connectorTypes[number];
 
 /** Pull connectors polled as inboxes: the platform reads items and acknowledges them at the source. */
 const inboxTypes = ['FILE', 'FTP', 'SFTP', 'EMAIL'] as const;
-const pollingTypes = ['REST', ...inboxTypes] as const;
+/** Third-party lakehouses: read like an inbox, written in batches. */
+const lakehouseTypes = ['S3', 'ICEBERG', 'JDBC'] as const;
+const pollingTypes = ['REST', ...inboxTypes, ...lakehouseTypes] as const;
+const typeLabels: Partial<Record<ConnectorType, string>> = {
+  S3: 'S3 storage (Parquet, CSV, JSON)',
+  ICEBERG: 'Iceberg table (REST catalog)',
+  JDBC: 'SQL table (Trino, PostgreSQL, Databricks, …)',
+};
 
 const isInbox = (type: ConnectorType) => (inboxTypes as readonly string[]).includes(type);
+const isLakehouse = (type: ConnectorType) => (lakehouseTypes as readonly string[]).includes(type);
 const supportsPolling = (type: ConnectorType) => (pollingTypes as readonly string[]).includes(type);
 
 /**
@@ -43,6 +52,8 @@ type ConnectorConfigField = {
   options?: readonly string[];
   /** The value is stored as a secret and the connector keeps only a reference. */
   sensitive?: boolean;
+  /** The field only applies to connectors of this direction. */
+  only?: 'INPUT' | 'OUTPUT';
 };
 
 const afterReadOptions = ['move', 'delete', 'keep'] as const;
@@ -53,6 +64,21 @@ const inboxItemFields: ConnectorConfigField[] = [
   { key: 'pattern', label: 'File Name Pattern', placeholder: '*.csv', hint: 'Glob on the item name. Empty reads every file.' },
   { key: 'format', label: 'Format', type: 'select', options: formatOptions, hint: 'auto decides by file extension and content. CSV and JSON lines become records.' },
 ];
+
+const s3KeyFields: ConnectorConfigField[] = [
+  { key: 'accessKeyId', label: 'Access Key ID' },
+  { key: 'secretAccessKey', label: 'Secret Access Key', type: 'password', sensitive: true },
+  { key: 'pathStyle', label: 'Path-Style Addresses', type: 'select', options: ['true', 'false'], hint: 'Default: on when an endpoint is set, off for AWS.' },
+];
+
+/** Lakehouse targets are written in batches: one write per record would leave countless tiny files. */
+const batchFields: ConnectorConfigField[] = [
+  { key: 'flushSeconds', label: 'Write Every (s)', type: 'number', only: 'OUTPUT', placeholder: '60', hint: 'Records are collected and written together, so they appear in the target after at most about this time.' },
+  { key: 'maxBatchRecords', label: 'Write at Records', type: 'number', only: 'OUTPUT', placeholder: '10000', hint: 'Writes earlier when this many records are waiting.' },
+];
+
+const fieldsFor = (type: ConnectorType, direction: string) =>
+  (connectorConfigSchema[type] || []).filter((field) => !field.only || field.only === direction);
 
 const connectorConfigSchema: Record<ConnectorType, ConnectorConfigField[]> = {
   MQTT: [
@@ -133,6 +159,55 @@ const connectorConfigSchema: Record<ConnectorType, ConnectorConfigField[]> = {
     },
     { key: 'pattern', label: 'Attachment Pattern', placeholder: '*.csv' },
     { key: 'afterRead', label: 'After Read', type: 'select', options: ['seen', 'move', 'delete', 'keep'], hint: 'Messages are read with PEEK; only this step changes the mailbox.' },
+  ],
+  S3: [
+    { key: 'endpoint', label: 'Endpoint', type: 'url', placeholder: 'https://s3.example.com', hint: 'Leave empty for AWS. Any storage with the S3 API works, e.g. SeaweedFS, Ceph, Cloudflare R2 or Google Cloud Storage with HMAC keys.' },
+    { key: 'region', label: 'Region', placeholder: 'us-east-1' },
+    { key: 'bucket', label: 'Bucket', required: true },
+    { key: 'prefix', label: 'Folder', placeholder: 'raw/readings', hint: 'Objects are read or written below this prefix.' },
+    ...s3KeyFields,
+    { key: 'format', label: 'Format', type: 'select', options: ['parquet', 'jsonl', 'csv'] },
+    { key: 'timestampField', label: 'Timestamp Field', only: 'OUTPUT', placeholder: 'time', hint: 'Record field stored as a timestamp in Parquet. Numbers are stored as double, nested values as JSON text.' },
+    { key: 'partitionByDay', label: 'Folder per Day', type: 'select', options: ['true', 'false'], only: 'OUTPUT', hint: 'Writes into date=YYYY-MM-DD folders.' },
+    ...batchFields,
+    { key: 'pattern', label: 'File Name Pattern', only: 'INPUT', placeholder: '*.parquet' },
+    { key: 'afterRead', label: 'After Read', type: 'select', options: ['keep', 'move', 'delete'], only: 'INPUT', hint: 'keep leaves the object; it is read again only when its content changes.' },
+    { key: 'minAgeSeconds', label: 'Minimum Age (s)', type: 'number', only: 'INPUT', placeholder: '10' },
+  ],
+  ICEBERG: [
+    { key: 'catalogUri', label: 'Catalog URL', type: 'url', required: true, placeholder: 'https://catalog.example.com/api/catalog', hint: 'An Iceberg REST catalog, e.g. Polaris, Lakekeeper, Nessie, Unity Catalog or AWS Glue.' },
+    { key: 'warehouse', label: 'Warehouse', placeholder: 'analytics' },
+    { key: 'table', label: 'Table', required: true, placeholder: 'plant.readings' },
+    { key: 'auth', label: 'Catalog Sign-in', type: 'select', options: ['none', 'oauth2', 'token', 'sigv4'], hint: 'oauth2 uses client ID and secret, token a bearer token, sigv4 signs with the access key below (AWS).' },
+    { key: 'clientId', label: 'Client ID' },
+    { key: 'clientSecret', label: 'Client Secret', type: 'password', sensitive: true },
+    { key: 'oauthServerUri', label: 'OAuth Token URL', type: 'url' },
+    { key: 'scope', label: 'OAuth Scope', placeholder: 'PRINCIPAL_ROLE:ALL' },
+    { key: 'token', label: 'Bearer Token', type: 'password', sensitive: true },
+    { key: 's3Endpoint', label: 'Storage Endpoint', type: 'url', placeholder: 'https://s3.example.com', hint: 'S3 endpoint of the table files. Leave empty when the catalog supplies it, or for AWS.' },
+    { key: 'region', label: 'Region', placeholder: 'us-east-1' },
+    ...s3KeyFields.map((field) => ({ ...field, hint: field.key === 'accessKeyId' ? 'Leave empty when the catalog hands out storage credentials.' : field.hint })),
+    { key: 'tableMode', label: 'Table Changes', type: 'select', options: ['existing', 'manage'], only: 'OUTPUT', hint: 'existing never changes the table and rejects unknown fields. manage creates the table and adds columns for new fields.' },
+    { key: 'timestampField', label: 'Timestamp Field', only: 'OUTPUT', placeholder: 'time', hint: 'Used when the table is created: stored as a timestamp and partitioned by day.' },
+    ...batchFields,
+    { key: 'since', label: 'Read From', only: 'INPUT', placeholder: '2026-01-01T00:00:00Z', hint: 'Reads data appended after this time. Empty: from the creation of this connector.' },
+  ],
+  JDBC: [
+    { key: 'engine', label: 'Engine', type: 'select', required: true, options: ['trino', 'postgresql', 'databricks', 'snowflake', 'arrow-flight-sql'], hint: 'Trino and PostgreSQL work at once. For the others an administrator installs the JDBC driver; arrow-flight-sql is Dremio.' },
+    { key: 'host', label: 'Host', required: true, placeholder: 'trino.example.com' },
+    { key: 'port', label: 'Port', type: 'number' },
+    { key: 'database', label: 'Database', placeholder: 'catalog/schema', hint: 'Trino: catalog/schema.' },
+    { key: 'table', label: 'Table', required: true, placeholder: 'schema.readings', hint: 'The table must exist.' },
+    { key: 'tls', label: 'TLS', type: 'select', options: ['true', 'false'] },
+    { key: 'username', label: 'Username' },
+    { key: 'password', label: 'Password or Token', type: 'password', sensitive: true },
+    { key: 'httpPath', label: 'HTTP Path (Databricks)' },
+    { key: 'warehouse', label: 'Warehouse (Snowflake)' },
+    { key: 'cursorColumn', label: 'Growing Column', only: 'INPUT', required: true, placeholder: 'id', hint: 'A column that only grows, e.g. a serial number or an insert time. Each poll reads the rows after the last value.' },
+    { key: 'startAt', label: 'Start After', only: 'INPUT', hint: 'First value to skip. Empty reads the table from the beginning.' },
+    { key: 'lagSeconds', label: 'Wait for Late Rows (s)', type: 'number', only: 'INPUT', hint: 'Only for a timestamp column: rows younger than this are read later.' },
+    { key: 'batchColumn', label: 'Batch Column', only: 'OUTPUT', hint: 'Optional text column for a write id. Without it, a connection lost at the wrong moment can insert a batch twice.' },
+    ...batchFields,
   ],
   CUSTOM: [
     { key: 'handler', label: 'Handler ID', placeholder: 'custom.transform.v1' },
@@ -236,6 +311,7 @@ export default function Connectors() {
   const [loadingModalStatus, setLoadingModalStatus] = useState(false);
   const [disconnectImpactModal, setDisconnectImpactModal] = useState<ConnectorImpactSummary | null>(null);
   const [pendingDisconnectConnector, setPendingDisconnectConnector] = useState<Connector | null>(null);
+  const [rejectedConnector, setRejectedConnector] = useState<Connector | null>(null);
   const [inboxModal, setInboxModal] = useState<Connector | null>(null);
   const [inboxItems, setInboxItems] = useState<ConnectorInboxItem[]>([]);
   const [loadingInbox, setLoadingInbox] = useState(false);
@@ -522,9 +598,11 @@ export default function Connectors() {
   };
 
   const buildConnectorConfig = (): Record<string, unknown> => {
+    const hidden = (connectorConfigSchema[formData.connectorType] || []).filter((field) => field.only && field.only !== formData.direction).map((field) => field.key);
+    const applicable = new Set(Object.keys(formData.config).filter((key) => !hidden.includes(key)));
     const config = Object.entries(formData.config).reduce<Record<string, unknown>>((acc, [key, value]) => {
       const trimmed = value.trim();
-      if (!trimmed) return acc;
+      if (!trimmed || !applicable.has(key)) return acc;
       if (key === 'port' || key === 'minAgeSeconds') {
         const parsed = Number(trimmed);
         acc[key] = Number.isFinite(parsed) ? parsed : trimmed;
@@ -568,7 +646,7 @@ export default function Connectors() {
       setSavingConnector(true);
 
       if (editingConnector) {
-        const requiredMissing = connectorConfigSchema[formData.connectorType]
+        const requiredMissing = fieldsFor(formData.connectorType, formData.direction)
           // Credential fields stay blank when editing; the stored secret is kept.
           .filter((field) => field.required && !field.sensitive && !formData.config[field.key]?.trim())
           .map((field) => field.label);
@@ -591,7 +669,7 @@ export default function Connectors() {
 
         await api.updateConnector(editingConnector.id, updatePayload);
       } else {
-        const requiredMissing = connectorConfigSchema[formData.connectorType]
+        const requiredMissing = fieldsFor(formData.connectorType, formData.direction)
           .filter((field) => field.required && !formData.config[field.key]?.trim())
           .map((field) => field.label);
         if (requiredMissing.length > 0) {
@@ -932,6 +1010,9 @@ export default function Connectors() {
       case 'FTP': return 'bg-cyan-100 text-cyan-800';
       case 'SFTP': return 'bg-teal-100 text-teal-800';
       case 'EMAIL': return 'bg-amber-100 text-amber-800';
+      case 'S3':
+      case 'ICEBERG':
+      case 'JDBC': return 'bg-indigo-100 text-indigo-800';
       default: return 'bg-yellow-100 text-yellow-800';
     }
   };
@@ -1000,7 +1081,7 @@ export default function Connectors() {
         <div>
           <h1 className="text-2xl font-bold text-gray-900">{t('connectors.title')}</h1>
           <p className="mt-1 text-sm text-gray-600">
-            Manage protocol interface definitions (MQTT, REST, WebSocket, UDP, FTP, SFTP, e-mail, directories)
+            Manage protocol interface definitions (MQTT, REST, WebSocket, UDP, FTP, SFTP, e-mail, directories) and to lakehouses (S3, Iceberg, SQL)
           </p>
         </div>
         {canWriteConnectors && (
@@ -1150,7 +1231,12 @@ export default function Connectors() {
                 >
                   {loadingImpactId === connector.id ? 'Loading...' : 'Impact'}
                 </button>
-                {isInbox(connector.connectorType) && connector.direction === 'INPUT' && (
+                {isLakehouse(connector.connectorType) && connector.direction === 'OUTPUT' && (
+                  <button onClick={() => setRejectedConnector(connector)} className="text-sky-700 hover:text-sky-900 text-sm">
+                    Rejected
+                  </button>
+                )}
+                {(isInbox(connector.connectorType) || isLakehouse(connector.connectorType)) && connector.direction === 'INPUT' && (
                   <button
                     onClick={() => handleViewInbox(connector)}
                     className="text-sky-700 hover:text-sky-900 text-sm"
@@ -1519,6 +1605,10 @@ export default function Connectors() {
         </div>
       )}
 
+      {rejectedConnector && (
+        <RejectedRecords connector={rejectedConnector} canWrite={canWriteConnectors} onClose={() => setRejectedConnector(null)} />
+      )}
+
       {inboxModal && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
           <div className="bg-white rounded-lg p-6 max-w-4xl w-full mx-4 max-h-[90vh] overflow-y-auto">
@@ -1713,15 +1803,15 @@ export default function Connectors() {
                         ...formData,
                         connectorType: nextType,
                         // Inbox types only read; they have no output side.
-                        direction: isInbox(nextType) ? 'INPUT' : formData.direction,
-                        pollingEnabled: isInbox(nextType) ? true : formData.pollingEnabled,
+                        direction: isInbox(nextType) ? 'INPUT' : isLakehouse(nextType) && !isLakehouse(formData.connectorType) ? 'OUTPUT' : formData.direction,
+                        pollingEnabled: isInbox(nextType) || isLakehouse(nextType) ? true : formData.pollingEnabled,
                         config: initialConfigByType(nextType, formData.config),
                       });
                     }}
                     className="input"
                   >
                     {connectorTypes.map((type) => (
-                      <option key={type} value={type}>{type}{isInbox(type) ? ' (inbox)' : ''}</option>
+                      <option key={type} value={type}>{typeLabels[type] ?? type}{isInbox(type) ? ' (inbox)' : ''}</option>
                     ))}
                   </select>
                 </div>
@@ -1818,7 +1908,7 @@ export default function Connectors() {
                     </div>
                   )}
                   <div className="grid grid-cols-1 gap-3">
-                    {(connectorConfigSchema[formData.connectorType] || []).map((field) => {
+                    {fieldsFor(formData.connectorType, formData.direction).map((field) => {
                       const locked =
                         formData.connectorType === 'MQTT'
                         && Boolean((formData.config.brokerCredentialId || '').trim())

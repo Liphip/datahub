@@ -102,6 +102,31 @@ describe('Connectors page: pull inputs', () => {
     expect(screen.getByText(/Enable polling/)).toBeInTheDocument()
   })
 
+  it('shows only the fields of the chosen direction for a lakehouse and saves only those', async () => {
+    await renderPage()
+    await openCreateModal()
+    fireEvent.change(screen.getByLabelText('Type'), { target: { value: 'ICEBERG' } })
+    expect((screen.getByLabelText('Direction') as HTMLSelectElement).value).toBe('OUTPUT')
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Lake' } })
+    fireEvent.change(screen.getByLabelText('Catalog URL'), { target: { value: 'https://catalog.example.com' } })
+    fireEvent.change(screen.getByLabelText('Table'), { target: { value: 'plant.readings' } })
+    fireEvent.change(screen.getByLabelText('Table Changes'), { target: { value: 'manage' } })
+    expect(screen.queryByLabelText('Read From')).not.toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText('Direction'), { target: { value: 'INPUT' } })
+    expect(screen.queryByLabelText('Table Changes')).not.toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Secret Access Key'), { target: { value: 's3cret' } })
+    fireEvent.click(screen.getByRole('button', { name: /^Create$/ }))
+
+    await waitFor(() => expect(createConnector).toHaveBeenCalled())
+    const config = createConnector.mock.calls[0][4] as Record<string, unknown>
+    expect(config).toEqual({
+      catalogUri: 'https://catalog.example.com',
+      table: 'plant.readings',
+      secretRefs: { secretAccessKey: { id: 'id-secretAccessKey', version: 1 } },
+    })
+  })
+
   it('sends credentials as secret references, never inline', async () => {
     await renderPage()
     await openCreateModal()

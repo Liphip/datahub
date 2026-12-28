@@ -92,4 +92,13 @@ class IngestSpoolTest {
         assertEquals("pipeline:dev-1", message.getMetadata(OutgoingKafkaRecordMetadata::class.java).get().key)
         assertTrue(spool.isEmpty())
     }
+
+    @Test
+    fun overlappingReplaysSendEachRecordOnce() {
+        repeat(20) { spool.append(IngestSpool.Entry("k", "m$it")) }
+        val sent = java.util.concurrent.ConcurrentLinkedQueue<String>()
+        (1..2).map { Thread { spool.replay { sent += it.message; Thread.sleep(2) } }.apply { start() } }.forEach { it.join() }
+        assertEquals((0 until 20).map { "m$it" }, sent.toList())
+        assertEquals(0, spool.size())
+    }
 }

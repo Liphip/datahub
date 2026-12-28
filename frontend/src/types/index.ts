@@ -1,3 +1,11 @@
+/** Records a lakehouse connector could not write because they do not fit the target. */
+export interface RejectedDelivery {
+  id: string;
+  records: number;
+  error?: string;
+  createdAt: string;
+}
+
 /**
  * Defines the interface `User`, the contract implemented by this source unit.
  */
@@ -428,7 +436,7 @@ export interface Connector {
   id: string;
   tenantId?: string;
   name: string;
-  connectorType: 'MQTT' | 'REST' | 'WEBSOCKET' | 'UDP' | 'FILE' | 'FTP' | 'SFTP' | 'EMAIL' | 'CUSTOM';
+  connectorType: 'MQTT' | 'REST' | 'WEBSOCKET' | 'UDP' | 'FILE' | 'FTP' | 'SFTP' | 'EMAIL' | 'S3' | 'ICEBERG' | 'JDBC' | 'CUSTOM';
   direction: 'INPUT' | 'OUTPUT';
   config: Record<string, unknown>;
   description?: string;

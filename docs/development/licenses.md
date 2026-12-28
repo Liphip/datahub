@@ -16,6 +16,7 @@ Status as of 2026-09-25. Re-check on every dependency or image update.
 | Area | Licences found | Assessment |
 |---|---|---|
 | Backend (Maven, runtime scope; incl. quarkus-mailer for alert e-mail) | Apache-2.0 (majority), MIT, BSD-2/3, EPL-1.0/2.0, EDL-1.0, GPL-2.0 with Classpath Exception (dual-licensed with EPL-2.0), CC0 / public domain | Permissive or weak copyleft. Using unmodified libraries is fine; EPL-2.0 requires source availability only for modifications to the EPL code itself. |
+| Lakehouse connectors: Iceberg 1.12.0, Parquet, Hadoop client, AWS SDK v2, Trino JDBC | Apache-2.0 | OK. Drivers for Databricks, Snowflake and Arrow Flight SQL are not shipped: the administrator installs them under the vendor's terms. |
 | Frontend (npm, production) | MIT (67), ISC (8), BSD, Apache-2.0, MPL-2.0 OR Apache-2.0 | Permissive. |
 | Frontend (npm, dev only) | adds CC-BY-4.0 (caniuse-lite data), Python-2.0 (argparse) | Build-time only, not shipped. |
 | Docs build | Zensical (MIT) | Replaces Material for MkDocs (MIT), which reaches end of life on 2026-11-05. |
@@ -40,7 +41,7 @@ cd frontend && npx license-checker-rseidelsohn --production --summary
 | nginx | `nginx` | BSD-2-Clause | OK. |
 | RabbitMQ + MQTT plugin (HA MQTT on Kubernetes) | `RabbitmqCluster` via RabbitMQ Cluster Operator | MPL-2.0 | OK. Replaces EMQX, whose releases from 5.9 on are BSL 1.1 and need a paid licence for clusters. |
 | PostgreSQL HA / Kafka HA (Kubernetes) | CloudNativePG and Strimzi operators | Apache-2.0 | OK. Replace the Bitnami images and charts, which Bitnami no longer publishes for free. The Docker Swarm stacks were removed; supported targets are single-node Docker Compose and Kubernetes. |
-| Object storage (planned) | — | — | MinIO is **not** an option: prebuilt images stopped in October 2025, the community repository was archived in February 2026 and its Docker Hub repositories were deleted in September 2026. Candidates: SeaweedFS (Apache-2.0), Garage (AGPL-3.0, same unmodified-use reasoning as Grafana). |
+| Object storage | — | — | None is bundled (owner, 2026-12-28); lakehouse connectors reach third-party storage. MinIO was ruled out earlier because it is no longer distributed as open source. |
 | Python module runtime | `python:3.14.x-slim` | PSF | OK. Packages that users install in their modules are the user's responsibility. |
 
 The optional OIDC login uses `io.quarkus:quarkus-oidc` (Apache-2.0), managed by the existing Quarkus BOM. Its desktop flow test uses the JDK HTTP server and the existing SmallRye JWT library; no identity-provider container or new frontend dependency is bundled.

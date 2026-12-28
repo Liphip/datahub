@@ -7,8 +7,9 @@ identified records, without senders having to handle responses.
 
 **Status: pre-release.** The data path (ingest, pipelines, metadata, alerts, exports, HA delivery)
 works end to end. Optional OIDC login with explicit account links, tenant quota/retention settings,
-and scoped activity tabs for tenants, connectors and roles are available. The lakehouse, shared
-login sessions for all components, complete identity-provider administration and micro-batch
+and scoped activity tabs for tenants, connectors and roles are available. Generic connectors
+write to and read from third-party lakehouses (S3-compatible storage, Iceberg REST catalogs, SQL
+engines). Shared login sessions for all components, complete identity-provider administration and micro-batch
 execution for the 1 billion records/day target remain unfinished. The status of
 every requirement is in the [requirements specification, Appendix A](docs/specification/requirements-specification.md#appendix-a-traceability-and-implementation-status).
 

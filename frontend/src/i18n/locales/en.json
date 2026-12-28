@@ -1132,5 +1132,15 @@
     "until": "Valid until",
     "invalid": "The end must be after the start.",
     "failed": "Could not save access validity."
+  },
+  "rejected": {
+    "title": "Rejected records — {{name}}",
+    "intro": "These records do not fit the target, for example because a column is missing or has another type. All other records were written. Correct the target or the pipeline, then write them again.",
+    "empty": "No rejected records.",
+    "records": "{{count}} record(s)",
+    "retry": "Write again",
+    "discard": "Delete",
+    "confirmDiscard": "Delete for good?",
+    "failed": "The request failed."
   }
 }

@@ -117,7 +117,7 @@ class PlatformHealthMonitor {
      */
     @Transactional
     fun findings(now: Instant = Instant.now()): List<Finding> =
-        repeatedRunFailures(now) + processingLag(now) + deadLetters(now) + undeliveredAlerts(now)
+        repeatedRunFailures(now) + processingLag(now) + deadLetters(now) + undeliveredAlerts(now) + stuckConnectorWrites()
 
     /**
      * Raises at most one tenant alert and one administrator email per problem per dedupe window.
@@ -343,6 +343,27 @@ class PlatformHealthMonitor {
         )
     }
 
+    /** A lakehouse target that keeps refusing batches: the data is safe but does not arrive. */
+    private fun stuckConnectorWrites(): List<Finding> = em.createQuery(
+        "SELECT c, b FROM ConnectorDeliveryBatch b JOIN Connector c ON c.id = b.connectorId " +
+            "WHERE b.openKey IS NOT NULL AND b.attempts >= 5 AND b.lastError IS NOT NULL",
+        Array<Any>::class.java,
+    ).resultList.map { row ->
+        val connector = row[0] as com.dataturntable.connectors.Connector
+        val batch = row[1] as com.dataturntable.connectors.lakehouse.ConnectorDeliveryBatch
+        Finding(
+            check = CHECK_CONNECTOR_WRITES,
+            key = connector.id.toString(),
+            severity = "ERROR",
+            title = "Connector '${connector.name}' cannot write to its target",
+            message = "${batch.attempts} attempts to write a batch of ${batch.records} records failed. The records are kept " +
+                "and tried again. The latest error was: ${batch.lastError?.take(300)}",
+            tenantId = connector.tenant?.id,
+            tenantName = connector.tenant?.name,
+            payload = mapOf("connectorId" to connector.id.toString(), "attempts" to batch.attempts, "records" to batch.records),
+        )
+    }
+
     /**
      * An alert that exhausted its retries. Worth reporting to the administrators, because the
      * tenant's channel is the likely cause and a broken channel is silent in both directions.
@@ -389,6 +410,7 @@ class PlatformHealthMonitor {
         const val CHECK_LAG = "processing-lag"
         const val CHECK_DEAD_LETTERS = "dead-letter-records"
         const val CHECK_UNDELIVERED = "undelivered-alerts"
+        const val CHECK_CONNECTOR_WRITES = "connector-writes"
 
         /** Marks a platform alert, so it is distinguishable from a tenant's ALERT node alerts. */
         const val PREFIX = "platform:"

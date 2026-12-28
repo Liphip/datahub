@@ -46,7 +46,11 @@ smallrye:
 dataturntable:
   ingest:
     spool-dir: target/test-spool
+    # Tests replay and flush themselves; a timer firing in between makes them fail at random.
+    spool-replay-interval: "off"
   connectors:
+    batch:
+      check-interval: "off"
     file:
       base-dir: target/test-files
     # Tests run their receivers and servers on loopback.

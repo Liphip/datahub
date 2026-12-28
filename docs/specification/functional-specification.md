@@ -17,7 +17,7 @@ This document describes how DataTurntable works: the target behaviour specified 
 5. [Python Module System](#5-python-module-system)
 6. [Outbound Data (Export Layer)](#6-outbound-data-export-layer)
 7. [Connections and Connectors](#7-connections-and-connectors)
-8. [Storage Layer and Lakehouse](#8-storage-layer-and-lakehouse)
+8. [Storage Layer and Lakehouse Connectors](#8-storage-layer-and-lakehouse-connectors)
 9. [Alerting System](#9-alerting-system)
 10. [Multi-Tenancy, Identity & Access](#10-multi-tenancy-identity--access)
 11. [REST API](#11-rest-api)
@@ -34,7 +34,7 @@ This document describes how DataTurntable works: the target behaviour specified 
 
 ## 1. System Overview
 
-DataTurntable is a **self-contained data platform** for ingesting, transforming, routing, storing, analysing and alerting on measurement, time-series and structured data from IoT sensors, HTTP endpoints and any other data source. It combines a data hub (pipelines) with a lakehouse (open-format history, SQL). It is not an AI platform — it is a **data integration, processing and storage platform** optimised for high-throughput time-series and event-driven workloads.
+DataTurntable is a **self-contained data platform** for ingesting, transforming, routing, storing, analysing and alerting on measurement, time-series and structured data from IoT sensors, HTTP endpoints and any other data source. It keeps recent data itself and writes complete history to any third-party lakehouse through generic connectors. It is not an AI platform — it is a **data integration, processing and storage platform** optimised for high-throughput time-series and event-driven workloads.
 
 Everything runs inside the installation: every component is bundled, deployed and managed by the platform, is FOSS or freeware, and is reached through one UI behind one login.
 
@@ -63,9 +63,9 @@ UDP datagram                     ────────►                    
                                            └──────────────────────────────────┘
                                                 │
                      ┌──────────────────────────┴───────────────────────────┐
-                Hot tier                                                Lakehouse
-         TimescaleDB │ PostgreSQL                     Iceberg tables on bundled object storage
-      (recent data, low latency)                  (bronze raw history, silver/gold, rollups, SQL)
+                Hot tier                                         Third-party lakehouse
+         TimescaleDB │ PostgreSQL                    S3 storage │ Iceberg catalog │ SQL engine
+      (recent data, low latency)                     (not part of the platform, via connectors)
 ```
 
 ### 1.2 API Paths
@@ -75,15 +75,14 @@ UDP datagram                     ────────►                    
 | `/api/internal/v1/` | Management API — tenants, users, roles, modules, pipelines, connectors, connections | Session (browser) or JWT / API key |
 | `/api/v1/` | General API — data queries, alerts, monitoring, audit | Session or JWT / API key |
 | `/api/ingest/v1/` | Ingestion API — external systems push data into pipelines | API key scoped to pipeline or connector |
-| `/api/catalog/v1/` | Iceberg REST catalog for external SQL/analytics tools | JWT / API key |
 
 ### 1.3 Primary Use Cases
 
-1. **IoT Sensor Pipeline**: MQTT measurements → PROCESSING (transform) → ALERT (threshold) + DB_SAVE (hot tier) + lakehouse table + EXPORT (MQTT dashboard)
-2. **Data Visualisation**: measurements → PROCESSING (normalise) → lakehouse table with rollups → Grafana dashboards built by the department itself
+1. **IoT Sensor Pipeline**: MQTT measurements → PROCESSING (transform) → ALERT (threshold) + DB_SAVE (hot tier) + EXPORT (third-party lakehouse) + EXPORT (MQTT dashboard)
+2. **Data Visualisation**: measurements → PROCESSING (normalise) → hot-tier table → Grafana dashboards built by the department itself
 3. **Batch ETL**: structured file upload (CSV/Parquet/JSON) → PROCESSING (parse/normalise) → table → EXPORT (report webhook)
 4. **Multi-source Merge**: HTTP feed + MQTT stream → each parsed separately → MERGE (fan-in) → EXPORT
-5. **Historical Analysis and Replay**: SQL over months of history in the SQL workspace; reprocess bronze data with a corrected pipeline version
+5. **Historical Analysis**: complete history in a third-party lakehouse, analysed there with its own SQL tools; selected data can be read back into a pipeline
 6. **Train and Apply a Model**: a training pipeline fits a model from historical readings and saves it (MOD-15); an inference pipeline loads it and scores, classifies or forecasts each incoming record — entirely inside the platform's own module workers, with no separate ML-serving service (§5.6, §13.6)
 
 ---
@@ -121,8 +120,7 @@ UDP datagram                     ────────►                    
 | Ingestion | Backend (`ingest-edge`) | Quarkus (REST + MQTT + WS + UDP) | Protocol endpoints; route incoming data into Kafka |
 | Messaging | Internal bus | Apache Kafka (KRaft) | Decouple ingestion and processing; exactly once for identified records (§4.9); replay |
 | Execution | Backend (`pipeline-executor`) + module workers | Quarkus; Python 3.14 containers/pods | Run pipeline graphs; run user Python code in isolation |
-| Query | Backend (`query`) | Embedded DuckDB, Iceberg | SQL over hot tier and lakehouse; Iceberg REST catalog |
-| Storage | Databases, object storage | PostgreSQL, TimescaleDB, S3-compatible store | Metadata, hot tier, lakehouse |
+| Storage | Databases | PostgreSQL, TimescaleDB | Metadata, hot tier |
 | Observability | Monitoring stack | Prometheus, Loki, Alloy, Grafana | System metrics and logs (no tenant payloads) |
 
 ### 2.3 Internal Data Flow
@@ -137,7 +135,7 @@ External system pushes to:
 Ingestion layer — authenticates, enriches (_pipelineId, _tenantId, _ingestedAt, _runId)
           │ publishes keyed by tenant/pipeline
           ▼
-Kafka: dataturntable.pipelines.input  ──────────────►  Lake sink → bronze table (raw history)
+Kafka: dataturntable.pipelines.input
           │
           ▼
 Pipeline executor — resolves the DAG, processes micro-batches
@@ -223,7 +221,7 @@ A pulled file, mail attachment or FTP file is parsed into structured records at 
 
 ### 3.4 No Schema Enforcement
 
-Inbound data is forwarded as-is into the pipeline and retained unmodified in the tenant's bronze table (LAK-03). No parsing, validation, or transformation is applied at the ingestion boundary. All format handling is the responsibility of the IMPORT module or the first PROCESSING module. For a pull input, the connector's own record format setting is what tells the platform how to read the item; the item's bytes themselves are never stored (STR-08).
+Inbound data is forwarded as-is into the pipeline. No parsing, validation, or transformation is applied at the ingestion boundary. All format handling is the responsibility of the IMPORT module or the first PROCESSING module. For a pull input, the connector's own record format setting is what tells the platform how to read the item; the item's bytes themselves are never stored (STR-08).
 
 ---
 
@@ -402,7 +400,7 @@ def alert_fn(severity='warning', message='', payload=None, title=None,
     and dispatched by the platform (see §9)."""
 
 def query_fn(query: dict) -> list[dict]:
-    """Tenant-scoped read query against platform tables (hot tier and lakehouse)."""
+    """Tenant-scoped read query against platform tables (hot tier)."""
 
 def save_model_fn(name: str, model) -> None:
     """Persist a fitted model as a new version under `name`, scoped to the tenant and the
@@ -467,16 +465,16 @@ class ProcessingModule:                               # inference pipeline
 
 EXPORT and DB_SAVE nodes are terminal nodes. The module shapes the data; the platform performs the delivery:
 
-**Active push:** The platform delivers the shaped payload through an OUTPUT connector (REST, MQTT, WebSocket, UDP) or writes rows to a hot-tier or lakehouse table.
+**Active push:** The platform delivers the shaped payload through an OUTPUT connector (REST, MQTT, WebSocket, UDP, S3, ICEBERG, JDBC) or writes rows to a hot-tier table.
 
-**Passive expose:** External systems query the platform: the data API (`/api/v1/data`), the Grafana data source (INT-01) and the Iceberg REST catalog (INT-07). All are permission-checked.
+**Passive expose:** External systems query the platform: the data API (`/api/v1/data`) and the Grafana data source (INT-01). Both are permission-checked.
 
 ### 6.2 Built-in Outputs
 
 | Output | Mode | Description |
 | ------ | ---- | ----------- |
 | Hot-tier table (DB_SAVE) | Push | Writes rows to a tenant table in TimescaleDB/PostgreSQL (append or upsert) |
-| Lakehouse table | Push | Writes to a tenant Iceberg table via the lake sink |
+| Third-party lakehouse | Push | Appends batches to S3 files, Iceberg tables or SQL tables via an OUTPUT connector (8.4) |
 | MQTT Publisher | Push | Publishes to a topic via an OUTPUT connector |
 | REST Client | Push | Calls an external REST endpoint via an OUTPUT connector |
 | WebSocket Push | Push | Pushes to connected WebSocket clients |
@@ -546,17 +544,17 @@ Single node: Mosquitto. Kubernetes HA: RabbitMQ with the MQTT plugins. Broker cr
 
 ---
 
-## 8. Storage Layer and Lakehouse
+## 8. Storage Layer and Lakehouse Connectors
 
 ### 8.1 Storage Backends
 
 | Backend | Use Case | Bundled |
 | ------- | -------- | ------- |
-| PostgreSQL | Platform metadata, module source, roles, alert configuration and history, audit trail, lakehouse catalog | Yes |
+| PostgreSQL | Platform metadata, module source, roles, alert configuration and history, audit trail | Yes |
 | TimescaleDB | Hot tier: recent time-series data (hypertables, compression, continuous aggregates), low-latency lookups (`DB_LOAD`) | Yes |
-| S3-compatible object storage (SeaweedFS by default; external S3 optional) | Lakehouse table files, batch files, backups | Yes |
+| Third-party lakehouse | Complete history, analysis with its own tools | No, connected (8.4) |
 
-**Structured data only (STR-08).** There is no blob store, no file upload endpoint and no binary retention tier. Everything the platform ingests is reduced to records — readings, locations, metadata — that live in the hot tier or a lakehouse table. A pulled file, a mail with attachments, a binary protocol frame: all are parsed at the ingest boundary and then only the parsed records are stored. This has three consequences that matter operationally: one copy of every value instead of a payload plus its parsed form, no second backup/restore path for a file tree, and no retention question for "how long do we keep the uploaded file". The source item stays where the remote system put it.
+**Structured data only (STR-08).** There is no blob store, no file upload endpoint and no binary retention tier. Everything the platform ingests is reduced to records — readings, locations, metadata — that live in the hot tier or a connected target. A pulled file, a mail with attachments, a binary protocol frame: all are parsed at the ingest boundary and then only the parsed records are stored. This has three consequences that matter operationally: one copy of every value instead of a payload plus its parsed form, no second backup/restore path for a file tree, and no retention question for "how long do we keep the uploaded file". The source item stays where the remote system put it.
 
 ### 8.2 Data Schema (Core Tables — PostgreSQL)
 
@@ -623,30 +621,33 @@ operation falls back to the connection's shared privileges: isolation then rests
 own schema check alone, the exact gap this feature exists to close. **A production installation must
 confirm the connecting user actually holds `CREATEROLE`**, or this protection is silently absent.
 
-### 8.4 Lakehouse
+### 8.4 Lakehouse Connectors
 
-| Aspect | Design |
-| ------ | ------ |
-| Table format | Apache Iceberg, via `iceberg-core` inside the backend (LAK-01) |
-| Catalog | Iceberg JDBC catalog in PostgreSQL, served by the backend as an Iceberg REST catalog with one namespace per tenant (LAK-02) |
-| Writes | A lake-sink consumer group writes Parquet data files per Kafka partition and publishes their metadata to `dataturntable.lake.commits`; one committer per table (elected via the connector lease mechanism) commits every 30–60 s |
-| Layers | Bronze: every ingested record unmodified (LAK-03). Silver/Gold: pipeline outputs (LAK-04) |
-| Time-series layout | `tenant, series_id, tags, ts, value(s), quality, ingest_ts`; partitioned by `day(ts)` and a `series_id` bucket; sorted by `series_id, ts` (LAK-05) |
-| Late data | Event-time partitioning; compaction re-sorts affected files |
-| Rollups | 1 min / 1 h / 1 day (min, max, avg, count, last), maintained continuously (LAK-06) |
-| Maintenance | Compaction, snapshot expiry, orphan-file cleanup scheduled by the platform (LAK-09) |
-| Time travel | Query by snapshot id or timestamp (LAK-08) |
-| Isolation | The catalog hands out only the caller's permitted namespaces and file locations (LAK-11) |
+The platform contains no lakehouse. Three connector types reach third-party ones (LAK-13 – LAK-20):
 
-### 8.5 Data Query API and SQL Workspace
+| Type | Reaches | Write | Read (one item per) |
+| ---- | ------- | ----- | ------------------- |
+| `S3` | Any S3-compatible storage (AWS S3, SeaweedFS, Ceph, Google Cloud Storage with HMAC keys, …) | One Parquet, JSON Lines or CSV file per batch, optionally in day folders | New file |
+| `ICEBERG` | Any Iceberg REST catalog whose table files are on S3-compatible storage | One appended snapshot per batch | New append snapshot |
+| `JDBC` | PostgreSQL and Trino (bundled); Databricks, Snowflake and Arrow Flight SQL with an administrator-installed driver | One transaction or insert per batch | Range of new rows, by an ascending cursor column |
+
+**Not covered:** storage reachable only through the Azure Data Lake API; Delta or Hudi tables without a SQL engine in front.
+
+**Writing in batches.** An EXPORT node's result is first stored in `connector_deliveries` in the metadata database; the run is then complete. The `pipeline-executor` collects waiting records per connector and writes them when the oldest has waited `flushSeconds` (default 60) or `maxBatchRecords` (default 10,000) are waiting. One write per record would leave countless tiny files, which makes lakehouse tables slow. The price: records appear in the target up to about a minute later, and buffered data uses space in the metadata database.
+
+**No duplicates.** A batch keeps its id across retries. The id is the object name on S3 and a snapshot property in Iceberg, so a batch whose confirmation got lost is recognised. SQL engines have no such place: with the optional `batchColumn` the id is stored with each row and checked; without it, a write whose confirmation is lost can be repeated.
+
+**Failures.** An unavailable target delays the batch (retry with growing pauses; a platform health alert reports writes that are stuck). A record that does not fit, e.g. a text in a number column, is set apart with its error while the rest is written; the connector page lists such records to write again or delete.
+
+**Schema.** Existing tables are used as they are. `tableMode: manage` (Iceberg) also creates the table and adds missing columns. Inferred numbers are always doubles, and nested values are stored as JSON text.
+
+**Security.** Endpoints follow the destination policy (NFR-S9), keys exist only as secret references, credentials of the host are never used, and JDBC URLs are built from fixed templates with an allow-list of options.
+
+### 8.5 Data Query API
 
 ```text
 GET  /api/v1/data/{tenantId}/query?table=...&limit=...      — simple table reads (hot tier)
-POST /api/v1/sql                                             — SQL over hot tier and lakehouse (target)
-GET  /api/v1/sql/jobs/{id}                                   — asynchronous large queries (target)
 ```
-
-SQL is executed by an embedded DuckDB engine in the `query` backend role, reading Iceberg tables through the platform catalog. Interactive queries target recent data and rollups (NFR-P6); large scans run as asynchronous jobs. A distributed engine is added only if benchmarks require it (CON-C9).
 
 ---
 
@@ -992,7 +993,7 @@ Intentionally minimal — for quick sanity checks:
       topic: sensors/room-42/temperature
       payload: {"sensor":"room-42","value":85.3,"ts":1710600000}
 
-2.  The INPUT connector's subscription receives the message; the record is retained in the bronze table.
+2.  The INPUT connector's subscription receives the message.
 
 3.  Message published to Kafka (keyed by tenant/pipeline).
 
@@ -1025,7 +1026,7 @@ Intentionally minimal — for quick sanity checks:
 ### 13.3 Dashboards and SQL
 
 ```text
-1.  Pipelines write to hot-tier and lakehouse tables; rollups are maintained continuously.
+1.  Pipelines write to hot-tier tables.
 2.  A department user opens Dashboards, builds a Grafana panel on the platform data source.
 3.  Grafana queries the platform query API with the user's identity; the platform checks
     data:read for the tenant and the table, reads rollups or recent data, returns series.
@@ -1110,8 +1111,7 @@ All components are FOSS or freeware (NFR-L1); see `docs/development/licenses.md`
 | Module runtime | Python | 3.14 | `python:3.14.x-slim` based image |
 | Hot tier | TimescaleDB | 2.30 on PostgreSQL 18 | TSL community features (freeware) |
 | Metadata | PostgreSQL | 18 | CloudNativePG on Kubernetes HA |
-| Lakehouse | Apache Iceberg, DuckDB (embedded) | — | Target |
-| Object storage | SeaweedFS (default) or external S3 | — | Target |
+| Lakehouse connectors | Apache Iceberg (`iceberg-core`), AWS SDK for S3, Parquet, JDBC | 1.12.0 (Iceberg) | Libraries only, no lakehouse bundled |
 | MQTT broker | Eclipse Mosquitto / RabbitMQ + MQTT plugin | 2.0 / via Cluster Operator | Single node / Kubernetes HA |
 | Reverse proxy | nginx | 1.30 | TLS termination, routing, auth_request |
 | Container runtime | Docker / Kubernetes | — | Module isolation |
@@ -1294,7 +1294,6 @@ User Python code runs with:
 
 - Application checks on every API call (tenant access and permission).
 - Per-tenant database roles for pipeline data (NFR-S8).
-- Lakehouse catalog namespaces per tenant; the query layer resolves only permitted tables (LAK-11).
 - User module output goes to tenant-scoped run logs, never to the system log pipeline (NFR-M2).
 
 ### 16.5 Audit Logging
@@ -1388,7 +1387,7 @@ Secrets are never stored in `changes` (only the fact that they changed); measure
 
 - Written in the same database transaction as the change; if the audit write fails, the change fails. External operations record an intent before and an outcome after (AUD-04).
 - Append-only: the application's database role has no UPDATE/DELETE on audit tables; a trigger rejects modifications. Each event contains the hash of its predecessor; the chain can be verified from the UI (AUD-05).
-- Retention configurable with a minimum; older partitions are archived to the lakehouse and stay queryable (AUD-09).
+- Retention configurable with a minimum; older records can be exported to a connected target before deletion (AUD-09, target).
 
 ### 18.4 Notes
 

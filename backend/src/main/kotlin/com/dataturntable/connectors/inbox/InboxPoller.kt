@@ -6,6 +6,10 @@ import com.dataturntable.connectors.ConnectorRuntimeService
 import com.dataturntable.engine.PipelineDirectory
 import com.dataturntable.engine.PipelineRunQueue
 import com.dataturntable.pipeline.TriggerType
+import com.dataturntable.connectors.lakehouse.ConnectorBatchWriter
+import com.dataturntable.connectors.lakehouse.IcebergInboxSource
+import com.dataturntable.connectors.lakehouse.JdbcInboxSource
+import com.dataturntable.connectors.lakehouse.S3InboxSource
 import io.quarkus.narayana.jta.QuarkusTransaction
 import jakarta.enterprise.context.ApplicationScoped
 import jakarta.inject.Inject
@@ -23,7 +27,8 @@ import java.time.Instant
 import java.util.UUID
 
 /** Pull connectors polled as inboxes. */
-val INBOX_TYPES = setOf(ConnectorType.FILE, ConnectorType.FTP, ConnectorType.SFTP, ConnectorType.EMAIL)
+val INBOX_TYPES = setOf(ConnectorType.FILE, ConnectorType.FTP, ConnectorType.SFTP, ConnectorType.EMAIL,
+    ConnectorType.S3, ConnectorType.ICEBERG, ConnectorType.JDBC)
 
 /**
  * Ledger of the items a pull connector has read. It makes reading exactly-once although the
@@ -91,6 +96,7 @@ class InboxPoller {
     @Inject lateinit var em: EntityManager
     @Inject lateinit var runQueue: PipelineRunQueue
     @Inject lateinit var directory: PipelineDirectory
+    @Inject lateinit var batchWriter: ConnectorBatchWriter
     @Inject lateinit var connectorRuntime: ConnectorRuntimeService
 
     @ConfigProperty(name = "dataturntable.connectors.file.base-dir", defaultValue = "/data/files")
@@ -112,6 +118,9 @@ class InboxPoller {
         ConnectorType.FTP -> FtpSource(config)
         ConnectorType.SFTP -> SftpSource(config)
         ConnectorType.EMAIL -> ImapSource(config)
+        ConnectorType.S3 -> S3InboxSource(config, destinationPolicy)
+        ConnectorType.ICEBERG -> IcebergInboxSource(config, destinationPolicy, since = connector.createdAt ?: Instant.now())
+        ConnectorType.JDBC -> JdbcInboxSource(config, destinationPolicy, java.nio.file.Path.of(batchWriter.driverDir), batchWriter.cursorStore(connector.id!!))
         else -> throw IllegalArgumentException("${connector.connectorType} is not an inbox connector")
     }
 
@@ -131,13 +140,16 @@ class InboxPoller {
         var queued = 0; var acknowledged = 0; var failed = 0; var skipped = 0
         open(connector, config).use { source ->
             val items = source.list()
-            val batch = items.take(maxItems)
-            val ledger = ledgerFor(connectorId, batch.map { it.key })
+            val ledger = ledgerFor(connectorId, items.map { it.key })
+            // Items that stay in the source (KEEP) must not use up the limit, or nothing newer
+            // than the first maxItems would ever be read.
+            val open = items.filter { ledger[it.key]?.status !in setOf("DONE", "FAILED") }
+            skipped = items.size - open.size
+            val batch = open.take(maxItems)
             for (item in batch) {
                 if (!owns()) break
                 val row = ledger[item.key]
                 when (row?.status) {
-                    "DONE", "FAILED" -> { skipped++; continue }
                     "QUEUED" -> {
                         // Queued earlier, acknowledgement failed or was interrupted.
                         acknowledge(source, item, row.id!!)
@@ -190,7 +202,7 @@ class InboxPoller {
                 acknowledge(source, item, id)
                 acknowledged++
             }
-            val waiting = items.size - batch.size
+            val waiting = open.size - batch.size
             if (queued + failed > 0) log.infof("Connector %s (%s): %d items queued, %d failed, %d waiting", connectorId, connector.name, queued, failed, waiting)
             return PollResult(queued, acknowledged, failed, skipped, waiting)
         }

@@ -1,9 +1,9 @@
-# Handoff: DataTurntable review and merge (state 2026-11-16)
+# Handoff: DataTurntable review and merge (state 2026-12-28)
 
 This document lets another assistant or developer continue the work without the chat history.
 
-> **Read this first.** The newest entry is **"Session 2026-11-16"** near the end; it says how to
-> run the tests locally and what was built last. **PR #2 (`claude/datahub-lakehouse-review-6tiaf5` → `dev`) merged.**
+> **Read this first.** The newest entry is **"Session 2026-12-28"** at the end. **"Session 2026-11-16"** says how to
+> run the tests locally. **PR #2 (`claude/datahub-lakehouse-review-6tiaf5` → `dev`) merged.**
 > https://github.com/Liphip/datahub/pull/2 — that branch's job is done and it should not receive
 > further commits (a later commit landed on it by mistake after the merge; ignore that branch
 > entirely going forward). **Work is now happening directly on `dev`** per explicit owner
@@ -1979,3 +1979,34 @@ scripted authorization-code + PKCE login of `dev-user` redirects to
 secret. Not verified here: the control-api container itself completing the login (image not built
 in this cloud).
 
+## Session 2026-12-28: release scope, lakehouse connectors, CI contract
+
+**Scope (owner):** release 1.0 targets Docker Compose; Kubernetes is prepared, not a blocker, and has
+**never run on a cluster**. The built-in lakehouse is out of scope; generic connectors for any
+third-party lakehouse replace it. LAK-01 – LAK-12 are withdrawn, LAK-13 – LAK-20 are new. With the
+lakehouse, the SQL workspace over the hot tier (former LAK-07, NFR-P6) also left the scope; the data
+query API stays.
+
+**Built:** connector types `S3`, `ICEBERG`, `JDBC` (`connectors/lakehouse/`, functional specification
+§8.4, migration V8), forms and a "Rejected" dialog on the connector page, a health alert for stuck writes.
+Tested against real SeaweedFS, the Iceberg REST fixture, Trino and PostgreSQL
+(`LakehouseTargetsTest`, needs Docker and skips without it). **Never tested:** AWS S3 and Glue,
+OAuth2 catalogs, credentials vended by a catalog, Databricks, Snowflake, Dremio.
+
+**Bugs fixed on the way**
+- `InboxPoller` cut the list to `maxItemsPerPoll` before removing items it already knew. With
+  `afterRead=keep`, nothing beyond the first 100 kept files was ever read.
+- `IngestSpool.replay` could run twice at once (shutdown drain and timer): records were sent twice
+  and the counter went below the real count. Replays are now serialised. The same overlap made
+  `IngestSpoolTest`/`PipelineRunQueueTest` fail at random; the timers are off in tests now.
+- The OpenAPI contract was invalid since OIDC was added (scheme `openIdConnect` without URL);
+  the scheme is now configured explicitly as a bearer token.
+
+**Open before a release**
+- `DC_NVD_API_KEY` is still missing, so the dependency scan in CI is red. Owner: "skip it for now"
+  (2026-12-28). Ask again only shortly before the release; do not remove the scan.
+- Next, in this order: dead-letter requeue, `query_fn` (a stub in `DockerService`), sandbox image with
+  pandas/numpy/scikit-learn (MOD-06), management API keys (API-04/05), activity tabs and
+  remaining translations, connection grants (CON-09 – CON-12), system area (OPS, UI-18), Grafana
+  data source (INT-01), session cookie instead of `localStorage` (NFR-S12), hypertables (STR-01).
+- To check: Slack, webhook and REST alert channels may not apply `DestinationPolicy`.

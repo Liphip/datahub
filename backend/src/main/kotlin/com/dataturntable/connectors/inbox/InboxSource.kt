@@ -19,7 +19,12 @@ data class InboxItem(
 )
 
 /** A part of an item that becomes pipeline input: the file itself, or one e-mail attachment. */
-data class InboxContent(val name: String, val contentType: String?, val bytes: ByteArray, val meta: Map<String, Any?> = emptyMap())
+data class InboxContent(val name: String, val contentType: String?, val bytes: ByteArray, val meta: Map<String, Any?> = emptyMap(),
+    /** Records of a source that is already structured (table rows, Parquet); [bytes] is then unused. */
+    val records: List<Map<String, Any?>>? = null,
+    /** Why this content can never be read; the item is marked FAILED. */
+    val error: String? = null,
+)
 
 /**
  * What happens to an item at the source after its data is safely in the pipeline queue.

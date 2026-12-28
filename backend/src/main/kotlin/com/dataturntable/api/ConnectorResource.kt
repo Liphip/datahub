@@ -1,6 +1,9 @@
 package com.dataturntable.api
 
 import com.dataturntable.connectors.inbox.INBOX_TYPES
+import com.dataturntable.connectors.lakehouse.BATCH_TYPES
+import com.dataturntable.connectors.lakehouse.ConnectorBatchWriter
+import com.dataturntable.connectors.lakehouse.LakehouseConfig
 import com.dataturntable.connectors.DestinationPolicy
 import com.dataturntable.connectors.inbox.InboxPoller
 import com.dataturntable.connectors.AfterCommit
@@ -69,6 +72,9 @@ class ConnectorResource {
 
     @Inject
     lateinit var inboxPoller: InboxPoller
+
+    @Inject
+    lateinit var batchWriter: ConnectorBatchWriter
 
     @Inject
     lateinit var destinationPolicy: com.dataturntable.connectors.DestinationPolicy
@@ -150,7 +156,8 @@ class ConnectorResource {
         rawConfig.forEach { (k, v) ->
             val key = k?.toString() ?: return@forEach
             val lowerKey = key.lowercase()
-            val isSensitive = sensitiveFragments.any { lowerKey.contains(it) }
+            // Names of a key, not the key: hiding them only makes the form unreadable.
+            val isSensitive = key != "accessKeyId" && key != "hostKeyFingerprint" && sensitiveFragments.any { lowerKey.contains(it) }
             result[key] = when {
                 key == "secretRefs" -> if (com.dataturntable.connectors.ConnectorSecretReferences.validationError(v) == null) v else "********"
                 isSensitive && v is String && v.isNotEmpty() -> "********"
@@ -183,7 +190,7 @@ class ConnectorResource {
         if (value != null && value !is Map<*, *>) {
             return "Connector config must be a JSON object"
         }
-        val sensitiveNames = setOf("password", "token", "authtoken", "apikey", "authorization", "secret", "clientsecret", "privatekey", "passphrase")
+        val sensitiveNames = setOf("password", "token", "authtoken", "apikey", "authorization", "secret", "clientsecret", "privatekey", "passphrase", "secretaccesskey", "sessiontoken")
         fun validate(node: Any?, insideSecretRefs: Boolean = false): String? = when (node) {
             is Map<*, *> -> node.entries.firstNotNullOfOrNull { (rawKey, child) ->
                 val key = rawKey?.toString()?.replace(Regex("[^A-Za-z0-9]"), "")?.lowercase().orEmpty()
@@ -379,7 +386,7 @@ class ConnectorResource {
     }
 
     /** Reject SSRF destinations before a REST, WebSocket or inbox connector is persisted (see [DestinationPolicy]). */
-    private fun validateExternalDestination(type: ConnectorType, config: Any): Response? {
+    private fun validateExternalDestination(type: ConnectorType, direction: Direction?, config: Any): Response? {
         if (config !is Map<*, *>) return null
         val host = when (type) {
             ConnectorType.REST, ConnectorType.WEBSOCKET -> {
@@ -395,6 +402,17 @@ class ConnectorResource {
                 uri.host
             }
             ConnectorType.FTP, ConnectorType.SFTP, ConnectorType.EMAIL -> config["host"]?.toString()?.takeIf { it.isNotBlank() } ?: return null
+            in BATCH_TYPES -> {
+                @Suppress("UNCHECKED_CAST")
+                val typed = config as Map<String, Any?>
+                LakehouseConfig.validationError(type, direction, typed)?.let { return Response.status(400).entity(mapOf("error" to it)).build() }
+                return try {
+                    LakehouseConfig.hosts(type, typed).forEach(destinationPolicy::check)
+                    null
+                } catch (e: DestinationPolicy.ProhibitedDestinationException) {
+                    Response.status(400).entity(mapOf("error" to e.message)).build()
+                }
+            }
             else -> return null
         }
         return try {
@@ -929,7 +947,7 @@ class ConnectorResource {
         validateConnectorConfig(storedConfigValue)?.let { error ->
             return Response.status(400).entity(mapOf("error" to error)).build()
         }
-        validateExternalDestination(parsedConnectorType, storedConfigValue)?.let { return it }
+        validateExternalDestination(parsedConnectorType, parsedDirection, storedConfigValue)?.let { return it }
         val configPlainJson = try {
             objectMapper.writeValueAsString(storedConfigValue)
         } catch (_: Exception) {
@@ -1415,6 +1433,7 @@ class ConnectorResource {
             ConnectorType.FTP -> listOf("host", "path")
             ConnectorType.SFTP -> listOf("host", "username", "path")
             ConnectorType.EMAIL -> listOf("host", "username")
+            ConnectorType.S3, ConnectorType.ICEBERG, ConnectorType.JDBC -> LakehouseConfig.requiredFields(connector.connectorType!!)
             ConnectorType.CUSTOM -> emptyList()
             null -> emptyList()
         }
@@ -1451,6 +1470,23 @@ class ConnectorResource {
             )).build()
         }
 
+        // Batched outputs: open the target without writing.
+        if (connector.connectorType in BATCH_TYPES) {
+            val (ok, message) = try {
+                true to batchWriter.test(connector.connectorType!!, connectorRuntime.resolveRuntimeConfig(connector))
+            } catch (e: Exception) {
+                false to (e.message ?: e.javaClass.simpleName)
+            }
+            return Response.ok(mapOf(
+                "ok"            to ok,
+                "message"       to message,
+                "connectorId"   to connector.id,
+                "connectorType" to connector.connectorType?.name,
+                "direction"     to connector.direction?.name,
+                "isActive"      to connector.isActive,
+            )).build()
+        }
+
         // For MQTT connectors, perform a real broker connectivity check
         if (connector.connectorType == ConnectorType.MQTT) {
             val (ok, message) = mqttConnectionManager.testBrokerConnection(typedConfig)
@@ -1472,6 +1508,47 @@ class ConnectorResource {
             "direction"     to connector.direction?.name,
             "isActive"      to connector.isActive,
         )).build()
+    }
+
+    // ── Batched output (S3, Iceberg, SQL) ─────────────────────────────────────
+
+    /** Records the target refused, newest first, with the reason. */
+    @GET
+    @Path("/{id}/rejected")
+    fun rejectedDeliveries(@PathParam("id") id: String, @QueryParam("limit") @DefaultValue("50") limit: Int): Response {
+        val connector = parseUuid(id)?.let { em.find(Connector::class.java, it) }
+            ?: return Response.status(404).entity(mapOf("error" to "Connector not found")).build()
+        if (!canReadConnector(getCurrentUser(), connector.tenant?.id.toString())) {
+            return Response.status(403).entity(mapOf("error" to "Forbidden")).build()
+        }
+        return Response.ok(batchWriter.failed(connector.id!!, limit.coerceIn(1, 500)).map {
+            mapOf("id" to it.id, "records" to it.records, "error" to it.error, "createdAt" to it.createdAt)
+        }).build()
+    }
+
+    /** Writes the refused records again after the cause was corrected. */
+    @POST
+    @Path("/{id}/rejected/retry")
+    @Consumes(MediaType.WILDCARD)
+    @Transactional
+    fun retryRejected(@PathParam("id") id: String): Response = onRejected(id, "connector.rejected.retried") { batchWriter.retryFailed(it) }
+
+    /** Gives up the refused records for good. */
+    @DELETE
+    @Path("/{id}/rejected")
+    @Transactional
+    fun discardRejected(@PathParam("id") id: String): Response = onRejected(id, "connector.rejected.discarded") { batchWriter.discardFailed(it) }
+
+    private fun onRejected(id: String, action: String, change: (UUID) -> Int): Response {
+        val connector = parseUuid(id)?.let { em.find(Connector::class.java, it) }
+            ?: return Response.status(404).entity(mapOf("error" to "Connector not found")).build()
+        if (!canWriteConnector(getCurrentUser(), connector.tenant?.id.toString())) {
+            return Response.status(403).entity(mapOf("error" to "Forbidden")).build()
+        }
+        val count = change(connector.id!!)
+        audit.record(getCurrentUser()?.id, connector.tenant?.id, action, "connector", connector.id.toString(),
+            mapOf("outcome" to "succeeded", "deliveries" to count))
+        return Response.ok(mapOf("deliveries" to count)).build()
     }
 
     // ── Inbox ledger ──────────────────────────────────────────────────────────
@@ -1735,7 +1812,7 @@ class ConnectorResource {
                 validateConnectorConfig(effectiveConfigValue)?.let { error ->
                     return Response.status(400).entity(mapOf("error" to error)).build()
                 }
-                validateExternalDestination(connector.connectorType ?: ConnectorType.CUSTOM, effectiveConfigValue)?.let { response -> return response }
+                validateExternalDestination(connector.connectorType ?: ConnectorType.CUSTOM, connector.direction, effectiveConfigValue)?.let { response -> return response }
                 val plain = try { objectMapper.writeValueAsString(effectiveConfigValue) } catch (_: Exception) { effectiveConfigValue.toString() }
                 connector.config = EncryptionUtils.encrypt(plain)
             }

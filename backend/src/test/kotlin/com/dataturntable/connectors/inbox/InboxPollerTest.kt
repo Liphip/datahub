@@ -193,6 +193,14 @@ class InboxPollerTest {
     }
 
     @Test
+    fun keptItemsDoNotBlockNewerOnes() {
+        val id = connector(Connector.ConnectorType.FILE, mapOf("path" to base.relativize(dir).toString(), "afterRead" to "keep", "maxItemsPerPoll" to 1))
+        file("a.csv", csv).also { Files.setLastModifiedTime(it, FileTime.from(Instant.now().minusSeconds(120))) }
+        file("b.csv", csv)
+        assertEquals(listOf(1, 1, 0), (1..3).map { poller.poll(id).queued })
+    }
+
+    @Test
     fun brokenFilesAreRecordedAndLeftForRetry() {
         val id = connector(Connector.ConnectorType.FILE, mapOf("path" to base.relativize(dir).toString()))
         file("broken.json", "{not json")

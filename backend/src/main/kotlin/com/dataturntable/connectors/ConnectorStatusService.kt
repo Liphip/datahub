@@ -29,6 +29,9 @@ class ConnectorStatusService {
     @Inject
     lateinit var pollingService: ConnectorPollingService
 
+    @Inject
+    lateinit var batchWriter: com.dataturntable.connectors.lakehouse.ConnectorBatchWriter
+
     /**
      * Retrieves or enumerates the requested state.
      */
@@ -44,6 +47,10 @@ class ConnectorStatusService {
             Connector.ConnectorType.FTP,
             Connector.ConnectorType.SFTP,
             Connector.ConnectorType.EMAIL     -> buildFileChecks(connector, id, checks)
+            Connector.ConnectorType.S3,
+            Connector.ConnectorType.ICEBERG,
+            Connector.ConnectorType.JDBC      ->
+                if (connector.direction == Connector.Direction.OUTPUT) buildBatchChecks(connector, id, checks) else buildFileChecks(connector, id, checks)
             Connector.ConnectorType.UDP       -> buildUdpChecks(connector, checks)
             Connector.ConnectorType.CUSTOM    -> checks += ok("Custom handler", "Custom connector configured")
             null -> checks += unknown("Configuration", "Connector type not set")
@@ -164,6 +171,19 @@ class ConnectorStatusService {
                 "OUTPUT — writes on pipeline run" else "INPUT — polling disabled"
             checks += ok("File config", dirMsg)
         }
+    }
+
+    /** Batched output: what is waiting, what the target refused, and whether the last write worked. */
+    private fun buildBatchChecks(connector: Connector, id: UUID, checks: MutableList<StatusCheckDto>) {
+        val status = batchWriter.status(id)
+        if (!connector.isActive) {
+            checks += warn("Connector", "Inactive — click Connect to activate" + if (status.waitingRecords > 0) "; ${status.waitingRecords} record(s) are waiting" else "")
+            return
+        }
+        checks += if (status.lastError != null) error("Writing", "Attempt ${status.attempts} failed: ${status.lastError}")
+            else ok("Writing", status.lastWritten?.let { "Last batch ${formatInstant(it)}" } ?: "Nothing written yet")
+        if (status.waitingRecords > 0) checks += ok("Waiting", "${status.waitingRecords} record(s) since ${formatInstant(status.oldestWaiting!!)}")
+        if (status.failedRecords > 0) checks += error("Rejected", "${status.failedRecords} record(s) do not fit the target; correct the cause and retry them")
     }
 
     /**

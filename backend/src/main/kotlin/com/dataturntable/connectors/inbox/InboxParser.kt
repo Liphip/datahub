@@ -26,6 +26,8 @@ class InboxParser(
     class TooLargeException(message: String) : RuntimeException(message)
 
     fun parse(content: InboxContent, format: String?, encoding: String?, csvDelimiter: String?): List<Chunk> {
+        content.error?.let { throw IllegalArgumentException(it) }
+        content.records?.let { return chunk(it) }
         val charset = encoding?.let { Charset.forName(it) } ?: Charsets.UTF_8
         return when (val f = resolveFormat(format, content)) {
             "csv" -> chunk(parseCsv(decode(content.bytes, charset), csvDelimiter))

@@ -29,6 +29,10 @@ quarkus:
     name: dataturntable
   smallrye-openapi:
     path: /openapi
+    # Without this the OIDC extension contributes an `openIdConnect` scheme that has no
+    # openIdConnectUrl (it is only known at run time), which is an invalid contract.
+    security-scheme: jwt
+    security-scheme-name: bearerAuth
     # FR-028: write the generated OpenAPI contract to a static file at build time so CI can lint
     # it (see .github/workflows/ci.yml's openapi-contract-lint job) without booting the app.
     store-schema-directory: target/generated-openapi

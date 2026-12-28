@@ -117,7 +117,9 @@ class Connector : PanacheBase() {
      * Defines the enum class `ConnectorType`, the contract implemented by this source unit.
      */
     enum class ConnectorType {
-        MQTT, REST, WEBSOCKET, UDP, FILE, FTP, SFTP, EMAIL, CUSTOM
+        MQTT, REST, WEBSOCKET, UDP, FILE, FTP, SFTP, EMAIL,
+        /** Object storage with the S3 API, an Iceberg REST catalog, and SQL engines: third-party lakehouses. */
+        S3, ICEBERG, JDBC, CUSTOM
     }
     
     /**

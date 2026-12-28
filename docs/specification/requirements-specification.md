@@ -4,7 +4,7 @@
 **Date:** 2026-09-28
 **Status:** Draft
 
-Version 2.0 keeps every requirement of version 1.1 under its original ID. Requirements whose wording changed, and the reason, are listed in [Appendix A](#appendix-a-traceability-to-version-11); the same appendix records the implementation status. New requirement groups: Lakehouse (LAK), Identity & Access (IAM), Audit (AUD), System Administration (OPS), Licensing (NFR-L).
+Version 2.0 keeps every requirement of version 1.1 under its original ID. Requirements whose wording changed, and the reason, are listed in [Appendix A](#appendix-a-traceability-to-version-11); the same appendix records the implementation status. New requirement groups: Lakehouse connectors (LAK), Identity & Access (IAM), Audit (AUD), System Administration (OPS), Licensing (NFR-L).
 
 Version 2.1: delivery is exactly once for identified records (PIP-09, PIP-10, PIP-14, DAT-07, NFR-R2); requirements found missing in the review of 2026-09-27 were added (PIP-15, ALT-13, TEN-10, UI-20, UI-21, OPS-07, DAT-09, NFR-P7, NFR-R5, NFR-R6); section 11 orders the MVP into milestones.
 
@@ -49,7 +49,7 @@ DataTurntable covers:
 - Exposing protocol endpoints (REST, MQTT, WebSocket, UDP) for external systems to push data into pipelines, and actively pulling data from external systems
 - A non-linear (DAG) processing pipeline layer with transformation, filtering, ML capabilities, and dedicated alert evaluation
 - Training and applying machine-learning models as ordinary pipeline nodes — no dedicated model-serving infrastructure (see 4.3, MOD-17 – MOD-19)
-- Storage: a hot tier (TimescaleDB / PostgreSQL) for recent data and a lakehouse (Apache Iceberg tables on bundled S3-compatible object storage) for complete history, replay and SQL analysis
+- Storage: a hot tier (TimescaleDB / PostgreSQL) for recent data; complete history goes to a third-party lakehouse through generic connectors (4.8), the platform does not contain a lakehouse itself
 - Routing/exporting data by pushing to external endpoints (REST, MQTT, WebSocket, UDP) or exposing pull endpoints for external systems
 - A single web UI for configuration, monitoring, pipeline management, data exploration and dashboards (Grafana embedded behind the common login)
 - A multi-tenant hierarchical access model with installation-defined, fine-grained, time-bounded permissions
@@ -84,8 +84,7 @@ Out of scope: DataTurntable is **not** an AI/LLM platform, a general BI suite, a
 | Ingest spool | A local, fsync'd disk area on an ingest node that holds records the message bus refused, and drains them into the bus once it recovers (NFR-R7) |
 | Metadata object | A tenant-scoped, typed, versioned description of a device, datapoint, endpoint, location or meter that enriches the records about that subject (MET) |
 | Hot tier | TimescaleDB/PostgreSQL storage for recent data with low-latency access |
-| Lakehouse | Apache Iceberg tables on S3-compatible object storage, with the platform's own catalog and SQL engine |
-| Bronze / Silver / Gold | Raw ingested data / cleaned pipeline output / aggregated or curated data |
+| Lakehouse | A third-party store for complete history in open table or file formats (e.g. Iceberg tables with a catalog, or a SQL engine over object storage). Not part of the platform; connected through S3, ICEBERG or JDBC connectors |
 | Fan-out | One module's output routed to multiple downstream modules |
 | Fan-in | Multiple upstream module outputs combined by a single downstream (MERGE) module |
 | FOSS | Free and open-source software |
@@ -102,7 +101,7 @@ These goals are not to be down-scoped; every requirement below serves at least o
 | ---- | ------- | ----------------- |
 | Self-contained | One installation (one Compose file or one Helm chart). All components are bundled, deployed and lifecycle-managed by the platform; users never operate a component directly. External prerequisites: the host or cluster (with a storage class) and a backup destination. | A new installation runs without any manually operated component (DEP-03, OPS). |
 | Single UI | Everything is reached through the platform UI and its common login; Grafana is embedded behind it. | UI-15, IAM-09. |
-| Structured data hub and lakehouse | Measurements, time series, metadata and other structured records; open table format, own catalog, embedded SQL, history and replay. Unstructured payloads are not stored. | STR-08, LAK. |
+| Structured data hub, open to any lakehouse | Measurements, time series, metadata and other structured records; complete history goes to a third-party lakehouse in open formats. Unstructured payloads are not stored. | STR-08, LAK. |
 | Reliable delivery | Every input usable fire-and-forget; exactly once for identified records; no loss on failover. | IMP-10, PIP-14, NFR-R2, NFR-R7, NFR-R9. |
 | Scale | 1 billion records per day on multi-node autoscaling Kubernetes (single node not held to it), proven by a reproducible benchmark. | NFR-P1, NFR-P7. |
 | Secure multi-tenancy | Tenant isolation is an invariant enforced by the data layer; user code is hostile by default; secrets never leak. | TEN-03, NFR-S3, NFR-S8, NFR-S10. |
@@ -116,7 +115,7 @@ These goals are not to be down-scoped; every requirement below serves at least o
 
 ### 2.1 Product Perspective
 
-DataTurntable acts as a **data router, processor and store** sitting between heterogeneous data sources and data sinks. It is architecturally similar to platforms such as Apache NiFi or Node-RED for the processing side, and to a lakehouse for the storage side, but is designed to be self-hostable, Python-friendly for data logic, and manageable through a single web UI.
+DataTurntable acts as a **data router, processor and store** sitting between heterogeneous data sources and data sinks. It is architecturally similar to platforms such as Apache NiFi or Node-RED but is designed to be self-hostable, Python-friendly for data logic, and manageable through a single web UI.
 
 The platform occupies two positions relative to external systems:
 
@@ -131,8 +130,8 @@ The platform occupies two positions relative to external systems:
 3. Route data through configurable non-linear (DAG) processing pipelines
 4. Apply Python-based transformation and filtering via PROCESSING and MERGE modules in isolated containers
 5. Evaluate alert conditions via dedicated ALERT modules and dispatch to configured channels
-6. Persist data to the hot tier and to lakehouse tables; keep raw data for replay
-7. Query stored data with SQL, including history and time travel
+6. Persist data to the hot tier and write it to third-party lakehouses
+7. Query stored data through the data API
 8. Push processed data to external systems (REST, MQTT, WebSocket, UDP) or expose pull endpoints
 9. Expose a full management and data REST API
 10. Provide a single web UI for configuration, monitoring, code editing, data exploration and dashboards
@@ -264,8 +263,8 @@ Requirements are tagged: `MVP` = required for initial release; `V2` = planned po
 | EXP-02 | EXPORT modules shall be able to publish data to external MQTT brokers. | MVP |
 | EXP-03 | EXPORT modules shall be able to push data over WebSocket connections. | MVP |
 | EXP-04 | EXPORT modules shall be able to send data via UDP datagrams. | V2 |
-| EXP-05 | Pipeline nodes shall be able to write data to the platform's storage: hot-tier tables (DB_SAVE) and lakehouse tables. | MVP |
-| EXP-06 | The platform shall expose pull endpoints that external systems query: the data query API, a Grafana data source, and the Iceberg REST catalog for SQL/analytics tools (all permission-checked). | MVP |
+| EXP-05 | Pipeline nodes shall be able to write data to the platform's hot-tier tables (DB_SAVE) and, through an OUTPUT connector, to third-party lakehouses (4.8). | MVP |
+| EXP-06 | The platform shall expose pull endpoints that external systems query: the data query API and a Grafana data source (all permission-checked). | MVP |
 | EXP-07 | Users shall be able to write custom EXPORT modules in Python. | MVP |
 | EXP-08 | Export connectors shall be hot-pluggable. | MVP |
 | EXP-09 | An EXPORT node without a module shall deliver the record unchanged through its OUTPUT connector ("Send as is"), with an idempotency key per run and node. | MVP |
@@ -301,30 +300,29 @@ Connections describe how to reach an external system (endpoint, credentials). Th
 | -- | ----------- | -------- |
 | STR-01 | The system shall ship with TimescaleDB as the default hot-tier time-series storage backend. | MVP |
 | STR-02 | The system shall ship with PostgreSQL as the default relational/metadata storage. | MVP |
-| STR-03 | Variable-schema structured data shall be supported through schema evolution of lakehouse tables (columns can be added; nested values can be stored as structured types). | MVP |
-| STR-04 | The system shall bundle S3-compatible object storage for lakehouse tables and batch files. | MVP |
-| STR-05 | Storage targets (hot-tier table, lakehouse table) shall be selectable per pipeline node. | MVP |
+| STR-03 | Variable-schema structured data shall be supported: DB_SAVE creates tables from an explicit column model or the first row, and Iceberg targets can have missing columns added (LAK-16). | MVP |
+| STR-04 | *Withdrawn (2026-12-28): the platform bundles no object storage; see 4.8.* | MVP |
+| STR-05 | Storage targets (hot-tier table, connected lakehouse) shall be selectable per pipeline node. | MVP |
 | STR-06 | The platform shall expose a data query API for stored time-series and relational data. | MVP |
 | STR-07 | Data retention policies shall be configurable per tenant/workspace and per storage tier. | MVP |
-| STR-08 | The platform shall **not** store unstructured payloads. There is no blob/file store, no upload endpoint and no binary retention tier. Every input — a pushed JSON document, a CSV file, a mail with attachments, a binary protocol frame — is reduced to structured records (readings, locations, metadata) that are written to the hot tier or a lakehouse table. This removes a whole class of capacity, backup and retention concerns: there is exactly one copy of every value, and it is queryable. | MVP |
+| STR-08 | The platform shall **not** store unstructured payloads. There is no blob/file store, no upload endpoint and no binary retention tier. Every input — a pushed JSON document, a CSV file, a mail with attachments, a binary protocol frame — is reduced to structured records (readings, locations, metadata) that are written to the hot tier or a connected target. This removes a whole class of capacity, backup and retention concerns: there is exactly one copy of every value, and it is queryable. | MVP |
 | STR-09 | Every stored record shall be attributable: the connector, endpoint and (for pull inputs) the source item it came from, plus ingest time, shall be recorded with it. | MVP |
 
-### 4.8 Lakehouse
+### 4.8 Lakehouse Connectors
+
+The platform does not contain a lakehouse (decision of 2026-12-28). It connects to any third-party one through three open interfaces instead of one connector per product: files on **S3-compatible storage**, tables behind an **Iceberg REST catalog**, and any engine that takes **SQL over JDBC**. Not covered: storage reachable only through the Azure Data Lake API, and writing Delta or Hudi tables without a SQL engine in front of them.
 
 | ID | Requirement | Priority |
 | -- | ----------- | -------- |
-| LAK-01 | Lakehouse tables shall use the Apache Iceberg open table format on the bundled object storage. | MVP |
-| LAK-02 | The platform shall provide the table catalog itself (no separately operated catalog service) and shall expose it through the Iceberg REST catalog API, with one namespace per tenant and access governed by the platform's permissions. | MVP |
-| LAK-03 | Every ingested record shall be retained unmodified in a bronze table per tenant, so that pipelines can be replayed and reprocessed. | MVP |
-| LAK-04 | Pipeline outputs shall be writable to silver/gold lakehouse tables (EXP-05). | MVP |
-| LAK-05 | Measurement data shall use a standard time-series layout (tenant, series id, tags, timestamp, values, quality, ingest time), partitioned by time and series, sorted for efficient series/time-range reads; late-arriving data shall be handled. | MVP |
-| LAK-06 | The platform shall maintain rollups (at least 1 minute, 1 hour, 1 day with min, max, avg, count, last) continuously. | MVP |
-| LAK-07 | Users shall be able to query lakehouse and hot-tier data with SQL from the UI (SQL workspace) and the API: interactively for recent data and rollups, as asynchronous jobs for large scans. | MVP |
-| LAK-08 | Users shall be able to read a table as of an earlier snapshot or point in time (time travel). | MVP |
-| LAK-09 | The platform shall run table maintenance automatically: compaction, snapshot expiry, orphan-file cleanup. | MVP |
-| LAK-10 | The UI shall provide a data catalog: tables, schemas, partitions, snapshots, lineage (which pipelines write/read a table). | MVP |
-| LAK-11 | Tenant isolation shall be enforced by the catalog and the query layer; a query can never read another tenant's tables without an explicit permission. | MVP |
-| LAK-12 | Structured files (CSV, Parquet, JSON) shall be importable into tables. | MVP |
+| LAK-01 – LAK-12 | *Withdrawn (2026-12-28): built-in lakehouse with its own storage, catalog, SQL workspace, rollups and maintenance. Replaced by LAK-13 – LAK-20.* | — |
+| LAK-13 | S3 connectors shall read and write Parquet, JSON Lines and CSV files on any S3-compatible object storage. | MVP |
+| LAK-14 | ICEBERG connectors shall append to and read from Apache Iceberg tables through any catalog that implements the Iceberg REST API. | MVP |
+| LAK-15 | JDBC connectors shall insert into and read from tables of any SQL engine with a JDBC driver. Drivers whose licence or size rules out bundling are installed by the administrator; connector configurations never contain a free-form JDBC URL. | MVP |
+| LAK-16 | Existing tables shall be used as they are; creating tables and adding columns shall happen only when the connector is configured to do so. | MVP |
+| LAK-17 | Writes shall be collected and committed in batches (configurable by time and record count), survive a restart and an unavailable target, and be repeatable without duplicates: S3 and Iceberg always, JDBC when a batch column is configured. | MVP |
+| LAK-18 | Records that do not fit the target shall not block the others; they shall be kept, be visible with their error in the UI, and be retryable or deletable. | MVP |
+| LAK-19 | As inputs, the connectors shall read new files, table snapshots or rows as records with the same ledger, retry and requeue behaviour as the other pull inputs (CON-13 – CON-16). | MVP |
+| LAK-20 | Lakehouse connectors shall follow the destination policy (NFR-S9), store credentials only as secret references (CON-18) and never fall back to credentials of the host. | MVP |
 
 ### 4.9 Admin UI
 
@@ -414,7 +412,7 @@ Connections describe how to reach an external system (endpoint, credentials). Th
 | AUD-06 | Users shall be able to attach notes to audit records and add standalone notes to a component's timeline. Notes are immutable and audited; corrections are follow-up notes. | MVP |
 | AUD-07 | The audit trail shall be searchable and filterable (time range, actor, action, target, tenant, outcome, source, full text), with saved filters and CSV/JSON export (the export itself is audited). | MVP |
 | AUD-08 | Audit visibility shall follow the `audit:read` permission scope. | MVP |
-| AUD-09 | Audit retention shall be configurable per installation with a minimum; older records are archived to the lakehouse and stay queryable. | MVP |
+| AUD-09 | Audit retention shall be configurable per installation with a minimum; older records can be exported to a connected target before they are deleted. | MVP |
 | AUD-10 | Audit records may be forwarded to external systems (syslog, OTLP, webhook). | V2 |
 
 ### 4.14 System Administration (OPS)
@@ -423,7 +421,7 @@ Connections describe how to reach an external system (endpoint, credentials). Th
 | -- | ----------- | -------- |
 | OPS-01 | System administrators shall see the health, version and scaling state of every bundled component in the UI. | MVP |
 | OPS-02 | Upgrades of the installation shall be started and followed from the UI; database migrations run automatically. | MVP |
-| OPS-03 | Backups (metadata databases, hot tier, lakehouse catalog) shall be scheduled and restorable from the UI to a configured backup destination. | MVP |
+| OPS-03 | Backups (metadata databases, hot tier) shall be scheduled and restorable from the UI to a configured backup destination. | MVP |
 | OPS-04 | System monitoring (metrics and logs of all components) shall be available to holders of `system.monitoring:read`, embedded in the UI. It shall contain no tenant payload data. | MVP |
 | OPS-05 | System administrators shall manage tenants and tenant quotas. | MVP |
 | OPS-06 | Module containers, connectors and platform services shall be restarted automatically after failures (see NFR-R4). | MVP |
@@ -439,7 +437,7 @@ A metadata object describes something the data is *about*: a device, a datapoint
 | MET-02 | Metadata objects shall be tenant-scoped and follow the same isolation and permission model as other tenant data; a tenant cannot read or reference another tenant's objects. | MVP |
 | MET-03 | Metadata objects shall be enriched into a pipeline through a dedicated PROCESSING step ("Enrich with metadata") that attaches the matching object to each record, so that a module does not have to implement the lookup itself. | MVP |
 | MET-04 | A pipeline shall be able to write data back to metadata through a dedicated EXPORT step ("Save to metadata"), so that an incoming reading can update the state of the object it describes (for example a meter's current reading). | MVP |
-| MET-05 | Metadata objects shall be versioned with an effective-dating (as-of) model: a change creates a new version rather than overwriting, and a record enriched at a known time receives the version effective at that time. This keeps enrichment reproducible on replay (LAK-03). | MVP |
+| MET-05 | Metadata objects shall be versioned with an effective-dating (as-of) model: a change creates a new version rather than overwriting, and a record enriched at a known time receives the version effective at that time. This keeps enrichment reproducible on replay. | MVP |
 | MET-06 | The UI shall provide a metadata page to list, search, inspect (with version history and an as-of view), create, edit and import metadata objects (including CSV import), and to manage types and templates. | MVP |
 | MET-07 | The pipeline editor shall offer metadata enrichment and metadata export as node types, and shall show the configured metadata type and key of each such node in the graph. | MVP |
 | MET-08 | The query API shall be able to filter and join records on metadata attributes without the caller having to denormalise them at write time. | MVP |
@@ -455,11 +453,11 @@ A metadata object describes something the data is *about*: a device, a datapoint
 | ID | Requirement |
 | -- | ----------- |
 | NFR-P1 | The platform shall handle a sustained throughput of at least **1 billion messages per day** (~11,574 msg/sec) across the full pipeline (ingest → process → store) on a multi-node, autoscaling Kubernetes deployment, with a design target of 50,000 msg/sec sustained peak. Single-node deployments are not held to this figure. The claim shall be backed by a reproducible, documented benchmark. |
-| NFR-P2 | Pipeline latency from ingestion to hot-tier storage shall be below **500 ms** at the 99th percentile under nominal load. Data shall be visible in lakehouse tables within the configured commit interval (default ≤ 60 s). |
+| NFR-P2 | Pipeline latency from ingestion to hot-tier storage shall be below **500 ms** at the 99th percentile under nominal load. Data shall be written to a connected lakehouse within the configured batch interval (default 60 s). |
 | NFR-P3 | The management REST API shall respond within **200 ms** at the 95th percentile for metadata queries under nominal load. |
 | NFR-P4 | The platform shall support horizontal scaling of the ingestion and processing layers without downtime, driven automatically by load (e.g. consumer lag). |
 | NFR-P5 | Module workers shall be ready within **10 seconds** of being started; processing an individual message shall not start a new container. |
-| NFR-P6 | Interactive SQL queries over recent data and rollups shall return within 5 seconds at the 95th percentile. |
+| NFR-P6 | *Withdrawn (2026-12-28) with the built-in SQL workspace (former LAK-07).* |
 | NFR-P8 | Heavy UI dependencies (code editor, graph editor, charts) shall be loaded on demand and not inflate the initial page load. |
 | NFR-P7 | Metadata database writes shall not grow with the record rate: at NFR-P1 load they stay below 1,000 transactions/s (see PIP-15). |
 
@@ -539,7 +537,7 @@ A metadata object describes something the data is *about*: a device, a datapoint
 | CON-C6 | User Python modules shall run in **containers** (no shared-process execution). |
 | CON-C7 | The platform shall not introduce mandatory external SaaS dependencies (no required cloud services). |
 | CON-C8 | All third-party libraries linked into the platform shall be open-source with a licence compatible with MIT or Apache 2.0 (permissive or weak copyleft). Bundled services that run as separate programs may use other FOSS or freeware licences within NFR-L1 (e.g. AGPL-3.0 when unmodified). |
-| CON-C9 | The lakehouse table format shall be **Apache Iceberg**; the embedded SQL engine shall run inside the platform (no separately operated query cluster unless benchmarks require it). |
+| CON-C9 | *Withdrawn (2026-12-28): there is no built-in lakehouse or embedded SQL engine.* |
 
 ---
 
@@ -584,12 +582,12 @@ Permissions are additive; an auth user may hold role assignments in multiple ten
 | DAT-02 | Internally, data shall be represented as JSON or as a pandas DataFrame when passed to PROCESSING and ALERT modules. |
 | DAT-10 | Model artifacts (MOD-15) are the one platform-managed exception to "structured data only" (STR-08): they are serialized model state, never a user-supplied file, and are never exposed through a file/blob API — only through `save_model_fn`/`load_model_fn` inside module execution. |
 | DAT-03 | The system shall store metadata (tenant info, pipeline config, module source, alert configuration, roles, audit trail) in PostgreSQL. |
-| DAT-04 | Recent time-series sensor/IoT data shall be stored in TimescaleDB (hot tier); complete history in lakehouse tables. |
-| DAT-05 | Variable-schema structured data shall be stored in lakehouse tables with schema evolution (see STR-03). |
-| DAT-06 | Batch files shall be stored in the bundled object storage; structured files are imported into tables (LAK-12). Unstructured binary content is not a focus. |
+| DAT-04 | Recent time-series sensor/IoT data shall be stored in TimescaleDB (hot tier); complete history can be written to a connected lakehouse. |
+| DAT-05 | Variable-schema structured data shall be storable through the means of STR-03. |
+| DAT-06 | Structured batch files (CSV, JSON Lines, Parquet) shall be importable as records through FILE, FTP, SFTP, EMAIL and S3 inputs. Unstructured binary content is not a focus. |
 | DAT-07 | User-imported duplicate data without an identity shall be preserved; system-generated duplicates and resends of identified records shall be suppressed (PIP-09, PIP-14). |
 | DAT-08 | Data retention and archiving policies shall be configurable at workspace level. |
-| DAT-09 | All data of a tenant (hot tier, lakehouse including old snapshots, run history, audit payloads) shall be deletable on request, e.g. when the tenant leaves or for a GDPR erasure; the deletion is audited and completes within 30 days including backups. |
+| DAT-09 | All data of a tenant (hot tier, run history, audit payloads) shall be deletable on request; data already written to a third-party lakehouse is that system's responsibility, e.g. when the tenant leaves or for a GDPR erasure; the deletion is audited and completes within 30 days including backups. |
 
 ---
 
@@ -603,7 +601,7 @@ Permissions are additive; an auth user may hold role assignments in multiple ten
 | INT-04 | HTTP connectors shall support REST (JSON) over HTTP/1.1 and HTTP/2. |
 | INT-05 | The platform shall expose a Prometheus `/q/metrics` endpoint for monitoring integration. |
 | INT-06 | The platform shall support OAuth2/OIDC authentication (IAM-10); LDAP/AD directories are supported through an OIDC identity provider. |
-| INT-07 | External SQL and analytics tools shall be able to read lakehouse tables through the Iceberg REST catalog (LAK-02) with platform credentials. |
+| INT-07 | *Withdrawn (2026-12-28): external tools read the connected lakehouse directly.* |
 
 ---
 
@@ -634,7 +632,7 @@ Permissions are additive; an auth user may hold role assignments in multiple ten
 - Train-and-infer machine learning: a PROCESSING module fits and saves a model, another loads and applies it — no separate ML server (MOD-15 – MOD-19)
 - Module types: IMPORT, DB_LOAD, PROCESSING, MERGE, ALERT, EXPORT, DB_SAVE
 - Graph pipeline editor with fan-out and fan-in; horizontally scaling processing; dead-letter queue
-- TimescaleDB + PostgreSQL hot tier; Iceberg lakehouse on bundled object storage with bronze retention, rollups, SQL workspace, time travel and data catalog
+- TimescaleDB + PostgreSQL hot tier; generic connectors for third-party lakehouses (S3-compatible storage, Iceberg REST catalog, SQL over JDBC)
 - ALERT module with threshold, rate-of-change, time-window, absence rule types; cooldown; default channel per node
 - Alert channels: MQTT, webhook, REST, email, Slack
 - Management REST API (`/api/internal/v1/`) — full CRUD; data API (`/api/v1/`)
@@ -644,25 +642,25 @@ Permissions are additive; an auth user may hold role assignments in multiple ten
 - Complete audit trail with notes, activity tabs and search
 - Multi-tenancy (arbitrary-depth tenant hierarchy) with data-layer isolation
 - Connections managed by system administrators, grants and request workflow
-- Single React 19 + TypeScript UI (pipeline builder, code editor, monitoring, alert config, catalog, SQL, embedded Grafana, docs, system area)
+- Single React 19 + TypeScript UI (pipeline builder, code editor, monitoring, alert config, embedded Grafana, docs, system area)
 - Basic built-in data visualisation (line/bar charts)
 - Hot-pluggable modules
 - Deduplication of system-generated duplicates
 - Immutable module and pipeline versions per run, connector revisions, secret references, single-owner connector leases (MOD-14, PIP-16, CON-17, CON-18, NFR-R10)
 - Security baseline: SSRF destination policy, secret redaction, fail-closed production start, security headers (NFR-S9 – NFR-S12)
 - Prometheus metrics, structured logging
-- Single-node Docker Compose, Kubernetes (single-instance and HA), single Helm chart
-- Reproducible 1B/day benchmark on Kubernetes
+- Single-node Docker Compose
+- Prepared, not a release blocker (decision of 2026-12-28): Kubernetes (single-instance and HA), single Helm chart, reproducible 1B/day benchmark on Kubernetes. Nothing in this group has run on a cluster yet
 
 ### MVP milestones
 
-The MVP list above is the scope of release 1.0; nothing in it is optional. The milestones order it by dependency and risk, so that each one ends in a usable, releasable state. Status per requirement: Appendix A.
+The MVP list above is the scope of release 1.0; nothing in it is optional except where it says "prepared". Release 1.0 targets Docker Compose; whatever needs a Kubernetes cluster to verify (parts of M1 and M4) follows after it. The milestones order it by dependency and risk, so that each one ends in a usable, releasable state. Status per requirement: Appendix A.
 
 | Milestone | Content | Exit criterion |
 | --------- | ------- | -------------- |
 | M0 — Pilot-ready core | Ingest authentication (IMP-09), secrets out of the repository and images (NFR-S7), per-tenant database roles (TEN-03, NFR-S8), CI against PostgreSQL (NFR-M6), platform health alerts (ALT-13), run-history retention (OPS-07) | A department can run its measurements through the platform on a single node without a known security gap. |
 | M1 — Throughput | Micro-batch execution (PIP-15, NFR-P7), long-running module workers on Kubernetes (MOD-03, NFR-P5), lag-driven autoscaling (PIP-12, NFR-P4), tenant quotas (TEN-10), DLQ inspection and requeue (PIP-13), benchmark harness | NFR-P1/P2 demonstrated by the reproducible benchmark on Kubernetes HA. |
-| M2 — Lakehouse | LAK-01 – LAK-12, STR-03/04/05/07, EXP-05/06, INT-01, INT-07, DAT-04 – DAT-06, DAT-08, DAT-09 | Bronze retention, rollups, SQL workspace and catalog in the UI. |
+| M2 — Storage and lakehouse connectors | LAK-13 – LAK-20, STR-03/05/07, EXP-05/06, INT-01, DAT-04 – DAT-06, DAT-08, DAT-09 | Pipelines write to and read from a third-party lakehouse; the hot tier has retention and a Grafana data source. |
 | M3 — Identity & audit | IAM-01 – IAM-12, AUD-01 – AUD-09, API-03 – API-06, API-08, UI-15 – UI-17, CON-09 – CON-12 | Single login via the auth proxy and OIDC; every impactful action audited. |
 | M4 — Operations | OPS-01 – OPS-06, UI-18, UI-19, DEP-03, DEP-05, NFR-S1, NFR-R5 verified on a cluster | Installation, upgrade, backup and restore run from the UI and the Helm chart. |
 | M5 — Pull inputs, metadata and redundancy | IMP-10 – IMP-13, CON-13 – CON-16, MET-01 – MET-10, STR-08/09, NFR-R7 – NFR-R9 | A meter reading arrives from a mailbox or FTP server without the sender doing anything but sending, is enriched with its device metadata, and survives a broker node failure. |
@@ -692,7 +690,9 @@ Alternatives that were considered and not adopted, with the reason, so that they
 | Big-bang rewrite; one service per entity/table; repository per service | Rejected: high risk, distributed monolith, no security or scaling value. | Production-readiness plan |
 | Docker Swarm as a deployment target (former FR-030) | Removed (DEP-08). Supported: single-node Compose and Kubernetes. | Owner, 2026-09-25 |
 | Blob/file store with S3/MinIO upload and download (former FR-022) | Dropped, not deferred (STR-08). Every payload is parsed into records at ingest. | Owner, 2026-09-27 |
-| MinIO as bundled object storage | Excluded: no longer distributed as open source (see `docs/development/licenses.md`). Candidate for the lakehouse: SeaweedFS. | Licence review, 2026-09-25 |
+| MinIO as bundled object storage | Excluded: no longer distributed as open source (see `docs/development/licenses.md`). No object storage is bundled any more (2026-12-28). | Licence review, 2026-09-25 |
+| Built-in lakehouse: own object storage, Iceberg catalog, embedded DuckDB, rollups, table maintenance (former LAK-01 – LAK-12) | Out of scope. Departments that need a lakehouse usually have one, and running storage, catalog and maintenance is a product of its own. Generic connectors reach any of them. | Owner, 2026-12-28 |
+| One connector per lakehouse product (Databricks, Snowflake, Dremio, …) | Not adopted: three open interfaces cover them with far less code to keep current. Price: no product-specific bulk loading, and no Azure Data Lake API or direct Delta/Hudi writes. | 2026-12-28 |
 | Redis for connector ownership, cooldowns or caches | Not used. Durable coordination (leases, cooldowns, run claims) lives in PostgreSQL; caches are in-process. One less bundled component. | Implementation |
 | Argon2id password hashing (former FR-003) | Not adopted for now: BCrypt meets NFR-S2 and needs no extra dependency. Argon2id (via Bouncy Castle) remains a possible later change; it needs no requirement change. | Merge of `dev`, 2026-09-27 |
 | Client-side SHA-256 pre-hashing of passwords | Removed: over TLS it adds no protection, and the hash becomes a password equivalent. | NFR-S2 |
@@ -766,8 +766,8 @@ Change against version 1.1: **=** unchanged, **~** wording changed (idea kept), 
 | ALT-12 | + | Channel secrets were stored unencrypted. | Done (secret references, resolved in memory only; MQTT via connector) |
 | EXP-01 – EXP-03 | = | | Done |
 | EXP-04 | = | | Partial (UDP output in connector runtime) |
-| EXP-05 | ~ | MongoDB/MinIO replaced by hot tier + lakehouse (data focus, MinIO no longer distributed). | Partial (hot tier) |
-| EXP-06 | ~ | SimpleJSON endpoint replaced by permission-checked query API, Grafana data source and Iceberg REST catalog. | Open |
+| EXP-05 | ~ | Hot tier plus third-party lakehouses through connectors (decision of 2026-12-28). | Done |
+| EXP-06 | ~ | SimpleJSON endpoint replaced by permission-checked query API and Grafana data source; own Iceberg catalog dropped (2026-12-28). | Partial (query API; no Grafana data source) |
 | EXP-07, EXP-08 | = | | Done |
 | EXP-09 | + | "Send as is" (2026-09-28). | Done (§14a example, `Energy14aExampleTest`) |
 | CON-01 | ~ | File split into FILE, FTP/FTPS, SFTP and EMAIL (IMAP) pull inputs. | Done |
@@ -781,14 +781,18 @@ Change against version 1.1: **=** unchanged, **~** wording changed (idea kept), 
 | CON-18 | + | Former FR-019. | Done (inline credentials rejected; UI stores them as secrets) |
 | STR-01 | = | | Partial (the TimescaleDB image is shipped, but pipeline tables are plain PostgreSQL tables: no hypertables, compression or continuous aggregates) |
 | STR-02 | = | | Done |
-| STR-03 | ~ | MongoDB replaced by schema evolution in the lakehouse (focus on structured data). | Open |
-| STR-04 | ~ | Object storage bundled and used for the lakehouse; MinIO excluded (no longer distributed). | Open |
-| STR-05 | ~ | Targets are hot tier and lakehouse. | Partial |
+| STR-03 | ~ | MongoDB dropped; schema handling in DB_SAVE and Iceberg targets. | Done |
+| STR-04 | - | No bundled object storage (2026-12-28). | Withdrawn |
+| STR-05 | ~ | Targets are hot tier and connected lakehouses. | Done |
 | STR-06 | = | | Done |
 | STR-07 | ~ | Moved to MVP: required to operate 1B/day. | Partial (per-category retention days installation-wide, default unlimited; per-tenant override for run history and alert history through the tenant quota; validated tenant editor for run/alert history and ingest/concurrency limits; not for readings or audit records) |
 | STR-08 | + | Unstructured blob storage dropped: data_blobs table, blob endpoints, Files tab and blob config removed (decision of 2026-09-27). | Done |
 | STR-09 | + | Every record attributable to its connector/endpoint and source item. | Done |
-| LAK-01 – LAK-12 | + | Lakehouse. | Open |
+| LAK-01 – LAK-12 | - | Built-in lakehouse out of scope (owner, 2026-12-28). | Withdrawn |
+| LAK-13 | + | Generic connectors for third-party lakehouses (owner, 2026-12-28). | Done (tested against SeaweedFS; AWS S3 itself not tested) |
+| LAK-14 | + | | Done (tested against the Apache Iceberg REST fixture without authentication; bearer token and OAuth2, credentials vended by the catalog and AWS Glue signing are implemented but untested) |
+| LAK-15 | + | | Partial (PostgreSQL and Trino bundled and tested; Databricks, Snowflake and Arrow Flight SQL need a driver file and were never tested against the product) |
+| LAK-16 – LAK-20 | + | | Done |
 | UI-01 | ~ | React 19. | Done |
 | UI-02 | = | | Done |
 | UI-03 | ~ | Graph builder instead of ordered list. | Done |
@@ -811,7 +815,7 @@ Change against version 1.1: **=** unchanged, **~** wording changed (idea kept), 
 | API-08 | ~ | Moved to MVP. | Partial (OIDC code-flow login with PKCE/nonce and explicit issuer/subject account links; existing local bearer tokens after login; no shared component session or federated logout) |
 | API-09 | = | | Open |
 | TEN-01, TEN-02 | = | | Done |
-| TEN-03 | ~ | Isolation at database and storage level (security review found shared DB credentials). | Partial (database level done for the hot tier — see NFR-S8; storage-level/lakehouse namespace isolation does not apply yet, the lakehouse is not built) |
+| TEN-03 | ~ | Isolation at database and storage level (security review found shared DB credentials). | Partial (database level done for the hot tier — see NFR-S8) |
 | TEN-04 | = | | Done |
 | TEN-05 | ~ | Superadmin replaced by system-scope assignments. | Partial (explicit `is_platform_admin` flag separate from root-tenant administration; no system-scope role assignments yet) |
 | TEN-06, TEN-07 | = | | Done |
@@ -833,16 +837,16 @@ Change against version 1.1: **=** unchanged, **~** wording changed (idea kept), 
 | AUD-06 | + | | Partial (immutable notes on an audit record and standalone on a component, `audit.note:write`, audited; shown and added in the audit page. Activity tabs on tenant, connector and role edit dialogs; other component pages remain open, UI-17) |
 | AUD-07 | + | | Partial (`GET /api/internal/v1/audit`: time range, actor, action, target, tenant, outcome, full text, paging; CSV/JSON export that is itself audited; UI page `/audit`; no saved filters, no filter by source) |
 | AUD-08 | + | | Done (`audit:read` within a tenant; the installation-wide view needs a platform administrator) |
-| AUD-09, AUD-10 | + | | Open (installation-wide retention days exist, see OPS-07/STR-07; no minimum, no archive to the lakehouse, no forwarding) |
+| AUD-09, AUD-10 | + | | Open (installation-wide retention days exist, see OPS-07/STR-07; no minimum, no export before deletion, no forwarding) |
 | OPS-01 – OPS-06 | + | System administrator persona. | Open |
 | OPS-07 | + | Run history grows by one row per record (review 2026-09-27). | Done (`RetentionCleanupService` deletes by age and folds each deleted run into `pipeline_run_hourly_stats` — counts per pipeline/hour/status — first; `GET /api/internal/v1/pipelines/runs/hourly-stats`) |
 | MET-01 – MET-10 | + | New requirements group: a metadata component per device, datapoint, endpoint and location that enriches pipelines (decision of 2026-09-27). | Done (types, templates, as-of versioning, enrich/export node types, `/metadata` UI) |
 | NFR-P1 | ~ | Scoped to multi-node autoscaling Kubernetes with a benchmark. | Open |
-| NFR-P2 | ~ | Applies to the hot tier; lakehouse visibility bounded by the commit interval. | Open (measured p99 14.8 s under backlog on one node) |
+| NFR-P2 | ~ | Applies to the hot tier; lakehouse writes bounded by the batch interval. | Open (measured p99 14.8 s under backlog on one node) |
 | NFR-P3 | = | | Partial (p95 < 10 ms for lists; run summary 215 ms at 10,000 runs) |
 | NFR-P4 | ~ | Automatic, load-driven. | Partial |
 | NFR-P5 | ~ | Resolves the contradiction between per-message containers and NFR-P2. | Open |
-| NFR-P6 | + | SQL workspace. | Open |
+| NFR-P6 | - | SQL workspace dropped (2026-12-28). | Withdrawn |
 | NFR-P7 | + | Metadata load independent of record rate. | Open |
 | NFR-P8 | + | Former NFR-015. | Done (lazy routes; CI checks the build manifest) |
 | NFR-R1, NFR-R2 | ~ | Tied to the Kubernetes HA deployment; R2 exactly once. | Partial (verified with a local 3-broker cluster and two instances; not on Kubernetes) |
@@ -861,7 +865,7 @@ Change against version 1.1: **=** unchanged, **~** wording changed (idea kept), 
 | NFR-S5 | ~ | Detailed in AUD. | Partial (see AUD-01) |
 | NFR-S6 | = | | Open |
 | NFR-S7 | + | Security review (committed signing key). | Done (key removed from the repository; keys mounted per installation, dev keys generated by `scripts/dev/generate-dev-keys.sh`) |
-| NFR-S8 | + | Security review (shared DB credentials). | Partial (`TenantDatabaseRoleService`: every tenant gets its own PostgreSQL role owning its `tenant_<uuid>` schema; `PipelineDataService` and the Data API's query/insert/list/delete/register paths run under `SET ROLE` for that tenant, verified against real PostgreSQL that the database itself refuses a query naming another tenant's schema. Two known gaps: it needs the connecting DB user to hold `CREATEROLE` — logged and falls back to the old shared-role behaviour if it doesn't, so a production deployment must confirm that grant is actually present; and catalog namespaces for the lakehouse do not apply yet, the lakehouse is not built) |
+| NFR-S8 | + | Security review (shared DB credentials). | Partial (`TenantDatabaseRoleService`: every tenant gets its own PostgreSQL role owning its `tenant_<uuid>` schema; `PipelineDataService` and the Data API's query/insert/list/delete/register paths run under `SET ROLE` for that tenant, verified against real PostgreSQL that the database itself refuses a query naming another tenant's schema. One known gap: it needs the connecting DB user to hold `CREATEROLE` — logged and falls back to the old shared-role behaviour if it doesn't, so a production deployment must confirm that grant is actually present) |
 | NFR-S9 | + | Former NFR-004. | Done (`DestinationPolicy`, allow-list `dataturntable.connectors.allowed-networks`) |
 | NFR-S10 | + | Former NFR-005. | Done (call-site redaction plus a global log filter) |
 | NFR-S11 | + | Former NFR-003/FR-005. | Done |
@@ -882,12 +886,12 @@ Change against version 1.1: **=** unchanged, **~** wording changed (idea kept), 
 | CON-C4 | ~ | React 19. | Done |
 | CON-C5 – CON-C7 | ~ | CON-C6: containers on Docker or Kubernetes. | Done |
 | CON-C8 | ~ | Distinguishes linked libraries from separately running bundled services. | Done |
-| CON-C9 | + | Lakehouse technology. | Open |
+| CON-C9 | - | Lakehouse technology. | Withdrawn |
 | DAT-01, DAT-02 | = | | Done |
 | DAT-03 | ~ | Alert configuration, roles, audit trail. | Done |
-| DAT-04 | ~ | Hot tier plus lakehouse history. | Partial |
-| DAT-05 | ~ | MongoDB replaced by lakehouse schema evolution. | Open |
-| DAT-06 | ~ | Binary content not a focus; structured file import. | Open |
+| DAT-04 | ~ | Hot tier; history in a connected lakehouse. | Partial (see STR-01) |
+| DAT-05 | ~ | Follows STR-03. | Done |
+| DAT-06 | ~ | Binary content not a focus; structured file import. | Done |
 | DAT-07 | ~ | Follows PIP-14. | Done |
 | DAT-10 | + | Model-artifact exception to STR-08 (owner request 2026-09-28). | Done |
 | DAT-08 | = | | Open |
@@ -897,7 +901,7 @@ Change against version 1.1: **=** unchanged, **~** wording changed (idea kept), 
 | INT-03 | = | | Partial (MQTT v3.1.1 client only) |
 | INT-04, INT-05 | = | | Done |
 | INT-06 | ~ | OIDC in MVP; LDAP/AD via the identity provider. | Open |
-| INT-07 | + | Lakehouse access for external tools. | Open |
+| INT-07 | - | Lakehouse access for external tools. | Withdrawn |
 | DEP-01 | = | | Done |
 | DEP-02 | ~ | HA overlay with FOSS operators. | Partial (manifests render in CI; never deployed to a cluster) |
 | DEP-03 | ~ | Moved to MVP; bundles all components. | Open |

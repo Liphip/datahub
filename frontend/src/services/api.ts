@@ -1,5 +1,5 @@
 import axios, { AxiosError, AxiosInstance, InternalAxiosRequestConfig } from 'axios';
-import type { AuthResponse, User, Tenant, TenantLineageDefaults, TenantLineageDefaultsDiagnostics, TenantLineageDiagnosticsPolicy, CodeModule, ModuleVersion, Pipeline, PipelineRun, PipelineRunLineage, TenantPipelineRun, PipelineRunSummary, TenantRunSummary, AlertChannel, AlertHistory, DataSummaryResponse, DataTableRegistrationResult, Connector, ConnectorImpactSummary, ConnectorInboxItem, ConnectorReferenceSummary, ConnectorStatus, Role, Membership, TenantContext, BrokerCredential, MetadataType, MetadataTemplate, SecretReference, AuthorizationExplanation, ApiKey, AuditChainReport, AuditFilter, AuditNote, AuditPage, DeadLetter, MetadataObjectSummary, MetadataObjectDetail, SaveMetadataMapping } from '../types';
+import type { AuthResponse, User, Tenant, TenantLineageDefaults, TenantLineageDefaultsDiagnostics, TenantLineageDiagnosticsPolicy, CodeModule, ModuleVersion, Pipeline, PipelineRun, PipelineRunLineage, TenantPipelineRun, PipelineRunSummary, TenantRunSummary, AlertChannel, AlertHistory, DataSummaryResponse, DataTableRegistrationResult, Connector, ConnectorImpactSummary, ConnectorInboxItem, ConnectorReferenceSummary, ConnectorStatus, RejectedDelivery, Role, Membership, TenantContext, BrokerCredential, MetadataType, MetadataTemplate, SecretReference, AuthorizationExplanation, ApiKey, AuditChainReport, AuditFilter, AuditNote, AuditPage, DeadLetter, MetadataObjectSummary, MetadataObjectDetail, SaveMetadataMapping } from '../types';
 
 /** Error shape returned by backend endpoints (`{ error, missing }` JSON bodies). */
 export type ApiError = AxiosError<{ error?: string; message?: string; code?: string; details?: { missing?: string[] } & Record<string, unknown> }>;
@@ -995,6 +995,21 @@ class ApiService {
   async getConnectorStatuses(tenantId: string): Promise<Record<string, ConnectorStatus>> {
     const response = await this.client.get<Record<string, ConnectorStatus>>(`/connectors/statuses?tenantId=${tenantId}`);
     return response.data;
+  }
+
+  /** Records the target of a lakehouse connector refused, newest first. */
+  async getRejectedDeliveries(id: string): Promise<RejectedDelivery[]> {
+    return (await this.client.get<RejectedDelivery[]>(`/connectors/${id}/rejected`)).data;
+  }
+
+  /** Queues the refused records again. */
+  async retryRejectedDeliveries(id: string): Promise<void> {
+    await this.client.post(`/connectors/${id}/rejected/retry`, {});
+  }
+
+  /** Deletes the refused records. */
+  async discardRejectedDeliveries(id: string): Promise<void> {
+    await this.client.delete(`/connectors/${id}/rejected`);
   }
 
   /**

@@ -33,6 +33,11 @@ defaults are convenient, not production secrets. Update this page in the same ch
 | `DATATURNTABLE_CONNECTOR_LEASE_TTL_SECONDS` | `30` | Lifetime of a connector ownership lease in PostgreSQL (NFR-R10) |
 | `DATATURNTABLE_CONNECTOR_LEASE_RECONCILE_INTERVAL_SECONDS` | `10` | How often ownership is reconciled |
 | `DATATURNTABLE_FILE_BASE_DIR` | `/data/files` | Root directory that FILE (directory inbox) connectors may read |
+| `dataturntable.connectors.batch.check-interval` | `5s` | How often the executor looks for lakehouse writes that are due |
+| `dataturntable.connectors.batch.max-buffered-records` | `2000000` | Most records waiting per connector while its target is unavailable; beyond it, runs that deliver to it fail |
+| `dataturntable.connectors.batch.claim-timeout` | `15m` | After this time another executor may take over a batch whose writer died |
+| `dataturntable.connectors.batch.keep-delivered` | `7d` | How long delivery keys stay known, so that a repeated run is not written twice |
+| `dataturntable.connectors.jdbc.driver-dir` | `/opt/dataturntable/jdbc-drivers` | Driver files (`.jar`) for JDBC engines that are not bundled: Databricks, Snowflake, Arrow Flight SQL. Only the administrator should be able to write here, drivers run inside the backend |
 
 ## Ingestion
 

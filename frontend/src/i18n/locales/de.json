@@ -1132,5 +1132,15 @@
     "until": "Gültig bis",
     "invalid": "Das Ende muss nach dem Beginn liegen.",
     "failed": "Zugriffsgültigkeit konnte nicht gespeichert werden."
+  },
+  "rejected": {
+    "title": "Abgelehnte Datensätze — {{name}}",
+    "intro": "Diese Datensätze passen nicht zum Ziel, zum Beispiel weil eine Spalte fehlt oder einen anderen Typ hat. Alle anderen wurden geschrieben. Korrigieren Sie das Ziel oder die Pipeline und schreiben Sie sie dann erneut.",
+    "empty": "Keine abgelehnten Datensätze.",
+    "records": "{{count}} Datensatz/Datensätze",
+    "retry": "Erneut schreiben",
+    "discard": "Löschen",
+    "confirmDiscard": "Endgültig löschen?",
+    "failed": "Die Anfrage ist fehlgeschlagen."
   }
 }

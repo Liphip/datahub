@@ -41,6 +41,8 @@ import java.time.Duration
  *   UDP   INPUT  → push-based; fetch is a no-op
  *   FILE  INPUT  → read file at configured path, return content
  *   FILE  OUTPUT → write payload to configured path
+ *   S3, ICEBERG, JDBC INPUT  → read by InboxPoller; fetch is a no-op
+ *   S3, ICEBERG, JDBC OUTPUT → queued and written in batches (ConnectorBatchWriter)
  *   CUSTOM → delegated to registered plugin; no-op stub here
  */
 @ApplicationScoped
@@ -66,6 +68,9 @@ class ConnectorRuntimeService {
 
     @Inject
     lateinit var webSocketConnectionManager: WebSocketConnectionManager
+
+    @Inject
+    lateinit var batchWriter: com.dataturntable.connectors.lakehouse.ConnectorBatchWriter
 
     @Inject
     lateinit var connectorMetrics: ConnectorMetrics
@@ -104,7 +109,10 @@ class ConnectorRuntimeService {
                 ConnectorType.FILE,
                 ConnectorType.FTP,
                 ConnectorType.SFTP,
-                ConnectorType.EMAIL    -> null
+                ConnectorType.EMAIL,
+                ConnectorType.S3,
+                ConnectorType.ICEBERG,
+                ConnectorType.JDBC     -> null
                 // Push-based connectors: data was already delivered by the ingest trigger
                 ConnectorType.MQTT,
                 ConnectorType.WEBSOCKET,
@@ -164,6 +172,10 @@ class ConnectorRuntimeService {
                 ConnectorType.FTP,
                 ConnectorType.SFTP,
                 ConnectorType.EMAIL     -> throw IllegalArgumentException("${connector.connectorType} connectors are input only")
+                // Accepted durably here, written in batches by ConnectorBatchWriter.
+                ConnectorType.S3,
+                ConnectorType.ICEBERG,
+                ConnectorType.JDBC      -> batchWriter.accept(connector, data, deliveryKey)
                 ConnectorType.CUSTOM    -> LOG.infof("CUSTOM connector %s — no-op deliver", connector.id)
                 null                    -> Unit
             }
