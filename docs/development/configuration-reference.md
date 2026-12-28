@@ -116,7 +116,8 @@ development only; set explicit credentials in every other deployment.
 | `MQTT_INTEGRATED_INTERNAL_BROKER_URL` | `mqtt://mosquitto:1883` | Bundled broker as seen from the stack (UI default) |
 | `MQTT_INTEGRATED_EXTERNAL_BROKER_URL` | `mqtt://localhost:1883` | Bundled broker as seen from a developer machine (UI default) |
 | `MQTT_INTEGRATED_WEBSOCKET_URL` | `ws://localhost:9001` | MQTT over WebSocket (UI default) |
-| `MQTT_INTEGRATED_DEFAULT_TOPIC` | `dataturntable/events` | Topic suggested in the UI |
+| `MQTT_INTEGRATED_TENANT_TOPIC_PREFIX` | `tenants/{tenantId}` | Below this prefix tenant administrators choose the topics of broker users themselves; others need a system administrator (CON-12) |
+| `DATATURNTABLE_MQTT_ADMIN_USERNAME`, `DATATURNTABLE_MQTT_ADMIN_PASSWORD` | `dataturntable-admin`, empty | Account with which the control API manages the users of the bundled Mosquitto. Empty password: users are not transferred. The broker container needs the same values as `MQTT_ADMIN_USERNAME` and `MQTT_ADMIN_PASSWORD` |
 
 ## Profiles
 

@@ -308,7 +308,13 @@ dataturntable:
       internal-broker-url: ${MQTT_INTEGRATED_INTERNAL_BROKER_URL:mqtt://mosquitto:1883}
       external-broker-url: ${MQTT_INTEGRATED_EXTERNAL_BROKER_URL:mqtt://localhost:1883}
       websocket-url: ${MQTT_INTEGRATED_WEBSOCKET_URL:ws://localhost:9001}
-      default-topic: ${MQTT_INTEGRATED_DEFAULT_TOPIC:dataturntable/events}
+      # Below this prefix tenants choose the topics of their broker users themselves; other topics are
+      # assigned by a system administrator. {tenantId} is replaced.
+      tenant-topic-prefix: ${MQTT_INTEGRATED_TENANT_TOPIC_PREFIX:tenants/{tenantId}}
+      # Account on the bundled Mosquitto for managing broker users. Without a password they are not
+      # transferred, and an administrator maintains them on the broker.
+      admin-username: ${DATATURNTABLE_MQTT_ADMIN_USERNAME:dataturntable-admin}
+      admin-password: ${DATATURNTABLE_MQTT_ADMIN_PASSWORD:}
   pagination:
     default-size: 20
     max-size: 100

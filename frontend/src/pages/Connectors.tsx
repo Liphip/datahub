@@ -79,7 +79,7 @@ export default function Connectors() {
     internalBrokerUrl: string;
     externalBrokerUrl: string;
     websocketUrl: string;
-    defaultTopic: string;
+    tenantTopicPrefix: string;
     integratedBrokerLabel: string;
   } | null>(null);
   const [brokerCredentials, setBrokerCredentials] = useState<BrokerCredential[]>([]);
@@ -110,7 +110,7 @@ export default function Connectors() {
     name: '',
     username: '',
     password: '',
-    allowedTopicsText: 'dataturntable/events/#',
+    allowedTopicsText: '',
     isActive: true,
   });
 
@@ -252,13 +252,16 @@ export default function Connectors() {
   /**
    * Implements `openCreateBrokerCredential` for this source unit.
    */
+  /** On the bundled broker, topics below this prefix belong to the tenant. */
+  const tenantTopics = (mqttDefaults?.tenantTopicPrefix ?? 'tenants/{tenantId}').replace('{tenantId}', tenantId ?? '');
+
   const openCreateBrokerCredential = () => {
     setEditingBrokerCredential(null);
     setBrokerForm({
       name: '',
       username: '',
       password: '',
-      allowedTopicsText: mqttDefaults?.defaultTopic ? `${mqttDefaults.defaultTopic}/#` : 'dataturntable/events/#',
+      allowedTopicsText: `${tenantTopics}/#`,
       isActive: true,
     });
     setShowBrokerModal(true);
@@ -1985,7 +1988,7 @@ export default function Connectors() {
                   rows={4}
                   value={brokerForm.allowedTopicsText}
                   onChange={(e) => setBrokerForm((prev) => ({ ...prev, allowedTopicsText: e.target.value }))}
-                  placeholder="dataturntable/events/#"
+                  placeholder={`${tenantTopics}/#`}
                 />
               </div>
               <label className="flex items-center gap-2 text-sm">

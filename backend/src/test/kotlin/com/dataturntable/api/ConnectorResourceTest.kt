@@ -961,7 +961,7 @@ class ConnectorResourceTest {
             .statusCode(200)
             .body("internalBrokerUrl", notNullValue())
             .body("externalBrokerUrl", notNullValue())
-            .body("defaultTopic", notNullValue())
+            .body("tenantTopicPrefix", notNullValue())
     }
 
     @Test

@@ -20,6 +20,7 @@ import com.dataturntable.connectors.BrokerCredential
 import com.dataturntable.connectors.ConnectorStatusService
 import com.dataturntable.connectors.ConnectorLeaseService
 import com.dataturntable.connectors.ConnectorRuntimeLease
+import com.dataturntable.connectors.mqtt.BrokerUserProvisioner
 import com.dataturntable.connectors.mqtt.MqttConnectionManager
 import com.dataturntable.connectors.polling.ConnectorPollingService
 import com.dataturntable.connectors.websocket.WebSocketConnectionManager
@@ -65,9 +66,6 @@ class ConnectorResource {
 
     @ConfigProperty(name = "dataturntable.mqtt.integrated.websocket-url", defaultValue = "ws://localhost:9001")
     lateinit var mqttWebsocketUrl: String
-
-    @ConfigProperty(name = "dataturntable.mqtt.integrated.default-topic", defaultValue = "dataturntable/events")
-    lateinit var mqttDefaultTopic: String
 
     @Inject
     lateinit var mqttConnectionManager: MqttConnectionManager
@@ -116,6 +114,25 @@ class ConnectorResource {
     private fun rollback(response: Response): Response {
         transactions.setRollbackOnly()
         return response
+    }
+
+    @Inject
+    lateinit var brokerUsers: BrokerUserProvisioner
+
+    @ConfigProperty(name = "dataturntable.mqtt.integrated.tenant-topic-prefix", defaultValue = "tenants/{tenantId}")
+    lateinit var mqttTenantTopicPrefix: String
+
+    /**
+     * The bundled broker has one topic tree for all tenants. A tenant chooses topics below its own
+     * prefix; any other topic, such as a fixed one of a device, is assigned by a system administrator.
+     */
+    private fun topicProblem(topics: List<String>, assigned: List<String>, tenantId: String, user: User?): Response? {
+        fun refuse(status: Int, message: String) = Response.status(status).entity(mapOf("error" to message)).build()
+        topics.firstOrNull { !BrokerUserProvisioner.isValidTopic(it) }?.let { return refuse(400, "'$it' is not a valid topic filter") }
+        if (user?.isSuperAdmin() == true) return null
+        val prefix = mqttTenantTopicPrefix.replace("{tenantId}", tenantId)
+        val outside = topics.firstOrNull { it !in assigned && !ConnectionScope.topicAllowed(prefix, it) } ?: return null
+        return refuse(403, "'$outside' is outside $prefix/; a system administrator can assign other topics")
     }
 
     /** Connector types that must NOT have pollingEnabled=true (push-based). */
@@ -604,7 +621,7 @@ class ConnectorResource {
                 "internalBrokerUrl" to mqttInternalBrokerUrl,
                 "externalBrokerUrl" to mqttExternalBrokerUrl,
                 "websocketUrl" to mqttWebsocketUrl,
-                "defaultTopic" to mqttDefaultTopic,
+                "tenantTopicPrefix" to mqttTenantTopicPrefix,
                 "integratedBrokerLabel" to "Integrated Mosquitto"
             )
         ).build()
@@ -675,17 +692,18 @@ class ConnectorResource {
         if (allowedTopics.isEmpty()) {
             return Response.status(400).entity(mapOf("error" to "allowedTopics must include at least one topic")).build()
         }
+        topicProblem(allowedTopics, emptyList(), tid, currentUser)?.let { return it }
 
         val exists = em.createQuery(
-            "SELECT COUNT(b) FROM BrokerCredential b WHERE b.tenant.id = :tenantId AND (b.name = :name OR b.username = :username)",
+            "SELECT COUNT(b) FROM BrokerCredential b WHERE (b.tenant.id = :tenantId AND b.name = :name) OR b.username = :username",
             java.lang.Long::class.java
         )
             .setParameter("tenantId", tenantUuid)
             .setParameter("name", name)
             .setParameter("username", username)
             .singleResult
-        if (exists > 0L) {
-            return Response.status(409).entity(mapOf("error" to "Credential name or username already exists in tenant")).build()
+        if (exists > 0L || brokerUsers.isReserved(username)) {
+            return Response.status(409).entity(mapOf("error" to "Credential name or username already exists")).build()
         }
 
         val credential = BrokerCredential().apply {
@@ -699,6 +717,7 @@ class ConnectorResource {
             this.updatedAt = java.time.Instant.now()
         }
         credential.persist()
+        brokerUsers.onChanged()
         audit.record(
             currentUser?.id,
             tenantUuid,
@@ -735,12 +754,15 @@ class ConnectorResource {
         request["allowedTopics"]?.let {
             val topics = normalizeTopics(it)
             if (topics.isNotEmpty()) {
+                val assigned = objectMapper.readValue(credential.allowedTopics, List::class.java).map { topic -> topic.toString() }
+                topicProblem(topics, assigned, tenantId, currentUser)?.let { response -> return rollback(response) }
                 credential.allowedTopics = objectMapper.writeValueAsString(topics)
             }
         }
         (request["isActive"] as? Boolean)?.let { credential.isActive = it }
         credential.updatedAt = java.time.Instant.now()
         credential.persist()
+        brokerUsers.onChanged()
         audit.record(
             currentUser?.id,
             credential.tenant?.id,
@@ -777,6 +799,7 @@ class ConnectorResource {
         credential.passwordEncrypted = EncryptionUtils.encrypt(password)
         credential.updatedAt = java.time.Instant.now()
         credential.persist()
+        brokerUsers.onChanged()
         audit.record(
             currentUser?.id,
             credential.tenant?.id,
@@ -831,6 +854,7 @@ class ConnectorResource {
         }
 
         credential.delete()
+        brokerUsers.onChanged()
         audit.record(
             currentUser?.id,
             tenantUuid,

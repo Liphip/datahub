@@ -132,6 +132,13 @@ spec:
                   name: dataturntable-secrets
                   key: grafana-monitoring-admin-password
                   optional: true
+            # Manages the users of the bundled Mosquitto. Leave the key out with another broker (HA overlay).
+            - name: DATATURNTABLE_MQTT_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: dataturntable-secrets
+                  key: mqtt-admin-password
+                  optional: true
             - name: KAFKA_BOOTSTRAP_SERVERS
               value: "kafka:9092"
             # The backend requires these key locations (it has no default), and the

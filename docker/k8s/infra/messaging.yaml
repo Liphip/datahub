@@ -80,6 +80,7 @@ kind: ConfigMap
 metadata:
   name: mosquitto-config
 data:
+  # Same files as in docker/mosquitto.
   mosquitto.conf: |
     # Bundled MQTT broker (single-node deployments).
     # Mosquitto 2.x only accepts local connections unless listeners are configured.
@@ -87,13 +88,39 @@ data:
     persistence_location /mosquitto/data/
     log_dest stdout
 
+    # Platform connectors use persistent sessions. Queue messages for them while they are
+    # disconnected (restart, lease takeover), including QoS 0 messages of fire-and-forget devices.
+    queue_qos0_messages true
+    max_queued_messages 1000000
+    max_queued_bytes 0
+
     listener 1883
     listener 9001
     protocol websockets
 
-    # TODO: Provision broker users from the platform's broker credentials
-    # Details: Broker credentials are stored by the platform but not yet pushed to the broker (e.g. via the Mosquitto dynamic-security plugin), so clients are accepted without authentication. Keep the broker ports inside the host/cluster network until provisioning is implemented.
-    allow_anonymous true
+    # Users and their topics come from the platform's broker users (UI: Connectors). start.sh creates the
+    # account with which the control API manages them.
+    allow_anonymous false
+    plugin /usr/lib/mosquitto_dynamic_security.so
+    plugin_opt_config_file /mosquitto/data/dynamic-security.json
+  start.sh: |
+    #!/bin/sh
+    # Starts the bundled MQTT broker with its access control (Mosquitto's dynamic security plugin).
+    # The control API fills in the users and their topics; this only creates the account it uses.
+    set -eu
+    : "${MQTT_ADMIN_PASSWORD:?set the password of the account with which the platform manages broker users}"
+    : "${MQTT_ADMIN_USERNAME:=dataturntable-admin}"
+    state=/mosquitto/data/dynamic-security.json
+    stamp=/mosquitto/data/dynamic-security.admin
+    wanted=$(printf '%s:%s' "$MQTT_ADMIN_USERNAME" "$MQTT_ADMIN_PASSWORD" | sha256sum | cut -d' ' -f1)
+    # A new password starts from scratch: the control API adds the users again within a minute.
+    if [ ! -s "$state" ] || [ "$(cat "$stamp" 2>/dev/null)" != "$wanted" ]; then
+      rm -f "$state"
+      mosquitto_ctrl dynsec init "$state" "$MQTT_ADMIN_USERNAME" "$MQTT_ADMIN_PASSWORD" >/dev/null
+      printf '%s' "$wanted" > "$stamp"
+    fi
+    unset MQTT_ADMIN_PASSWORD
+    exec /docker-entrypoint.sh /usr/sbin/mosquitto -c /mosquitto/config/mosquitto.conf
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -121,7 +148,20 @@ spec:
       containers:
         - name: mosquitto
           image: eclipse-mosquitto:2.0.22
+          command: ["/bin/sh", "/mosquitto/start.sh"]
+          env:
+            - name: MQTT_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: dataturntable-secrets
+                  key: mqtt-admin-password
+          readinessProbe:
+            tcpSocket:
+              port: 1883
           volumeMounts:
+            - name: config
+              mountPath: /mosquitto/start.sh
+              subPath: start.sh
             - name: config
               mountPath: /mosquitto/config/mosquitto.conf
               subPath: mosquitto.conf

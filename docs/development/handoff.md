@@ -2038,8 +2038,7 @@ Monaco release can replace.
   owner's decision and was not added.
 - `DC_NVD_API_KEY` is still missing, so the dependency scan in CI is red. Owner: "skip it for now"
   (2026-12-28). Ask again only shortly before the release; do not remove the scan.
-- Next, in this order: broker credentials (CON-12),
-  system area (OPS, UI-18), Grafana data source (INT-01), hypertables (STR-01).
+- Next, in this order: system area (OPS, UI-18), Grafana data source (INT-01), hypertables (STR-01).
 
 ### Second half of the day: the whole Compose stack, permissions, sessions, keys
 
@@ -2094,3 +2093,13 @@ password logins per account; the specification promised a limit, but there was n
 - Verified on the Compose stack: created and granted in the browser, connector connected to Mosquitto and stayed connected,
   a topic outside the scope refused, revocation closed the connection.
 - Open: no rate limit per grant, no e-mail for requests.
+
+### Broker users (CON-12)
+
+- `BrokerUserProvisioner` (control API) makes the users of the bundled Mosquitto equal to the table of broker
+  credentials, through the dynamic security plugin. `docker/mosquitto/start.sh` creates the administration account.
+  The Kubernetes ConfigMap is a copy of both files; keep them equal.
+- Tenant administrators could enter any topic, `#` included, which on a shared broker means every tenant's data. They are
+  limited to `tenants/{tenantId}/` now. Topics entered before stay as they are: check them once in an installation
+  that existed before.
+- Verified on the Compose stack: anonymous clients refused, a user created in the UI can sign in about a second later.

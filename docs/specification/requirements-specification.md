@@ -778,7 +778,7 @@ Change against version 1.1: **=** unchanged, **~** wording changed (idea kept), 
 | CON-09 | + | Persona model: IT provisions connections, departments use them. | Done (connectors with settings of their own stay possible until `DATATURNTABLE_REQUIRE_CONNECTIONS=true`) |
 | CON-10 | + | | Done (prefix scope, direction, validity; no rate limit per grant) |
 | CON-11 | + | | Done (request, answer, grant and withdrawal in the UI and the audit trail; no notification by e-mail) |
-| CON-12 | + | | Open |
+| CON-12 | + | | Done for Mosquitto (Compose; the Kubernetes manifest has the same setup, not run on a cluster). Users on the RabbitMQ cluster are created by hand |
 | CON-13 – CON-16 | + | Polling controls, per-type configuration forms, `minAge` guard and post-read action for pull inputs (decision of 2026-09-27). | Done for single-node (sources, ledger, retry, UI forms, last-run and next-run in the connector status; the last-run state is held in memory by the instance that owns the connector lease and starts empty after a failover) |
 | CON-17 | + | Former FR-017. | Done (`ConnectorRevision`) |
 | CON-18 | + | Former FR-019. | Done (inline credentials rejected; UI stores them as secrets) |

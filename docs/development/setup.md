@@ -45,7 +45,7 @@ redundant (NFR-R8).
 | Metrics | http://localhost/q/metrics |
 | PostgreSQL: metadata / pipeline data / monitoring / dashboard | localhost:5432 / 5433 / 5434 / 5435 |
 | Kafka | localhost:9092 |
-| MQTT (bundled Mosquitto) | localhost:1883, WebSocket 9001 |
+| MQTT (bundled Mosquitto) | localhost:1883, WebSocket 9001; needs a broker user (UI: Connectors) |
 | Prometheus | http://localhost:9090 |
 | Monitoring Grafana | http://localhost:3001, http://monitoring.localhost, http://localhost/monitoring (`admin/admin`, development only) |
 | Dashboard Grafana | http://localhost:3003, http://dashboard.localhost, http://localhost/dashboard (`admin/admin`, development only) |

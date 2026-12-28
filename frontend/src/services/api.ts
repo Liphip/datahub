@@ -803,14 +803,14 @@ class ApiService {
     internalBrokerUrl: string;
     externalBrokerUrl: string;
     websocketUrl: string;
-    defaultTopic: string;
+    tenantTopicPrefix: string;
     integratedBrokerLabel: string;
   }> {
     const response = await this.client.get<{
       internalBrokerUrl: string;
       externalBrokerUrl: string;
       websocketUrl: string;
-      defaultTopic: string;
+      tenantTopicPrefix: string;
       integratedBrokerLabel: string;
     }>(`/connectors/mqtt/defaults`);
     return response.data;

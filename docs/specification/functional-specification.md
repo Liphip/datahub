@@ -549,7 +549,11 @@ Sensitive fields (`password`, `privateKey`, `passphrase`, API keys) are never st
 
 Single node: Mosquitto. Kubernetes HA: RabbitMQ with the MQTT plugins. Broker credentials managed by the platform are provisioned on the bundled broker so that anonymous access is disabled (CON-12).
 
-*Implementation note:* the bundled Mosquitto currently accepts anonymous clients because credentials are not yet provisioned; the RabbitMQ cluster has anonymous access disabled.
+Broker users are created on the connector page. The control API transfers them to Mosquitto right after a change and compares them every 30 seconds, so a broker that was offline or lost its state gets them again. A user can publish and subscribe only on its topics; changing or removing a user ends its sessions. User names are unique in the installation.
+
+The broker has one topic tree for all tenants. Tenant administrators choose topics below `tenants/{tenantId}/` (configurable); other topics, such as the fixed topics of a device, are assigned by a system administrator.
+
+*Implementation note:* on the RabbitMQ cluster anonymous access is disabled too, but its users are not transferred: an administrator creates them there. The bundled listeners have no TLS; publish them only through a TLS proxy.
 
 ---
 

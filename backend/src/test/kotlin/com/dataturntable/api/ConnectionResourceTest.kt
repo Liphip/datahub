@@ -168,4 +168,22 @@ class ConnectionResourceTest {
         api(user).post("$base/connections/$connection/test").then().statusCode(403)
         api(user).delete("$base/connections/$connection").then().statusCode(403)
     }
+
+    /** CON-12: the bundled broker has one topic tree for all tenants. */
+    @Test
+    fun `tenants give broker users topics of their own only`() {
+        val tenant = tenant(); val user = tenantAdmin(tenant); val name = "dev-${UUID.randomUUID()}"
+        fun create(token: String, tenant: String, username: String, vararg topics: String) = api(token).body(mapOf("name" to "u-${UUID.randomUUID()}", "username" to username, "allowedTopics" to topics.toList()))
+            .post("$base/connectors/mqtt/credentials?tenantId=$tenant").then()
+        listOf("#", "tenants/#", "tenants/${UUID.randomUUID()}/#", "+/$tenant/#").forEach { create(user, tenant, name, it).statusCode(403) }
+        listOf("a#", "\$CONTROL/#").forEach { create(admin, tenant, name, it).statusCode(400) }
+        create(admin, tenant, "dataturntable-admin", "x").statusCode(409)
+        val id = create(admin, tenant, name, "plant/7/#").statusCode(201).extract().jsonPath().getString("id")
+        create(admin, tenant(), name, "y").statusCode(409)
+
+        fun patch(vararg topics: String) = api(user).body(mapOf("name" to "renamed", "allowedTopics" to topics.toList())).patch("$base/connectors/mqtt/credentials/$id").then()
+        patch("plant/7/#", "tenants/$tenant/#").statusCode(200)
+        patch("plant/#").statusCode(403)
+        api(user).get("$base/connectors/mqtt/credentials?tenantId=$tenant").then().body("[0].allowedTopics", equalTo(listOf("plant/7/#", "tenants/$tenant/#")))
+    }
 }
