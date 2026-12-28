@@ -52,7 +52,8 @@ export interface AuthorizationExplanation {
  * Defines the interface `AuthResponse`, the contract implemented by this source unit.
  */
 export interface AuthResponse {
-  token: string;
+  /** Null here: the browser session is an HttpOnly cookie. */
+  token: string | null;
   user: User;
 }
 
@@ -702,6 +703,9 @@ export interface ConnectorInboxItem {
 export interface ApiKey {
   id: string;
   name: string;
+  /** INGEST pushes data into the listed pipelines/connectors, MANAGEMENT uses the API with `scopes`. */
+  kind: 'INGEST' | 'MANAGEMENT';
+  scopes: string[];
   pipelineIds: string[];
   connectorIds: string[];
   expiresAt?: string | null;

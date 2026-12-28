@@ -56,7 +56,7 @@ class IngestAuthorizationService {
         misses[digest]?.let { if (it.isAfter(Instant.now().minusSeconds(30))) return null }
         val found = runCatching {
             QuarkusTransaction.requiringNew().call {
-                em.createQuery("SELECT k FROM ApiKey k WHERE k.keyHash = :h AND k.isActive = true", ApiKey::class.java)
+                em.createQuery("SELECT k FROM ApiKey k WHERE k.keyHash = :h AND k.isActive = true AND k.kind = com.dataturntable.auth.ApiKey.Kind.INGEST", ApiKey::class.java)
                     .setParameter("h", digest).resultList.firstOrNull()?.let(::toCached)
             }
         }.getOrNull()
@@ -87,7 +87,7 @@ class IngestAuthorizationService {
 
     fun refresh() {
         keys = QuarkusTransaction.requiringNew().call {
-            em.createQuery("SELECT k FROM ApiKey k JOIN FETCH k.tenant WHERE k.isActive = true", ApiKey::class.java).resultList
+            em.createQuery("SELECT k FROM ApiKey k JOIN FETCH k.tenant WHERE k.isActive = true AND k.kind = com.dataturntable.auth.ApiKey.Kind.INGEST", ApiKey::class.java).resultList
                 .mapNotNull { k -> toCached(k)?.let { k.keyHash!! to it } }.toMap()
         }
         misses.clear()

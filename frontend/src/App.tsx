@@ -104,6 +104,9 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
 function App() {
   const [apiAvailable, setApiAvailable] = useState(true);
   const [apiStatusMessage, setApiStatusMessage] = useState('');
+  const checkAuth = useAuthStore((state) => state.checkAuth);
+
+  useEffect(() => { void checkAuth(); }, [checkAuth]);
 
   /**
    * Implements `useEffect` for this source unit.

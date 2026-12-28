@@ -66,8 +66,8 @@ The backend containers are not published directly; everything goes through nginx
        return {**input_data, "value": input_data["value"] * 2}
    ```
 
-3. Use the pipeline editor to connect an IMPORT node, this PROCESSING module and a DB_SAVE or
-   EXPORT node, and activate the pipeline. The [energy example](../examples/energy-14a/README.md)
+3. Use the pipeline editor to connect an IMPORT node, this PROCESSING module and an EXPORT
+   node (its module can be of type DB_SAVE to write a table), and activate the pipeline. The [energy example](../examples/energy-14a/README.md)
    and [model example](../examples/model-forecast/README.md) show fuller workflows.
 4. Create an ingest API key scoped to that pipeline and send a record to
    `/api/ingest/v1/ingest/{pipelineId}` with `X-API-Key` (see the [API guide](../api/README.md)).

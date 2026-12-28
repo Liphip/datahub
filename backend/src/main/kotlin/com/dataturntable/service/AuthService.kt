@@ -2,6 +2,7 @@ package com.dataturntable.service
 
 import com.dataturntable.auth.User
 import com.dataturntable.dto.*
+import com.dataturntable.security.BrowserSession
 import com.dataturntable.tenant.Membership
 import com.dataturntable.tenant.Tenant
 import io.smallrye.jwt.build.Jwt
@@ -44,7 +45,7 @@ class AuthService {
     fun login(request: LoginRequest): AuthResponse? {
         val user = findUserByEmail(request.email, request.tenantId)
         
-        if (user == null || !user.isActive) {
+        if (user == null || !user.isActive || user.isServiceAccount) {
             throw SecurityException("Invalid credentials")
         }
         
@@ -67,6 +68,21 @@ class AuthService {
         return AuthResponse(token, toUserDto(user, requestedTenantId))
     }
 
+    /** A new token for the session [current] belongs to; the caller has verified [current]. */
+    @Transactional
+    fun renew(current: JsonWebToken): String {
+        val user = em.find(User::class.java, UUID.fromString(current.subject)) ?: throw SecurityException("Unauthorized")
+        return generateJwtToken(user, parseUuid(current.getClaim<Any>("tenantId")?.toString()), sessionStart(current))
+    }
+
+    companion object {
+        /** When the user logged in, as opposed to when this token was issued. */
+        private const val SESSION_START = "sessionStart"
+
+        fun sessionStart(token: JsonWebToken): Long =
+            token.getClaim<Any>(SESSION_START)?.toString()?.toLongOrNull() ?: token.issuedAtTime
+    }
+
     /** Issue the existing local authorization token after an OIDC subject has been verified and linked. */
     @Transactional
     fun loginExternal(userId: UUID): AuthResponse {
@@ -80,7 +96,7 @@ class AuthService {
     /**
      * Implements `switchTenant` for this source unit.
      */
-    fun switchTenant(userId: UUID, tenantId: String): AuthResponse {
+    fun switchTenant(userId: UUID, tenantId: String, sessionStart: Long): AuthResponse {
         val tenantUuid = parseUuid(tenantId) ?: throw IllegalArgumentException("Invalid tenantId")
         val user = em.find(User::class.java, userId) ?: throw SecurityException("Unauthorized")
         if (em.find(Tenant::class.java, tenantUuid) == null) {
@@ -90,7 +106,7 @@ class AuthService {
             throw SecurityException("Forbidden")
         }
 
-        val token = generateJwtToken(user, tenantUuid)
+        val token = generateJwtToken(user, tenantUuid, sessionStart)
         return AuthResponse(token, toUserDto(user, tenantUuid))
     }
 
@@ -206,7 +222,7 @@ class AuthService {
     /**
      * Implements `generateJwtToken` for this source unit.
      */
-    private fun generateJwtToken(user: User, tenantContextId: UUID? = null): String {
+    private fun generateJwtToken(user: User, tenantContextId: UUID? = null, sessionStart: Long = java.time.Instant.now().epochSecond): String {
         val groups = HashSet<String>()
         if (user.isSuperAdmin()) groups.add("superadmin")
 
@@ -226,7 +242,8 @@ class AuthService {
             .groups(groups)
             .claim("email", user.email)
             .claim("authorizationVersion", user.authorizationVersion)
-            .expiresIn(3600L)
+            .claim(SESSION_START, sessionStart)
+            .expiresIn(BrowserSession.TOKEN_SECONDS)
         if (!tenantId.isNullOrBlank()) {
             jwtBuilder.claim("tenantId", tenantId)
         }

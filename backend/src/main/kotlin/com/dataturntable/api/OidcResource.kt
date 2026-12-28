@@ -1,6 +1,7 @@
 package com.dataturntable.api
 
 import com.dataturntable.auth.OidcLoginService
+import com.dataturntable.security.BrowserSession
 import io.quarkus.oidc.IdToken
 import io.quarkus.security.Authenticated
 import jakarta.inject.Inject
@@ -20,34 +21,37 @@ class OidcResource {
     fun status(): Response = Response.ok(mapOf("enabled" to enabled)).header("Cache-Control", "no-store").build()
 
     @GET @Path("/login") @Authenticated
-    fun login(@Context uri: UriInfo): Response {
+    fun login(@Context uri: UriInfo, @HeaderParam("X-Forwarded-Proto") proto: String?): Response {
         if (!enabled) return Response.status(404).build()
         return try {
             val issuer = idToken.issuer ?: return Response.status(401).build()
             val subject = idToken.subject ?: return Response.status(401).build()
             val handoff = logins.begin(issuer, subject)
             Response.seeOther(URI.create("/login?oidcCode=${handoff.code}"))
-                .header("Set-Cookie", browserCookie(handoff.browser, uri, 60))
+                .header("Set-Cookie", browserCookie(handoff.browser, uri, 60, proto))
                 .header("Cache-Control", "no-store").header("Referrer-Policy", "no-referrer").build()
         } catch (_: SecurityException) {
-            Response.status(403).entity("This identity is not linked to an active account. Contact an administrator.")
-                .header("Cache-Control", "no-store").build()
+            // The browser navigated here itself, so the answer has to be a page a person can read.
+            Response.seeOther(URI.create("/login?oidcError=not_linked")).header("Cache-Control", "no-store").build()
         }
     }
 
     @POST @Path("/exchange") @Consumes(MediaType.APPLICATION_JSON) @Produces(MediaType.APPLICATION_JSON)
-    fun exchange(request: Map<String, String>, @CookieParam("dt_oidc_handoff") browser: String?, @Context uri: UriInfo): Response {
+    fun exchange(
+        request: Map<String, String>, @CookieParam("dt_oidc_handoff") browser: String?, @Context uri: UriInfo,
+        @HeaderParam(BrowserSession.CLIENT_HEADER) client: String?, @HeaderParam("X-Forwarded-Proto") proto: String?,
+    ): Response {
         if (!enabled) return Response.status(404).build()
         return try {
-            Response.ok(logins.exchange(request["code"] ?: "", browser ?: ""))
-                .header("Set-Cookie", browserCookie("", uri, 0)).header("Cache-Control", "no-store").build()
+            BrowserSession.respond(200, logins.exchange(request["code"] ?: "", browser ?: ""), client, uri, proto)
+                .header("Set-Cookie", browserCookie("", uri, 0, proto)).build()
         } catch (_: SecurityException) {
             Response.status(401).entity(mapOf("error" to "Invalid or expired login handoff"))
                 .header("Cache-Control", "no-store").build()
         }
     }
 
-    private fun browserCookie(value: String, uri: UriInfo, age: Int): String =
+    private fun browserCookie(value: String, uri: UriInfo, age: Int, proto: String?): String =
         "dt_oidc_handoff=$value; Path=/api/internal/v1/auth/oidc; HttpOnly; SameSite=Strict; Max-Age=$age" +
-            if (uri.baseUri.scheme == "https") "; Secure" else ""
+            BrowserSession.secure(uri, proto)
 }

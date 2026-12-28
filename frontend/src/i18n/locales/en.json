@@ -142,7 +142,10 @@
     "linkIdentity": "Link identity",
     "unlink": "Unlink",
     "unlinkConfirm": "Unlink this identity and revoke this user’s current tokens?",
-    "identityFailed": "Could not update identity links. Check the issuer, subject and your permissions."
+    "identityFailed": "Could not update identity links. Check the issuer, subject and your permissions.",
+    "oidcNotLinked": "Your identity is not linked to an active account here. Ask an administrator to link it.",
+    "tooManyAttempts": "Too many failed logins. Wait 15 minutes and try again.",
+    "loginUnavailable": "Login is not possible right now. Check that the server is running and try again."
   },
   "theme": {
     "toggle": "Toggle color theme",
@@ -1047,7 +1050,7 @@
   },
   "apiKeys": {
     "title": "API keys",
-    "intro": "Devices and systems that push data (HTTP ingest API, WebSocket) authenticate with an API key in the X-API-Key header. Each key is granted exact pipelines or input connectors.",
+    "intro": "Devices, scripts and services authenticate with an API key in the X-API-Key header. An ingest key can only push data into the pipelines and input connectors you choose; a management key uses the API with the permissions you choose.",
     "create": "Create API key",
     "name": "Name",
     "namePlaceholder": "e.g. LoRaWAN gateway north",
@@ -1071,7 +1074,15 @@
     "example": "Example request",
     "done": "Done",
     "selectOne": "Select at least one pipeline or connector.",
-    "noPermission": "You do not have permission to manage API keys."
+    "noPermission": "You do not have permission to manage API keys.",
+    "kind": "Purpose",
+    "kindIngest": "Push data",
+    "kindIngestHelp": "For devices and systems that send records.",
+    "kindManagement": "Use the API",
+    "kindManagementHelp": "For scripts and services that manage pipelines or read data.",
+    "scopes": "Permissions in this tenant and its sub-tenants (at most your own)",
+    "selectScope": "Select at least one permission.",
+    "createdHintManagement": "The key is shown only once. Store it like a password; it cannot be retrieved later."
   },
   "audit": {
     "title": "Audit trail",

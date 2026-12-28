@@ -70,4 +70,58 @@ class ApiKeyResourceTest {
         api().body(mapOf("name" to "x")).post("/api/internal/v1/api-keys?tenantId=$tenantId").then().statusCode(400)
         given().get("/api/internal/v1/api-keys?tenantId=$tenantId").then().statusCode(401)
     }
+
+    private fun managementKey(tenantId: String, scopes: List<String>, extra: Map<String, Any> = emptyMap()) =
+        api().body(mapOf("name" to "Deploy ${UUID.randomUUID()}", "kind" to "MANAGEMENT", "scopes" to scopes) + extra)
+            .post("/api/internal/v1/api-keys?tenantId=$tenantId")
+
+    private fun with(key: String) = given().header("X-API-Key", key).contentType(ContentType.JSON)
+
+    @Test
+    fun `a management key uses the API with its scopes, in its tenant, until it is revoked`() {
+        val tenantId = tenant()
+        val other = tenant()
+        val created = managementKey(tenantId, listOf("pipeline:read", "pipeline:write", "audit:read"))
+            .then().statusCode(201).body("key", startsWith("dtm_")).body("kind", equalTo("MANAGEMENT")).extract().jsonPath()
+        val key = created.getString("key")
+
+        val pipelineId = with(key).body(mapOf("name" to "from a script")).post("/api/internal/v1/pipelines?tenantId=$tenantId")
+            .then().statusCode(201).extract().jsonPath().getString("id")
+        with(key).get("/api/internal/v1/pipelines?tenantId=$other").then().statusCode(403)
+        with(key).get("/api/internal/v1/modules?tenantId=$tenantId").then().statusCode(403)
+        with(key).get("/api/internal/v1/audit?tenantId=$tenantId&resourceId=$pipelineId").then().statusCode(200)
+            .body("items.find { it.action == 'pipeline.created' }.actorName", org.hamcrest.CoreMatchers.endsWith("@api-key.invalid"))
+        // It is no ingest key, and not a member anybody could edit.
+        given().header("X-API-Key", key).contentType(ContentType.JSON).body(mapOf("a" to 1)).post("/api/ingest/v1/ingest/$pipelineId").then().statusCode(401)
+        api().get("/api/internal/v1/tenants/$tenantId/memberships").then().statusCode(200).body("size()", equalTo(0))
+        api().get("/api/internal/v1/auth-users?tenantId=$tenantId").then().statusCode(200).body("size()", equalTo(0))
+        api().get("/api/internal/v1/api-keys?tenantId=$tenantId").then().statusCode(200)
+            .body("[0].scopes.size()", equalTo(3)).body("[0].lastUsedAt", org.hamcrest.CoreMatchers.notNullValue())
+
+        api().delete("/api/internal/v1/api-keys/${created.getString("id")}").then().statusCode(204)
+        with(key).get("/api/internal/v1/pipelines?tenantId=$tenantId").then().statusCode(401)
+        with("dtm_wrong").get("/api/internal/v1/pipelines?tenantId=$tenantId").then().statusCode(401)
+    }
+
+    @Test
+    fun `a management key expires`() {
+        val tenantId = tenant()
+        val key = managementKey(tenantId, listOf("pipeline:read"), mapOf("expiresAt" to java.time.Instant.now().plusSeconds(2).toString()))
+            .then().statusCode(201).extract().jsonPath().getString("key")
+        with(key).get("/api/internal/v1/pipelines?tenantId=$tenantId").then().statusCode(200)
+        Thread.sleep(2100)
+        with(key).get("/api/internal/v1/pipelines?tenantId=$tenantId").then().statusCode(401)
+    }
+
+    @Test
+    fun `scopes are checked and a key cannot create another one`() {
+        val tenantId = tenant()
+        managementKey(tenantId, emptyList()).then().statusCode(400)
+        managementKey(tenantId, listOf("*")).then().statusCode(400)
+        managementKey(tenantId, listOf("pipeline:raed")).then().statusCode(400)
+        val key = managementKey(tenantId, listOf("secret:manage")).then().statusCode(201).extract().jsonPath().getString("key")
+        with(key).get("/api/internal/v1/api-keys?tenantId=$tenantId").then().statusCode(200)
+        with(key).body(mapOf("name" to "successor", "kind" to "MANAGEMENT", "scopes" to listOf("secret:manage")))
+            .post("/api/internal/v1/api-keys?tenantId=$tenantId").then().statusCode(403)
+    }
 }

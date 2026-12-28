@@ -4,6 +4,7 @@ import ModuleEditor from '../../pages/ModuleEditor';
 import api from '../../services/api';
 
 vi.mock('react-router', () => ({ useParams: () => ({ id: 'm1' }), useNavigate: () => vi.fn() }));
+vi.mock('../../lib/monaco', () => ({}));
 vi.mock('@monaco-editor/react', () => ({ default: () => <div>Code editor</div> }));
 vi.mock('../../stores/auth', () => ({ useAuthStore: () => ({ user: { superadmin: true }, selectedTenantId: 't1', tenantContexts: [] }) }));
 vi.mock('../../services/api', () => ({ default: {

@@ -21,6 +21,12 @@ describe('OIDC login UI', () => {
     expect(replace).toHaveBeenCalledWith(null, '', '/login');
     await waitFor(() => expect(navigate).toHaveBeenCalledWith('/'));
   });
+  it('explains an identity that is not linked', async () => {
+    vi.stubGlobal('location', { pathname: '/login', search: '?oidcError=not_linked' });
+    render(<Login />);
+    expect(await screen.findByText(/not linked to an active account/)).toBeInTheDocument();
+    expect(complete).not.toHaveBeenCalled();
+  });
   it('keeps password login available if the provider status is unavailable', async () => {
     vi.mocked(api.oidcStatus).mockRejectedValueOnce(new Error('unavailable'));
     render(<Login />);

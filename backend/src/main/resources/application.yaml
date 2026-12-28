@@ -200,6 +200,9 @@ dataturntable:
   auth:
     local-login-mode: ${DATATURNTABLE_LOCAL_LOGIN_MODE:all}
     break-glass-user-ids: ${DATATURNTABLE_BREAK_GLASS_USER_IDS:}
+    # Wrong passwords per address before its password login is refused for the window; 0: no limit.
+    max-login-failures: ${DATATURNTABLE_MAX_LOGIN_FAILURES:10}
+    login-failure-window-seconds: ${DATATURNTABLE_LOGIN_FAILURE_WINDOW_SECONDS:900}
   oidc:
     enabled: ${DATATURNTABLE_OIDC_ENABLED:false}
   alerts:

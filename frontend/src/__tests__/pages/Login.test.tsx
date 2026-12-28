@@ -124,7 +124,7 @@ describe('Login Page', () => {
     })
 
     it('shows error message on login failure', async () => {
-      mockLogin.mockRejectedValue(new Error('Invalid credentials'))
+      mockLogin.mockRejectedValue(Object.assign(new Error('Unauthorized'), { response: { status: 401 } }))
       
       render(
         <BrowserRouter>

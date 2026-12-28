@@ -40,6 +40,10 @@ open class User : PanacheBase() {
     @Column(name = "is_active")
     var isActive: Boolean = true
 
+    /** The identity of a management API key: has permissions but can never log in. */
+    @Column(name = "is_service_account", nullable = false)
+    var isServiceAccount: Boolean = false
+
     @Column(name = "authorization_version", nullable = false)
     var authorizationVersion: Long = 0
     

@@ -70,7 +70,8 @@ class AuthUserResource {
      * Implements `userHasMembershipInTenant` for this source unit.
      */
     private fun userHasMembershipInTenant(user: User, tenantId: UUID): Boolean {
-        return user.memberships.any { membership -> membership.tenant?.id == tenantId }
+        // Service accounts belong to their API key and are managed there.
+        return !user.isServiceAccount && user.memberships.any { membership -> membership.tenant?.id == tenantId }
     }
 
     private fun administersAccount(actor: User, account: User): Boolean =
@@ -125,7 +126,7 @@ class AuthUserResource {
         }
 
         val users = em.createQuery(
-            "SELECT DISTINCT u FROM User u JOIN u.memberships m WHERE m.tenant.id = :tenantId",
+            "SELECT DISTINCT u FROM User u JOIN u.memberships m WHERE m.tenant.id = :tenantId AND u.isServiceAccount = false",
             User::class.java
         )
             .setParameter("tenantId", tenantUuid)

@@ -2038,6 +2038,29 @@ Monaco release can replace.
   owner's decision and was not added.
 - `DC_NVD_API_KEY` is still missing, so the dependency scan in CI is red. Owner: "skip it for now"
   (2026-12-28). Ask again only shortly before the release; do not remove the scan.
-- Next, in this order: management API keys (API-04/05), activity tabs and
-  remaining translations, connection grants (CON-09 – CON-12), system area (OPS, UI-18), Grafana
-  data source (INT-01), session cookie instead of `localStorage` (NFR-S12), hypertables (STR-01).
+- Next, in this order: activity tabs and remaining translations, connection grants (CON-09 – CON-12),
+  system area (OPS, UI-18), Grafana data source (INT-01), hypertables (STR-01).
+
+### Second half of the day: the whole Compose stack, permissions, sessions, keys
+
+**The Compose stack ran as a whole for the first time.** All services were healthy and all Prometheus targets
+up. Verified in a real browser and over the API: password login, OIDC login through Keycloak (refused
+before linking, accepted after), one record from the ingest API through Kafka and a sandboxed module
+into a PostgreSQL table, a management key, logout. Two limits of that run: the application images were assembled
+from local build outputs, because the image builds cannot get through the proxy here (CI builds the
+real Dockerfiles), and cAdvisor was replaced by a placeholder because ghcr.io is blocked. Still to be
+done on a normal machine: `docker compose -f docker/docker-compose.dev.yml up -d --build`.
+
+**Security bugs found there and fixed**
+- Roles leaked between tenants: whoever was administrator in tenant A had administrator rights in every
+  tenant they could access at all, for example as a viewer. `User.hasAbility` takes the tenant now and
+  `hasAbilityAnywhere` is the named exception. Never pair `canAccessTenant` with an unscoped check.
+- With `user:write` in one tenant, one could set the password of any member, also of a platform administrator.
+- The Grafana sync state of all tenants was open to any tenant administrator.
+- Members could grant roles with more permissions than their own (IAM-08).
+
+**Built:** browser session cookie (`BrowserSession`, `SessionRenewalFilter`), management API keys
+(`ManagementKeyAuthentication`, V10), Monaco bundled with the app (`frontend/src/lib/monaco.ts`; it was
+downloaded from cdn.jsdelivr.net at run time, so modules could not be edited offline), a readable message for
+an identity that is not linked. `LoginThrottle` limits failed
+password logins per account; the specification promised a limit, but there was none.

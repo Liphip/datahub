@@ -382,8 +382,12 @@ export default function Layout({ children }: LayoutProps) {
   /**
    * Processes the named request, event, or operation.
    */
-  const handleLogout = () => {
-    logout();
+  const handleLogout = async () => {
+    try {
+      await logout();
+    } catch {
+      return; // Still logged in; the banner already says that the API cannot be reached.
+    }
     navigate('/login');
   };
 

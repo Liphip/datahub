@@ -807,12 +807,12 @@ Change against version 1.1: **=** unchanged, **~** wording changed (idea kept), 
 | UI-20 | + | UI texts exist in English and German. | Partial (locale files complete and checked by a test; the pipeline editor's step choices are translated, most of its other labels and the alert rule form are still hard-coded in English) |
 | UI-21 | + | Accessibility. | Open |
 | API-01, API-02 | ~ | API-02 names the data API path. | Done |
-| API-03 | ~ | Browser session via cookie for reverse-proxy authentication. | Open (JWT in localStorage) |
-| API-04, API-05 | ~ | Expiry added. | Partial (keys with expiry, but grants are ingest-only; no management-API keys) |
+| API-03 | ~ | Browser session via cookie for reverse-proxy authentication. | Done (HttpOnly cookie with a custom-header CSRF check and sliding renewal up to 12 hours; bearer tokens and API keys for machine clients; other components are not behind this session, see IAM-09) |
+| API-04, API-05 | ~ | Expiry added. | Done (ingest keys for exact pipelines and connectors; management keys acting as service accounts with explicit scopes, at most those of the creator) |
 | API-06 | ~ | Contract generated and linted in CI. | Done |
 | API-10 | + | Former FR-028. | Done |
 | API-07 | ~ | Path `/api/ingest/v1/`. | Done |
-| API-08 | ~ | Moved to MVP. | Partial (OIDC code-flow login with PKCE/nonce and explicit issuer/subject account links; existing local bearer tokens after login; no shared component session or federated logout) |
+| API-08 | ~ | Moved to MVP. | Partial (OIDC code-flow login with PKCE/nonce and explicit issuer/subject account links; local session cookie after login; no shared component session or federated logout) |
 | API-09 | = | | Open |
 | TEN-01, TEN-02 | = | | Done |
 | TEN-03 | ~ | Isolation at database and storage level (security review found shared DB credentials). | Partial (database level done for the hot tier — see NFR-S8) |
@@ -824,7 +824,8 @@ Change against version 1.1: **=** unchanged, **~** wording changed (idea kept), 
 | TEN-10 | + | Noisy-neighbour protection for NFR-P1. | Partial (per-tenant ingest quota in records per minute — the tenant's own `ingestRecordsPerMinute` or the installation default — over HTTP, batch and WebSocket, `429` + `Retry-After`; counted per ingest instance, not across replicas; no payload-size quota per tenant; nothing yet for fairness in processing) |
 | IAM-01, IAM-02 | + | Persona and permission model; exact-token matching (former FR-001). | Partial (one naming style, exact-token evaluation; roles editable per tenant) |
 | IAM-05 | + | Role templates. | Partial (Viewer, Editor and Tenant Admin of a new tenant are marked built-in, cannot be edited or deleted, and can be inspected, cloned and disabled; a disabled role grants nothing and cannot be assigned. Roles of tenants created before this stay editable. The system-scope templates — System Operator, Config Auditor, Cross-Tenant Data Analyst — do not exist, see TEN-05) |
-| IAM-06 – IAM-09, IAM-12 – IAM-13 | + | Scopes, time-bounded assignments, auth proxy, sessions. | Open |
+| IAM-08 | + | No granting beyond one's own permissions. | Partial (enforced for roles, clones, memberships and API keys; the last platform administrator is not protected from removal) |
+| IAM-06, IAM-07, IAM-09, IAM-12, IAM-13 | + | Scopes, time-bounded assignments, auth proxy, sessions. | Open |
 | IAM-10 | + | External identities. | Partial (one OIDC provider through process configuration; administrator-managed issuer/subject links in Users; no runtime provider editor, claim mapping or JIT provisioning) |
 | IAM-03, IAM-04 | + | Scoped, time-bounded assignments. | Partial (tenant membership validity bounds, API/UI editor, per-request expiry enforcement and authorization explanations; system grants, multiple assignment schedules and common component sessions remain open) |
 | IAM-11 | + | Break-glass passwords. | Done (process-configured local password policy with explicit account UUID allowlist; invalid restricted settings fail startup; OIDC unaffected. No UI policy editor.) |
@@ -869,7 +870,7 @@ Change against version 1.1: **=** unchanged, **~** wording changed (idea kept), 
 | NFR-S9 | + | Former NFR-004. | Done (`DestinationPolicy`, since 2026-12-28 also for webhook, REST and Slack alert channels, allow-list `dataturntable.connectors.allowed-networks`) |
 | NFR-S10 | + | Former NFR-005. | Done (call-site redaction plus a global log filter) |
 | NFR-S11 | + | Former NFR-003/FR-005. | Done |
-| NFR-S12 | + | Former NFR-006. | Partial (security headers set; the token is still in `localStorage`, see API-03) |
+| NFR-S12 | + | Former NFR-006. | Done (security headers; the token is in an HttpOnly cookie; the code editor is served by the app instead of a CDN) |
 | NFR-M1 | = | | Done |
 | NFR-M2 | ~ | Module output kept out of system logs. | Partial |
 | NFR-M3 | ~ | `docker compose` (v2 CLI). | Done |

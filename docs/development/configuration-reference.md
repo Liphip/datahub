@@ -19,6 +19,7 @@ defaults are convenient, not production secrets. Update this page in the same ch
 
 | Variable | Default | Meaning |
 |---|---|---|
+| `DATATURNTABLE_MAX_LOGIN_FAILURES`, `DATATURNTABLE_LOGIN_FAILURE_WINDOW_SECONDS` | `10`, `900` | `dataturntable.auth.*` | Wrong passwords per account before password login is refused for the window; `0` switches the limit off |
 | `DATATURNTABLE_JWT_SIGNING_KEY_LOCATION` | none | PKCS#8 private key for issuing tokens. Required; the backend does not start without it (NFR-S7, NFR-S11). Development: `scripts/dev/generate-dev-keys.sh` |
 | `DATATURNTABLE_JWT_PUBLIC_KEY_LOCATION` | none | Matching SPKI public key for verifying tokens. Required |
 | `CONNECTOR_CONFIG_KEY` | none | Base64 of exactly 32 bytes; AES key for connector configurations and secrets at rest. Required with the `prod` profile (startup fails without it); without it outside `prod`, values are stored unencrypted |

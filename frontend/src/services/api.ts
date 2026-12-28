@@ -1,4 +1,4 @@
-import axios, { AxiosError, AxiosInstance, InternalAxiosRequestConfig } from 'axios';
+import axios, { AxiosError, AxiosInstance } from 'axios';
 import type { AuthResponse, User, Tenant, TenantLineageDefaults, TenantLineageDefaultsDiagnostics, TenantLineageDiagnosticsPolicy, CodeModule, ModuleVersion, Pipeline, PipelineRun, PipelineRunLineage, TenantPipelineRun, PipelineRunSummary, TenantRunSummary, AlertChannel, AlertHistory, DataSummaryResponse, DataTableRegistrationResult, Connector, ConnectorImpactSummary, ConnectorInboxItem, ConnectorReferenceSummary, ConnectorStatus, RejectedDelivery, Role, Membership, TenantContext, BrokerCredential, MetadataType, MetadataTemplate, SecretReference, AuthorizationExplanation, ApiKey, AuditChainReport, AuditFilter, AuditNote, AuditPage, DeadLetter, MetadataObjectSummary, MetadataObjectDetail, SaveMetadataMapping } from '../types';
 
 /** Error shape returned by backend endpoints (`{ error, missing }` JSON bodies). */
@@ -6,6 +6,12 @@ export type ApiError = AxiosError<{ error?: string; message?: string; code?: str
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || '/api/internal/v1';
 const PUBLIC_API_BASE_URL = import.meta.env.VITE_PUBLIC_API_URL || '/api/v1';
+/**
+ * Marks requests of this app. The session is an HttpOnly cookie, so the backend accepts a change
+ * only with this header, which other sites cannot send (CSRF protection); on login it makes the
+ * backend answer with the cookie instead of a token in the body.
+ */
+const BROWSER_HEADERS = { 'X-Requested-With': 'dataturntable' };
 export const API_STATUS_EVENT = 'dataturntable:api-status';
 
 /**
@@ -41,6 +47,7 @@ class ApiService {
       timeout: 30000, // 30 seconds — prevents hung requests
       headers: {
         'Content-Type': 'application/json',
+        ...BROWSER_HEADERS,
       },
     });
 
@@ -49,15 +56,8 @@ class ApiService {
       timeout: 30000,
       headers: {
         'Content-Type': 'application/json',
+        ...BROWSER_HEADERS,
       },
-    });
-
-    this.client.interceptors.request.use((config: InternalAxiosRequestConfig) => {
-      const token = localStorage.getItem('token');
-      if (token && config.headers && !String(config.url).startsWith('/auth/oidc/')) {
-        config.headers.Authorization = `Bearer ${token}`;
-      }
-      return config;
     });
 
     this.client.interceptors.response.use(
@@ -67,7 +67,9 @@ class ApiService {
       },
       (error) => {
         const requestUrl = String(error.config?.url || '');
+        // `/auth/me` asks whether there is a session at all; the store handles its 401.
         const isPublicAuthCall = requestUrl.includes('/auth/oidc/')
+          || requestUrl.endsWith('/auth/me')
           || requestUrl.includes('/auth/login')
           || requestUrl.includes('/auth/register')
           || requestUrl.includes('/auth/setup');
@@ -83,20 +85,11 @@ class ApiService {
         }
 
         if (error.response?.status === 401 && !isPublicAuthCall) {
-          localStorage.removeItem('token');
           window.location.href = '/login';
         }
         return Promise.reject(error);
       }
     );
-
-    this.publicClient.interceptors.request.use((config: InternalAxiosRequestConfig) => {
-      const token = localStorage.getItem('token');
-      if (token && config.headers) {
-        config.headers.Authorization = `Bearer ${token}`;
-      }
-      return config;
-    });
 
     this.publicClient.interceptors.response.use(
       (response) => {
@@ -105,7 +98,9 @@ class ApiService {
       },
       (error) => {
         const requestUrl = String(error.config?.url || '');
+        // `/auth/me` asks whether there is a session at all; the store handles its 401.
         const isPublicAuthCall = requestUrl.includes('/auth/oidc/')
+          || requestUrl.endsWith('/auth/me')
           || requestUrl.includes('/auth/login')
           || requestUrl.includes('/auth/register')
           || requestUrl.includes('/auth/setup');
@@ -121,7 +116,6 @@ class ApiService {
         }
 
         if (error.response?.status === 401 && !isPublicAuthCall) {
-          localStorage.removeItem('token');
           window.location.href = '/login';
         }
         return Promise.reject(error);
@@ -161,6 +155,11 @@ class ApiService {
   async getAuthTenants(): Promise<TenantContext[]> {
     const response = await this.client.get<TenantContext[]>('/auth/tenants');
     return response.data;
+  }
+
+  /** Deletes the session cookie; script cannot, because the cookie is HttpOnly. */
+  async logout(): Promise<void> {
+    await this.client.post('/auth/logout');
   }
 
   /**
@@ -1083,7 +1082,7 @@ class ApiService {
     return (await this.client.get<ApiKey[]>('/api-keys', { params: { tenantId } })).data;
   }
 
-  async createApiKey(tenantId: string, body: { name: string; pipelineIds: string[]; connectorIds: string[]; expiresAt?: string }): Promise<ApiKey> {
+  async createApiKey(tenantId: string, body: { name: string; kind?: ApiKey['kind']; pipelineIds?: string[]; connectorIds?: string[]; scopes?: string[]; expiresAt?: string }): Promise<ApiKey> {
     return (await this.client.post<ApiKey>('/api-keys', body, { params: { tenantId } })).data;
   }
 

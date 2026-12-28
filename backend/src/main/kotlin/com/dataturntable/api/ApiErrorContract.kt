@@ -96,7 +96,10 @@ class ApiErrorResponseFilter : ContainerResponseFilter {
         401 -> "UNAUTHENTICATED"
         403 -> "FORBIDDEN"
         404 -> "NOT_FOUND"
+        405 -> "METHOD_NOT_ALLOWED"
         409 -> "CONFLICT"
+        413 -> "PAYLOAD_TOO_LARGE"
+        415 -> "UNSUPPORTED_MEDIA_TYPE"
         429 -> "RATE_LIMITED"
         502, 503, 504 -> "DEPENDENCY_UNAVAILABLE"
         else -> "INTERNAL_ERROR"
@@ -106,6 +109,8 @@ class ApiErrorResponseFilter : ContainerResponseFilter {
         401 -> "Authentication is required"
         403 -> "You are not permitted to perform this operation"
         404 -> "The requested resource was not found"
+        405 -> "This method is not supported here"
+        415 -> "Send the body as application/json"
         else -> "The request could not be completed"
     }
 }

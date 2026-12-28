@@ -142,7 +142,7 @@ class MembershipResource {
         }
 
         val memberships = em.createQuery(
-            "SELECT m FROM Membership m LEFT JOIN FETCH m.authUser LEFT JOIN FETCH m.role WHERE m.tenant.id = :tenantId",
+            "SELECT m FROM Membership m LEFT JOIN FETCH m.authUser LEFT JOIN FETCH m.role WHERE m.tenant.id = :tenantId AND m.authUser.isServiceAccount = false",
             Membership::class.java
         )
             .setParameter("tenantId", tenantUuid)
@@ -176,6 +176,7 @@ class MembershipResource {
         val tenant = em.find(Tenant::class.java, tenantUuid)
             ?: return Response.status(404).entity(mapOf("error" to "Tenant not found")).build()
         val user = em.find(com.dataturntable.auth.User::class.java, UUID.fromString(authUserId))
+            ?.takeUnless { it.isServiceAccount }
             ?: return Response.status(404).entity(mapOf("error" to "User not found")).build()
         val role = em.find(Role::class.java, UUID.fromString(roleId))
             ?: return Response.status(404).entity(mapOf("error" to "Role not found")).build()
@@ -247,7 +248,7 @@ class MembershipResource {
 
         val membership = em.find(Membership::class.java, UUID.fromString(id))
             ?: return Response.status(404).entity(mapOf("error" to "Membership not found")).build()
-        if (membership.tenant?.id.toString() != tenantId) {
+        if (membership.tenant?.id.toString() != tenantId || membership.authUser?.isServiceAccount == true) {
             return Response.status(404).entity(mapOf("error" to "Membership not found")).build()
         }
         val membershipId = membership.id
@@ -296,7 +297,7 @@ class MembershipResource {
         val membership = em.find(Membership::class.java, UUID.fromString(id))
             ?: return Response.status(404).entity(mapOf("error" to "Membership not found")).build()
 
-        if (membership.tenant?.id.toString() != tenantId) {
+        if (membership.tenant?.id.toString() != tenantId || membership.authUser?.isServiceAccount == true) {
             return Response.status(404).entity(mapOf("error" to "Membership not found")).build()
         }
 

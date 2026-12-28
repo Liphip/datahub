@@ -2,6 +2,8 @@ package com.dataturntable.api
 
 import com.dataturntable.audit.AuditService
 import com.dataturntable.dto.*
+import com.dataturntable.security.BrowserSession
+import com.dataturntable.security.LoginThrottle
 import com.dataturntable.service.AuthService
 import io.quarkus.security.Authenticated
 import jakarta.inject.Inject
@@ -10,6 +12,7 @@ import jakarta.ws.rs.*
 import jakarta.ws.rs.core.Context
 import jakarta.ws.rs.core.MediaType
 import jakarta.ws.rs.core.Response
+import jakarta.ws.rs.core.UriInfo
 import org.eclipse.microprofile.jwt.JsonWebToken
 
 @Path("/api/internal/v1/auth")
@@ -28,15 +31,26 @@ class AuthResource {
 
     @Inject
     lateinit var audit: AuditService
+
+    @Inject
+    lateinit var throttle: LoginThrottle
     
     @POST
     @Path("/login")
     /**
      * Implements `login` for this source unit.
      */
-    fun login(@Valid request: LoginRequest): Response {
+    fun login(
+        @Valid request: LoginRequest,
+        @HeaderParam(BrowserSession.CLIENT_HEADER) client: String?, @HeaderParam("X-Forwarded-Proto") proto: String?, @Context uri: UriInfo,
+    ): Response {
+        throttle.retryAfter(request.email)?.let { seconds ->
+            return Response.status(429).header("Retry-After", seconds)
+                .entity(mapOf("error" to "Too many failed logins. Try again later.")).build()
+        }
         return try {
             val response = authService.login(request) ?: throw SecurityException("Invalid credentials")
+            throttle.succeeded(request.email)
             audit.record(
                 actorId = java.util.UUID.fromString(response.user.id),
                 tenantId = response.user.tenantId?.let(::uuidOrNull),
@@ -45,8 +59,9 @@ class AuthResource {
                 resourceId = response.user.id,
                 metadata = mapOf("outcome" to "succeeded")
             )
-            Response.ok(response).build()
+            BrowserSession.respond(200, response, client, uri, proto).build()
         } catch (e: SecurityException) {
+            throttle.failed(request.email)
             audit.record(
                 actorId = null,
                 tenantId = null,
@@ -59,12 +74,25 @@ class AuthResource {
         }
     }
     
+    /**
+     * Ends the browser session. The cookie is all there is to end; to invalidate tokens that were
+     * already issued, an administrator changes or deactivates the account.
+     */
+    @POST
+    @Path("/logout")
+    @Consumes(MediaType.WILDCARD)
+    fun logout(@HeaderParam("X-Forwarded-Proto") proto: String?, @Context uri: UriInfo): Response =
+        Response.noContent().header("Set-Cookie", BrowserSession.cookie("", uri, proto, 0)).build()
+
     @POST
     @Path("/register")
     /**
      * Creates or persists the requested state.
      */
-    fun register(@Valid request: SetupRequest): Response {
+    fun register(
+        @Valid request: SetupRequest,
+        @HeaderParam(BrowserSession.CLIENT_HEADER) client: String?, @HeaderParam("X-Forwarded-Proto") proto: String?, @Context uri: UriInfo,
+    ): Response {
         return try {
             val setupResponse = authService.setup(request)
             val auth = authService.login(LoginRequest(request.email, setupResponse.password, setupResponse.user.tenantId))
@@ -78,7 +106,7 @@ class AuthResource {
                 resourceId = auth.user.id,
                 metadata = mapOf("outcome" to "succeeded")
             )
-            Response.status(201).entity(auth).build()
+            BrowserSession.respond(201, auth, client, uri, proto).build()
         } catch (e: IllegalStateException) {
             Response.status(409).entity(mapOf("error" to (e.message ?: "Setup already completed"))).build()
         } catch (e: IllegalArgumentException) {
@@ -151,7 +179,10 @@ class AuthResource {
     /**
      * Implements `switchTenant` for this source unit.
      */
-    fun switchTenant(request: Map<String, String>): Response {
+    fun switchTenant(
+        request: Map<String, String>,
+        @HeaderParam(BrowserSession.CLIENT_HEADER) client: String?, @HeaderParam("X-Forwarded-Proto") proto: String?, @Context uri: UriInfo,
+    ): Response {
         val subject = jwt.subject ?: return Response.status(401).entity(mapOf("error" to "Unauthorized")).build()
         val userId = try {
             java.util.UUID.fromString(subject)
@@ -162,7 +193,7 @@ class AuthResource {
             ?: return Response.status(400).entity(mapOf("error" to "tenantId is required")).build()
 
         return try {
-            val response = authService.switchTenant(userId, tenantId)
+            val response = authService.switchTenant(userId, tenantId, AuthService.sessionStart(jwt))
             audit.record(
                 actorId = userId,
                 tenantId = response.user.tenantId?.let(::uuidOrNull),
@@ -171,7 +202,7 @@ class AuthResource {
                 resourceId = response.user.tenantId,
                 metadata = mapOf("outcome" to "succeeded")
             )
-            Response.ok(response).build()
+            BrowserSession.respond(200, response, client, uri, proto).build()
         } catch (e: IllegalArgumentException) {
             Response.status(400).entity(mapOf("error" to (e.message ?: "Bad request"))).build()
         } catch (e: NotFoundException) {

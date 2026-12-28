@@ -1,198 +1,78 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { useAuthStore } from '../../stores/auth'
-import api from '../../services/api'
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { useAuthStore } from '../../stores/auth';
+import api from '../../services/api';
+import type { User } from '../../types';
 
 vi.mock('../../services/api', () => ({
-  default: {
-    login: vi.fn(),
-    register: vi.fn(),
-    getCurrentUser: vi.fn(),
-    getAuthTenants: vi.fn(),
-    switchTenant: vi.fn(),
-  },
-}))
+  default: { login: vi.fn(), logout: vi.fn(), register: vi.fn(), exchangeOidc: vi.fn(), getCurrentUser: vi.fn(), getAuthTenants: vi.fn(), switchTenant: vi.fn() },
+}));
 
-const store: Record<string, string> = {};
-const localStorageMock = {
-  getItem: vi.fn((key: string) => store[key] || null),
-  setItem: vi.fn((key: string, value: string) => { store[key] = value; }),
-  removeItem: vi.fn((key: string) => { delete store[key]; }),
-  clear: vi.fn(() => { Object.keys(store).forEach(k => delete store[k]); }),
-};
+const user: User = { id: '1', email: 'test@example.com', abilities: ['module:read'], superadmin: false, tenantId: 'tenant-1', roleName: 'Viewer' };
+const loggedOut = { user: null, selectedTenantId: null, tenantContexts: [], isAuthenticated: false, isLoading: true };
+const refused = Object.assign(new Error('Unauthorized'), { response: { status: 401 } });
+const state = () => useAuthStore.getState();
 
-Object.defineProperty(globalThis, 'localStorage', { value: localStorageMock });
-
-describe('Auth Store', () => {
+describe('auth store', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
-    vi.mocked(api.getAuthTenants).mockResolvedValue([])
-    Object.keys(store).forEach(k => delete store[k]);
-    useAuthStore.setState({
-      user: null,
-      token: null,
-      selectedTenantId: null,
-      tenantContexts: [],
-      isAuthenticated: false,
-      isLoading: false,
-    })
-  })
-
-  afterEach(() => {
     vi.resetAllMocks();
-  })
+    vi.mocked(api.getAuthTenants).mockResolvedValue([{ tenantId: 'tenant-1', tenantName: 'Tenant 1' }]);
+    useAuthStore.setState(loggedOut);
+  });
 
-  describe('initialization', () => {
-    it('initializes with no auth state', () => {
-      const state = useAuthStore.getState()
-      expect(state.isAuthenticated).toBe(false)
-      expect(state.user).toBe(null)
-      expect(state.token).toBe(null)
-      expect(state.selectedTenantId).toBe(null)
-    })
+  it('logs in without ever storing a credential', async () => {
+    vi.mocked(api.login).mockResolvedValue({ token: null, user });
+    await state().login('test@example.com', 'password123');
+    expect(api.login).toHaveBeenCalledWith('test@example.com', 'password123', undefined);
+    expect(state()).toMatchObject({ isAuthenticated: true, isLoading: false, user, selectedTenantId: 'tenant-1' });
+    expect(state()).not.toHaveProperty('token');
+    expect(localStorage.setItem).not.toHaveBeenCalled();
+  });
 
-    it('has correct initial loading state', () => {
-      const state = useAuthStore.getState()
-      expect(state.isLoading).toBe(false)
-    })
-  })
+  it('stays logged out when the login is refused', async () => {
+    vi.mocked(api.login).mockRejectedValue(refused);
+    await expect(state().login('test@example.com', 'wrong')).rejects.toThrow();
+    expect(state().isAuthenticated).toBe(false);
+  });
 
-  describe('login', () => {
-    it('logs in successfully with email and password', async () => {
-      const mockUser = {
-        id: '1',
-        email: 'test@example.com',
-        firstName: 'Test',
-        lastName: 'User',
-        abilities: ['module:read'],
-        superadmin: false,
-        tenantId: 'tenant-1',
-        roleName: 'Viewer',
-      }
+  it('logs out only once the backend has deleted the cookie', async () => {
+    useAuthStore.setState({ user, isAuthenticated: true });
+    vi.mocked(api.logout).mockRejectedValueOnce(new Error('offline'));
+    await expect(state().logout()).rejects.toThrow('offline');
+    expect(state().isAuthenticated).toBe(true);
+    vi.mocked(api.logout).mockResolvedValueOnce();
+    await state().logout();
+    expect(state()).toMatchObject({ user: null, isAuthenticated: false });
+  });
 
-      vi.mocked(api.login).mockResolvedValue({
-        token: 'test-token',
-        user: mockUser,
-      })
-      vi.mocked(api.getAuthTenants).mockResolvedValue([{ tenantId: 'tenant-1', tenantName: 'Tenant 1' }])
+  it('finds an existing session after a page load and removes tokens of older versions', async () => {
+    vi.mocked(api.getCurrentUser).mockResolvedValue(user);
+    await state().checkAuth();
+    expect(state()).toMatchObject({ isAuthenticated: true, isLoading: false, user });
+    expect(localStorage.removeItem).toHaveBeenCalledWith('token');
+    expect(localStorage.removeItem).toHaveBeenCalledWith('auth-storage');
+  });
 
-      const { login } = useAuthStore.getState()
-      await login('test@example.com', 'password123')
+  it('is logged out without a session', async () => {
+    vi.mocked(api.getCurrentUser).mockRejectedValue(refused);
+    await state().checkAuth();
+    expect(state()).toMatchObject({ isAuthenticated: false, isLoading: false });
+  });
 
-      const state = useAuthStore.getState()
-      expect(state.isAuthenticated).toBe(true)
-      expect(state.user?.email).toBe('test@example.com')
-      expect(state.selectedTenantId).toBe('tenant-1')
-      expect(localStorage.setItem).toHaveBeenCalledWith('token', 'test-token')
-    })
+  it('does not end a session because the backend is unreachable', async () => {
+    useAuthStore.setState({ user, isAuthenticated: true });
+    vi.mocked(api.getCurrentUser).mockRejectedValue(new Error('Network Error'));
+    await state().checkAuth();
+    expect(state()).toMatchObject({ isAuthenticated: true, isLoading: false });
+  });
 
-    it('hashes password before sending to API', async () => {
-      vi.mocked(api.login).mockResolvedValue({
-        token: 'test-token',
-        user: { id: '1', email: 'test@example.com', abilities: [], superadmin: false },
-      })
-      vi.mocked(api.getAuthTenants).mockResolvedValue([])
-
-      const { login } = useAuthStore.getState()
-      await login('test@example.com', 'mypassword')
-
-      expect(api.login).toHaveBeenCalledWith('test@example.com', 'mypassword', undefined)
-    })
-
-    it('does not set token in storage on login failure', async () => {
-      vi.mocked(api.login).mockRejectedValue(new Error('Invalid credentials'))
-
-      const { login } = useAuthStore.getState()
-      
-      await expect(login('test@example.com', 'wrongpassword')).rejects.toThrow()
-      
-      const state = useAuthStore.getState()
-      expect(state.isAuthenticated).toBe(false)
-      expect(state.token).toBe(null)
-    })
-  })
-
-  describe('logout', () => {
-    it('logs out successfully and clears storage', () => {
-      useAuthStore.setState({
-        user: { id: '1', email: 'test@example.com', abilities: [], superadmin: false },
-        token: 'test-token',
-        selectedTenantId: 'tenant-1',
-        tenantContexts: [{ tenantId: 'tenant-1', tenantName: 'Tenant 1' }],
-        isAuthenticated: true,
-      })
-
-      const { logout } = useAuthStore.getState()
-      logout()
-
-      const state = useAuthStore.getState()
-      expect(state.isAuthenticated).toBe(false)
-      expect(state.user).toBe(null)
-      expect(state.token).toBe(null)
-      expect(state.selectedTenantId).toBe(null)
-      expect(localStorage.removeItem).toHaveBeenCalledWith('token')
-    })
-  })
-
-  describe('checkAuth', () => {
-    it('authenticates user when valid token exists in storage', async () => {
-      const mockUser = {
-        id: '1',
-        email: 'test@example.com',
-        abilities: ['module:read'],
-        superadmin: false,
-      }
-
-      vi.mocked(api.getCurrentUser).mockResolvedValue(mockUser)
-      vi.mocked(api.getAuthTenants).mockResolvedValue([{ tenantId: 'tenant-1', tenantName: 'Tenant 1' }])
-      vi.mocked(localStorage.getItem).mockReturnValue('existing-token')
-
-      const { checkAuth } = useAuthStore.getState()
-      await checkAuth()
-
-      const state = useAuthStore.getState()
-      expect(state.isAuthenticated).toBe(true)
-      expect(state.user?.email).toBe('test@example.com')
-      expect(state.selectedTenantId).toBe('tenant-1')
-      expect(state.isLoading).toBe(false)
-    })
-
-    it('clears auth when no token in storage', async () => {
-      vi.mocked(localStorage.getItem).mockReturnValue(null)
-
-      const { checkAuth } = useAuthStore.getState()
-      await checkAuth()
-
-      const state = useAuthStore.getState()
-      expect(state.isAuthenticated).toBe(false)
-      expect(state.isLoading).toBe(false)
-    })
-
-    it('clears auth when API call fails', async () => {
-      vi.mocked(localStorage.getItem).mockReturnValue('invalid-token')
-      vi.mocked(api.getCurrentUser).mockRejectedValue(Object.assign(new Error('Unauthorized'), { response: { status: 401 } }))
-
-      const { checkAuth } = useAuthStore.getState()
-      await checkAuth()
-
-      const state = useAuthStore.getState()
-      expect(state.isAuthenticated).toBe(false)
-      expect(state.isLoading).toBe(false)
-      expect(localStorage.removeItem).toHaveBeenCalledWith('token')
-    })
-  })
-
-  describe('state management', () => {
-    it('persists only token to localStorage', () => {
-      useAuthStore.setState({
-        user: { id: '1', email: 'test@example.com', abilities: [], superadmin: false },
-        token: 'test-token',
-        selectedTenantId: 'tenant-1',
-        tenantContexts: [{ tenantId: 'tenant-1', tenantName: 'Tenant 1' }],
-        isAuthenticated: true,
-      })
-
-      const state = useAuthStore.getState()
-      expect(state.token).toBe('test-token')
-    })
-  })
-})
+  it('keeps a login that completes while the initial check is still running', async () => {
+    let refuse: (reason: unknown) => void = () => {};
+    vi.mocked(api.getCurrentUser).mockReturnValue(new Promise((_, reject) => { refuse = reject; }));
+    const check = state().checkAuth();
+    vi.mocked(api.exchangeOidc).mockResolvedValue({ token: null, user });
+    await state().completeOidcLogin('code');
+    refuse(refused);
+    await check;
+    expect(state().isAuthenticated).toBe(true);
+  });
+});

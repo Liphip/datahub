@@ -71,7 +71,7 @@ class GrafanaSyncService {
      */
     fun reconcileAll(): Map<String, Int> {
         val tenants = em.createQuery("SELECT t FROM Tenant t", Tenant::class.java).resultList
-        val users = em.createQuery("SELECT u FROM User u", User::class.java).resultList
+        val users = em.createQuery("SELECT u FROM User u WHERE u.isServiceAccount = false", User::class.java).resultList
         val memberships = em.createQuery("SELECT m FROM Membership m", Membership::class.java).resultList
 
         tenants.forEach { queueTenantSync(it) }

@@ -38,7 +38,8 @@ data class SetupResponse(
  * Defines the class `AuthResponse`, the contract implemented by this source unit.
  */
 data class AuthResponse(
-    val token: String,
+    /** Null for a browser, which gets the token as an HttpOnly cookie instead (see BrowserSession). */
+    val token: String?,
     val user: UserDto
 )
 

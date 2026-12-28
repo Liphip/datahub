@@ -142,7 +142,10 @@
     "linkIdentity": "Identität verknüpfen",
     "unlink": "Verknüpfung entfernen",
     "unlinkConfirm": "Diese Verknüpfung entfernen und die aktuellen Tokens dieses Benutzers widerrufen?",
-    "identityFailed": "Identitätsverknüpfungen konnten nicht geändert werden. Prüfen Sie Aussteller, Subjektkennung und Berechtigungen."
+    "identityFailed": "Identitätsverknüpfungen konnten nicht geändert werden. Prüfen Sie Aussteller, Subjektkennung und Berechtigungen.",
+    "oidcNotLinked": "Ihre Identität ist hier mit keinem aktiven Konto verknüpft. Bitten Sie eine Administratorin oder einen Administrator, sie zu verknüpfen.",
+    "tooManyAttempts": "Zu viele fehlgeschlagene Anmeldungen. Warten Sie 15 Minuten und versuchen Sie es erneut.",
+    "loginUnavailable": "Die Anmeldung ist gerade nicht möglich. Prüfen Sie, ob der Server läuft, und versuchen Sie es erneut."
   },
   "theme": {
     "toggle": "Farbschema umschalten",
@@ -1047,7 +1050,7 @@
   },
   "apiKeys": {
     "title": "API-Schlüssel",
-    "intro": "Geräte und Systeme, die Daten senden (HTTP-Ingest-API, WebSocket), authentifizieren sich mit einem API-Schlüssel im Header X-API-Key. Jeder Schlüssel wird für bestimmte Pipelines oder Eingangs-Konnektoren freigegeben.",
+    "intro": "Geräte, Skripte und Dienste authentifizieren sich mit einem API-Schlüssel im Header X-API-Key. Ein Ingest-Schlüssel kann nur Daten in die gewählten Pipelines und Eingangs-Konnektoren senden; ein Verwaltungsschlüssel nutzt die API mit den gewählten Berechtigungen.",
     "create": "API-Schlüssel erstellen",
     "name": "Name",
     "namePlaceholder": "z. B. LoRaWAN-Gateway Nord",
@@ -1071,7 +1074,15 @@
     "example": "Beispielaufruf",
     "done": "Fertig",
     "selectOne": "Mindestens eine Pipeline oder einen Konnektor auswählen.",
-    "noPermission": "Sie haben keine Berechtigung, API-Schlüssel zu verwalten."
+    "noPermission": "Sie haben keine Berechtigung, API-Schlüssel zu verwalten.",
+    "kind": "Zweck",
+    "kindIngest": "Daten senden",
+    "kindIngestHelp": "Für Geräte und Systeme, die Datensätze senden.",
+    "kindManagement": "API nutzen",
+    "kindManagementHelp": "Für Skripte und Dienste, die Pipelines verwalten oder Daten lesen.",
+    "scopes": "Berechtigungen in diesem Mandanten und seinen Untermandanten (höchstens Ihre eigenen)",
+    "selectScope": "Mindestens eine Berechtigung auswählen.",
+    "createdHintManagement": "Der Schlüssel wird nur einmal angezeigt. Bewahren Sie ihn wie ein Passwort auf; er kann später nicht abgerufen werden."
   },
   "audit": {
     "title": "Audit-Protokoll",

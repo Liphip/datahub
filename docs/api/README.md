@@ -10,8 +10,8 @@ This guide explains the API's structure, authentication, ingestion, errors and p
 
 | Path | Purpose | Authentication |
 |---|---|---|
-| `/api/internal/v1/` | Management API used by the UI: auth, tenants, users, roles, modules, pipelines, connectors, secrets, API keys, metadata, DLQ | JWT Bearer token |
-| `/api/v1/` | Data, alert and monitoring API | JWT Bearer token |
+| `/api/internal/v1/` | Management API used by the UI: auth, tenants, users, roles, modules, pipelines, connectors, secrets, API keys, metadata, DLQ | JWT Bearer token, management API key or browser session |
+| `/api/v1/` | Data, alert and monitoring API | JWT Bearer token, management API key or browser session |
 | `/api/ingest/v1/` | Ingestion API for external systems | Ingest API key (`X-API-Key`) |
 
 Through the Compose stack everything is reached via nginx at `http://localhost`; `mvn quarkus:dev`
@@ -46,7 +46,19 @@ changing the password or changing role assignments invalidates existing tokens (
 `GET /api/internal/v1/auth/me` returns the current user, `GET /auth/tenants` and
 `POST /auth/switch-tenant` handle the tenant context.
 
-### Ingest API keys
+### Browser session
+
+The UI sends `X-Requested-With: dataturntable` with every request. A login with this header answers
+with the cookie `dt_session` (HttpOnly, `SameSite=Strict`, `Secure` over HTTPS) and `"token": null`,
+so no script can read the credential (API-03, NFR-S12). Requests that change something are refused
+with `403 CSRF_HEADER_MISSING` when they carry the cookie but not the header. A session in use is
+renewed until 12 hours after the login; after an hour without a request it ends.
+`POST /api/internal/v1/auth/logout` deletes the cookie. TLS must end at a proxy that sets
+`X-Forwarded-Proto`, otherwise the cookie lacks `Secure`.
+
+### API keys
+
+**Ingest keys** push data and can do nothing else.
 
 Created on the API keys page or with `POST /api/internal/v1/api-keys?tenantId=…` (permission
 `secret:manage`):
@@ -57,7 +69,22 @@ Created on the API keys page or with `POST /api/internal/v1/api-keys?tenantId=�
 
 The response contains `key` (`dt_…`) **once**; only its SHA-256 is stored (NFR-S4). A key is
 valid only for the listed pipelines and INPUT connectors of its tenant. `DELETE
-/api/internal/v1/api-keys/{id}` revokes it. Keys are not accepted by the management API.
+/api/internal/v1/api-keys/{id}` revokes it.
+
+**Management keys** (API-04, API-05) use the management and data APIs:
+
+```json
+{ "name": "Deploy script", "kind": "MANAGEMENT", "scopes": ["pipeline:read", "pipeline:write"], "expiresAt": "2027-01-01T00:00:00Z" }
+```
+
+```bash
+curl "http://localhost/api/internal/v1/pipelines?tenantId=…" -H "X-API-Key: dtm_…"
+```
+
+The key (`dtm_…`) acts as its own service account in one tenant and its sub-tenants, with exactly the
+listed permissions; the audit trail shows it as `<name>.<id>@api-key.invalid`. Nobody can give a key
+permissions they do not hold themselves, and a key cannot create further management keys. It keeps
+its permissions when its creator loses theirs, so revoke the keys of people who leave.
 
 ## Ingestion (IMP-01, IMP-10, PIP-14)
 

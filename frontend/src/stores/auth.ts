@@ -1,14 +1,13 @@
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
-import type { User, TenantContext } from '../types';
+import type { AuthResponse, User, TenantContext } from '../types';
 import api from '../services/api';
 
 /**
- * Defines the interface `AuthState`, the contract implemented by this source unit.
+ * Who is logged in. The session itself is an HttpOnly cookie that script cannot read, so this
+ * store holds no credential and asks the backend after every page load.
  */
 interface AuthState {
   user: User | null;
-  token: string | null;
   selectedTenantId: string | null;
   tenantContexts: TenantContext[];
   isAuthenticated: boolean;
@@ -17,118 +16,59 @@ interface AuthState {
   completeOidcLogin: (code: string) => Promise<void>;
   register: (email: string, password: string, tenantName?: string, tenantId?: string) => Promise<void>;
   switchTenant: (tenantId: string) => Promise<void>;
-  logout: () => void;
+  logout: () => Promise<void>;
   checkAuth: () => Promise<void>;
 }
 
-export const useAuthStore = create<AuthState>()(
-  /**
-   * Creates or persists the requested state.
-   */
-  persist(
-    (set) => ({
-      user: null,
-      token: null,
-      selectedTenantId: null,
-      tenantContexts: [],
-      isAuthenticated: false,
-      isLoading: true,
+const LOGGED_OUT = { user: null, selectedTenantId: null, tenantContexts: [], isAuthenticated: false, isLoading: false };
 
-      login: async (email: string, password: string, tenantId?: string) => {
-        const response = await api.login(email, password, tenantId);
-        localStorage.setItem('token', response.token);
-        const contexts = await api.getAuthTenants().catch(() => []);
-        const nextTenantId = response.user.tenantId || contexts[0]?.tenantId || null;
-        set({
-          user: response.user,
-          token: response.token,
-          selectedTenantId: nextTenantId,
-          tenantContexts: contexts,
-          isAuthenticated: true,
-        });
-      },
+export const useAuthStore = create<AuthState>()((set) => {
+  const enter = async ({ user }: Pick<AuthResponse, 'user'>) => {
+    const tenantContexts = await api.getAuthTenants().catch(() => []);
+    set({
+      user,
+      selectedTenantId: user.tenantId || tenantContexts[0]?.tenantId || null,
+      tenantContexts,
+      isAuthenticated: true,
+      isLoading: false,
+    });
+  };
 
-      completeOidcLogin: async (code: string) => {
-        const response = await api.exchangeOidc(code);
-        localStorage.setItem('token', response.token);
-        const contexts = await api.getAuthTenants().catch(() => []);
-        set({ user: response.user, token: response.token, selectedTenantId: response.user.tenantId || contexts[0]?.tenantId || null,
-          tenantContexts: contexts, isAuthenticated: true, isLoading: false });
-      },
+  return {
+    ...LOGGED_OUT,
+    isLoading: true,
 
-      register: async (email: string, password: string, tenantName?: string, tenantId?: string) => {
-        const response = await api.register(email, password, tenantName, tenantId);
-        localStorage.setItem('token', response.token);
-        const contexts = await api.getAuthTenants().catch(() => []);
-        const nextTenantId = response.user.tenantId || contexts[0]?.tenantId || null;
-        set({
-          user: response.user,
-          token: response.token,
-          selectedTenantId: nextTenantId,
-          tenantContexts: contexts,
-          isAuthenticated: true,
-        });
-      },
+    login: async (email, password, tenantId) => enter(await api.login(email, password, tenantId)),
 
-      switchTenant: async (tenantId: string) => {
-        const response = await api.switchTenant(tenantId);
-        localStorage.setItem('token', response.token);
-        set((state) => ({
-          user: response.user,
-          token: response.token,
-          selectedTenantId: response.user.tenantId || tenantId,
-          isAuthenticated: true,
-          tenantContexts: state.tenantContexts,
-        }));
-      },
+    completeOidcLogin: async (code) => enter(await api.exchangeOidc(code)),
 
-      logout: () => {
-        localStorage.removeItem('token');
-        set({ user: null, token: null, selectedTenantId: null, tenantContexts: [], isAuthenticated: false });
-      },
+    register: async (email, password, tenantName, tenantId) => enter(await api.register(email, password, tenantName, tenantId)),
 
-      checkAuth: async () => {
-        const token = localStorage.getItem('token');
-        if (!token) {
-          set({ isLoading: false, isAuthenticated: false, selectedTenantId: null, tenantContexts: [] });
-          return;
-        }
+    switchTenant: async (tenantId) => {
+      const { user } = await api.switchTenant(tenantId);
+      set({ user, selectedTenantId: user.tenantId || tenantId, isAuthenticated: true });
+    },
 
-        try {
-          const [user, contexts] = await Promise.all([
-            api.getCurrentUser(),
-            api.getAuthTenants().catch(() => []),
-          ]);
-          const nextTenantId = user.tenantId || contexts[0]?.tenantId || null;
-          set({
-            user,
-            token,
-            selectedTenantId: nextTenantId,
-            tenantContexts: contexts,
-            isAuthenticated: true,
-            isLoading: false,
-          });
-        } catch (err: unknown) {
-          // Only clear auth state on 401 (invalid/expired token).
-          // Network errors (no response) should NOT log the user out —
-          // they'll see the API-unavailable banner and can retry.
-          const status = (err as { response?: { status?: number } })?.response?.status;
-          if (status === 401 || status === 403) {
-            localStorage.removeItem('token');
-            set({ user: null, token: null, selectedTenantId: null, tenantContexts: [], isAuthenticated: false, isLoading: false });
-          } else {
-            // Network error or 5xx — keep existing auth state, just stop loading
-            set({ isLoading: false });
-          }
-        }
-      },
-    }),
-    {
-      name: 'auth-storage',
-      partialize: (state) => ({ token: state.token }),
-      onRehydrateStorage: () => (state) => {
-        state?.checkAuth();
-      },
-    }
-  )
-);
+    logout: async () => {
+      // If this fails the cookie is still valid: stay logged in rather than pretend otherwise.
+      await api.logout();
+      set(LOGGED_OUT);
+    },
+
+    checkAuth: async () => {
+      // Versions before the cookie session left the token here.
+      localStorage.removeItem('token');
+      localStorage.removeItem('auth-storage');
+      try {
+        await enter({ user: await api.getCurrentUser() });
+      } catch (err: unknown) {
+        // Only a refusal ends the session. After a network error or a 5xx the
+        // API-unavailable banner is shown and the user can retry.
+        const status = (err as { response?: { status?: number } })?.response?.status;
+        const refused = status === 401 || status === 403;
+        // A login that completed while this question was under way wins.
+        set((state) => (refused && !state.isAuthenticated ? LOGGED_OUT : { isLoading: false }));
+      }
+    },
+  };
+});

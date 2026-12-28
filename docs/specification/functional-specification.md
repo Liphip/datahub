@@ -824,7 +824,7 @@ Roles, their permissions and assignments are defined per installation (IAM-02); 
 
 **Machine clients:** JWT Bearer tokens or API keys (hashed at rest, explicit ability set, optional expiry, plaintext shown once).
 
-*Implementation note:* the frontend currently stores a JWT in `localStorage` and sends it as a Bearer header; components other than the API are not behind the login.
+*Implementation note:* the UI and the API use the session cookie; Grafana, the documentation and other components are not behind the login yet. Single sessions cannot be listed or revoked; changing the password, the role assignments or the activation ends all sessions of a user.
 
 ---
 
@@ -1279,9 +1279,10 @@ class ExportModule:
 ### 16.2 Authentication & Session
 
 - Browser sessions: HttpOnly, Secure, SameSite cookie with CSRF protection; configurable lifetime; revocable.
-- Machine clients: JWT (1 hour) or API keys (hashed, optional expiry, plaintext shown once).
+- Machine clients: JWT (1 hour) or API keys (hashed, optional expiry, plaintext shown once). A management key acts as a service account that cannot log in, limited to the permissions of its creator.
+- Permissions count only in the tenant (and its sub-tenants) where the role was assigned. Email, password and activation of an account can only be changed by someone who administers every tenant the account belongs to.
 - Local passwords: TLS in transit, BCrypt at rest, minimum 8 characters (NFR-S2).
-- Failed login attempts are rate-limited (5 attempts per 15 minutes per IP) and audited.
+- Failed password logins are audited and limited to 10 per 15 minutes and account (configurable, counted per control-API instance). Not per IP: behind a reverse proxy all clients can share one.
 - Signing keys and all credentials come from the installation's secrets, never from the image or repository (NFR-S7).
 
 Signing keys are supplied per installation (`DATATURNTABLE_JWT_SIGNING_KEY_LOCATION`, `DATATURNTABLE_JWT_PUBLIC_KEY_LOCATION`); none is part of the repository or the images (NFR-S7). For development, `scripts/dev/generate-dev-keys.sh` creates a throwaway pair in the git-ignored `secrets/dev-keys/`.

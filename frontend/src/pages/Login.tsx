@@ -17,7 +17,12 @@ export default function Login() {
 
   useEffect(() => {
     api.oidcStatus().then(status => setOidcEnabled(status.enabled)).catch(() => {});
-    const code = new URLSearchParams(window.location.search).get('oidcCode');
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('oidcError')) {
+      setError(t('auth.oidcNotLinked'));
+      window.history.replaceState(null, '', window.location.pathname);
+    }
+    const code = params.get('oidcCode');
     if (!code || handoffStarted.current) return;
     handoffStarted.current = true;
     window.history.replaceState(null, '', window.location.pathname);
@@ -36,8 +41,9 @@ export default function Login() {
     try {
       await login(email, password);
       navigate('/');
-    } catch {
-      setError(t('auth.invalidCredentials'));
+    } catch (err) {
+      const status = (err as { response?: { status?: number } }).response?.status;
+      setError(t(status === 429 ? 'auth.tooManyAttempts' : status === 401 ? 'auth.invalidCredentials' : 'auth.loginUnavailable'));
     } finally {
       setLoading(false);
     }

@@ -2,10 +2,11 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAuthStore } from '../stores/auth';
 import api from '../services/api';
+import { PERMISSION_GROUPS } from '../lib/permissions';
 import type { ApiKey, Connector, Pipeline } from '../types';
 import { errorMessage } from '../lib/errorMessage';
 
-/** Ingest credentials: create (shown once), inspect grants and last use, revoke. */
+/** API keys for senders and for scripts: create (shown once), inspect grants and last use, revoke. */
 export default function ApiKeys() {
   const { t } = useTranslation();
   const { user, selectedTenantId, tenantContexts } = useAuthStore();
@@ -77,7 +78,7 @@ export default function ApiKeys() {
         <ul className="space-y-3">
           {keys.map((key) => {
             const s = status(key);
-            const grants = [...key.pipelineIds, ...key.connectorIds].map((id) => names.get(id) ?? id);
+            const grants = key.kind === 'MANAGEMENT' ? key.scopes : [...key.pipelineIds, ...key.connectorIds].map((id) => names.get(id) ?? id);
             return (
               <li key={key.id} className="card p-4!">
                 <div className="flex flex-wrap items-start justify-between gap-2">
@@ -85,6 +86,7 @@ export default function ApiKeys() {
                     <div className="flex items-center gap-2">
                       <span className="font-semibold">{key.name}</span>
                       <span className={`px-2 py-0.5 text-xs rounded-sm ${s.cls}`}>{s.label}</span>
+                      <span className="text-xs text-slate-500">{t(key.kind === 'MANAGEMENT' ? 'apiKeys.kindManagement' : 'apiKeys.kindIngest')}</span>
                     </div>
                     <div className="mt-1 text-sm text-slate-600 break-words">
                       <span className="text-slate-400">{t('apiKeys.grants')}:</span> {grants.join(', ')}
@@ -110,6 +112,7 @@ export default function ApiKeys() {
           tenantId={tenantId}
           pipelines={pipelines}
           connectors={connectors}
+          held={user?.superadmin || user?.abilities?.includes('*') ? null : user?.abilities ?? []}
           onClose={() => setCreating(false)}
           onCreated={async (key) => { setCreating(false); setCreated(key); await load(); }}
         />
@@ -119,14 +122,17 @@ export default function ApiKeys() {
   );
 }
 
-function CreateKey({ tenantId, pipelines, connectors, onClose, onCreated }: {
+function CreateKey({ tenantId, pipelines, connectors, held, onClose, onCreated }: {
   tenantId: string;
   pipelines: Pipeline[];
   connectors: Connector[];
+  /** The creator's permissions, which limit those of a key; null: all of them. */
+  held: string[] | null;
   onClose: () => void;
   onCreated: (key: ApiKey) => void;
 }) {
   const { t } = useTranslation();
+  const [kind, setKind] = useState<ApiKey['kind']>('INGEST');
   const [name, setName] = useState('');
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [expires, setExpires] = useState('');
@@ -141,13 +147,16 @@ function CreateKey({ tenantId, pipelines, connectors, onClose, onCreated }: {
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (selected.size === 0) { setError(t('apiKeys.selectOne')); return; }
+    if (selected.size === 0) { setError(t(kind === 'MANAGEMENT' ? 'apiKeys.selectScope' : 'apiKeys.selectOne')); return; }
     setSaving(true);
     try {
       const key = await api.createApiKey(tenantId, {
         name: name.trim(),
-        pipelineIds: pipelines.filter((p) => selected.has(p.id)).map((p) => p.id),
-        connectorIds: connectors.filter((c) => selected.has(c.id)).map((c) => c.id),
+        kind,
+        ...(kind === 'MANAGEMENT' ? { scopes: [...selected] } : {
+          pipelineIds: pipelines.filter((p) => selected.has(p.id)).map((p) => p.id),
+          connectorIds: connectors.filter((c) => selected.has(c.id)).map((c) => c.id),
+        }),
         expiresAt: expires ? new Date(`${expires}T23:59:59`).toISOString() : undefined,
       });
       onCreated(key);
@@ -174,13 +183,30 @@ function CreateKey({ tenantId, pipelines, connectors, onClose, onCreated }: {
       <form onSubmit={submit} className="bg-white rounded-lg p-6 max-w-lg w-full max-h-[90vh] overflow-y-auto space-y-4">
         <h2 className="text-xl font-bold">{t('apiKeys.create')}</h2>
         {error && <div className="bg-red-50 border border-red-200 text-red-700 px-3 py-2 rounded-sm text-sm">{error}</div>}
+        <fieldset className="text-sm space-y-1">
+          <legend className="mb-1">{t('apiKeys.kind')}</legend>
+          {(['INGEST', 'MANAGEMENT'] as const).map((value) => (
+            <label key={value} className="flex items-start gap-2">
+              <input type="radio" name="kind" className="mt-1" checked={kind === value} onChange={() => { setKind(value); setSelected(new Set()); setError(''); }} />
+              <span>
+                <span className="font-medium">{t(value === 'MANAGEMENT' ? 'apiKeys.kindManagement' : 'apiKeys.kindIngest')}</span>
+                <span className="block text-slate-500">{t(value === 'MANAGEMENT' ? 'apiKeys.kindManagementHelp' : 'apiKeys.kindIngestHelp')}</span>
+              </span>
+            </label>
+          ))}
+        </fieldset>
         <label className="block text-sm">{t('apiKeys.name')}
           <input className="input mt-1" required value={name} onChange={(e) => setName(e.target.value)} placeholder={t('apiKeys.namePlaceholder')} />
         </label>
-        {pipelines.length > 0 && (
+        {kind === 'MANAGEMENT' && (
+          <div className="text-sm"><span className="block mb-1">{t('apiKeys.scopes')}</span>{checklist(
+            PERMISSION_GROUPS.flatMap((g) => g.abilities).filter((a) => !held || held.includes(a)).map((a) => ({ id: a, name: a })),
+          )}</div>
+        )}
+        {kind === 'INGEST' && pipelines.length > 0 && (
           <div className="text-sm"><span className="block mb-1">{t('apiKeys.pipelines')}</span>{checklist(pipelines)}</div>
         )}
-        {connectors.length > 0 && (
+        {kind === 'INGEST' && connectors.length > 0 && (
           <div className="text-sm"><span className="block mb-1">{t('apiKeys.connectors')}</span>{checklist(connectors.map((c) => ({ id: c.id, name: c.name })))}</div>
         )}
         <label className="block text-sm">{t('apiKeys.expires')}
@@ -199,7 +225,9 @@ function ShowKey({ apiKey, pipelines, onClose }: { apiKey: ApiKey; pipelines: Pi
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
   const pipelineId = apiKey.pipelineIds[0] ?? pipelines[0]?.id ?? '<pipeline-id>';
-  const example = apiKey.connectorIds.length > 0 && apiKey.pipelineIds.length === 0
+  const example = apiKey.kind === 'MANAGEMENT'
+    ? `curl "${window.location.origin}/api/internal/v1/pipelines?tenantId=<tenant-id>" \\\n  -H "X-API-Key: ${apiKey.key}"`
+    : apiKey.connectorIds.length > 0 && apiKey.pipelineIds.length === 0
     ? `curl -X POST ${window.location.origin}/api/ingest/v1/ingest/connector/${apiKey.connectorIds[0]} \\\n  -H "X-API-Key: ${apiKey.key}" -H "Content-Type: application/json" \\\n  -d '{"device": "d-1", "value": 21.5}'`
     : `curl -X POST ${window.location.origin}/api/ingest/v1/ingest/${pipelineId} \\\n  -H "X-API-Key: ${apiKey.key}" -H "Content-Type: application/json" \\\n  -H "Idempotency-Key: d-1|2026-01-01T00:00:00Z" \\\n  -d '{"device": "d-1", "time": "2026-01-01T00:00:00Z", "value": 21.5}'`;
 
@@ -216,7 +244,7 @@ function ShowKey({ apiKey, pipelines, onClose }: { apiKey: ApiKey; pipelines: Pi
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
       <div className="bg-white rounded-lg p-6 max-w-2xl w-full max-h-[90vh] overflow-y-auto space-y-4">
         <h2 className="text-xl font-bold">{t('apiKeys.createdTitle')}</h2>
-        <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-sm px-3 py-2">{t('apiKeys.createdHint')}</p>
+        <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-sm px-3 py-2">{t(apiKey.kind === 'MANAGEMENT' ? 'apiKeys.createdHintManagement' : 'apiKeys.createdHint')}</p>
         <div className="flex gap-2">
           <code className="flex-1 min-w-0 break-all rounded-sm bg-slate-100 px-3 py-2 text-sm font-mono" data-testid="api-key-value">{apiKey.key}</code>
           <button type="button" className="btn-secondary text-sm" onClick={copy}>{copied ? t('apiKeys.copied') : t('apiKeys.copy')}</button>
