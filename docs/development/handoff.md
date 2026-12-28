@@ -2170,3 +2170,14 @@ module execution, Grafana. Corrected, with tests:
   Grafana data source could not be updated (path removed in Grafana 13); the audit log recorded failed actions as `SUCCESS` and
   the gateway's address as the client's; after `up -d` replaced a backend container the gateway kept its old address.
 - Audit records written before keep their wrong outcome: they are part of the hash chain.
+
+### Deleting tenants and accounts (DAT-09)
+
+- **Until now neither worked.** On PostgreSQL the audit trail referenced tenants and users, so nothing that had ever been
+  audited could be deleted. Removing a user from a tenant answered `204` and kept the membership (Hibernate restored it from the
+  loaded list), so the user kept access. V14 drops the references; `TenantRemovalServiceTest` covers both on PostgreSQL.
+  **Check the users of existing installations once: somebody removed earlier may still have access.**
+- `TenantRemovalService`: platform data by cascade, pipeline data (schema and role) ten minutes later by a job of the control API.
+  The list of schemas to drop is in `system_state`; nothing is derived from schemas without a tenant, because another
+  installation might share the database.
+- A tenant with sub-tenants cannot be deleted. Before, they became root tenants.

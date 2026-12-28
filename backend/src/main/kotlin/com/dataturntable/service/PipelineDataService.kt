@@ -385,6 +385,12 @@ class PipelineDataService(
      */
     private fun quoteIdentifier(value: String): String = "\"$value\""
 
+    /** Deletes everything pipelines and the data API stored for a tenant. */
+    fun removeTenant(tenantId: UUID) = connection().use { connection ->
+        if (isH2(connection)) connection.createStatement().use { it.execute("DROP SCHEMA IF EXISTS \"${tenantDatabaseRoleService.roleName(tenantId)}\" CASCADE") }
+        else tenantDatabaseRoleService.drop(connection, tenantId)
+    }
+
     private fun isH2(connection: Connection): Boolean =
         runCatching { connection.metaData.databaseProductName.contains("H2", ignoreCase = true) }.getOrDefault(false)
 

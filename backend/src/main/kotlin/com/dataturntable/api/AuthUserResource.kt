@@ -380,6 +380,8 @@ class AuthUserResource {
         val removedTenantName = membershipToRemove.tenant?.name
         val removedUserId = membershipToRemove.authUser?.id
         val removedUserEmail = membershipToRemove.authUser?.email
+        // Out of the loaded list as well, whose cascade would otherwise keep it.
+        user.memberships.remove(membershipToRemove)
         membershipToRemove.delete()
         if (removedMembershipId != null) {
             grafanaSyncService.queueMembershipDeletion(

@@ -89,6 +89,20 @@ class TenantDatabaseRoleService {
         }
     }
 
+    /** Deletes the schema of a tenant with everything in it, and its role. */
+    fun drop(connection: Connection, tenantId: UUID) {
+        val role = roleName(tenantId)
+        connection.createStatement().use { stmt ->
+            stmt.execute("DROP SCHEMA IF EXISTS \"$role\" CASCADE")
+            val exists = stmt.executeQuery("SELECT 1 FROM pg_roles WHERE rolname = '$role'").use { it.next() }
+            if (exists) {
+                stmt.execute("DROP OWNED BY \"$role\"")
+                stmt.execute("DROP ROLE \"$role\"")
+            }
+        }
+        provisioned -= tenantId
+    }
+
     /**
      * Runs [block] under [tenantId]'s own role so the database itself refuses cross-tenant access
      * regardless of what schema name the caller's SQL names. A no-op — runs [block] directly on

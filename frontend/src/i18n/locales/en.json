@@ -1459,7 +1459,11 @@
     "createTenant": "Create Tenant",
     "tenantName2": "Tenant Name",
     "noParentRootTenant": "— no parent (root tenant) —",
-    "quotaReadOnly": "Only system administrators can change these limits."
+    "quotaReadOnly": "Only system administrators can change these limits.",
+    "deleteTitle": "Delete {{name}}",
+    "deleteWarning": "Pipelines, connectors, API keys, run history and all stored data of this tenant are deleted, and the accounts that belong to no other tenant. This cannot be undone.",
+    "deleteType": "Type {{name}} to confirm",
+    "deleteChildrenFirst": "Delete the sub-tenants first."
   },
   "errors": {
     "generic": "An error occurred",

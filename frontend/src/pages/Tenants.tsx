@@ -26,7 +26,8 @@ export default function Tenants() {
   const [newTenantParentId, setNewTenantParentId] = useState('');
   const [creating, setCreating] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [tenantToDelete, setTenantToDelete] = useState<TenantWithChildren | null>(null);
+  const [typedName, setTypedName] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
   const quotaFields = ['maxUsers', 'maxPipelines', 'ingestRecordsPerMinute', 'maxConcurrentExecutions', 'retentionPipelineRunsDays', 'retentionAlertHistoryDays'] as const;
@@ -187,11 +188,11 @@ export default function Tenants() {
     try {
       await api.deleteTenant(tenantId);
       await fetchTenants(searchQuery.trim() || undefined);
-      setConfirmDeleteId(null);
+      setTenantToDelete(null);
       showToast(t('tenants.tenantDeleted'), 'success');
     } catch (err) {
-      console.error('Error deleting tenant:', err);
-      showToast(t('tenants.failedDeleteTenant'), 'error');
+      const conflict = (err as { response?: { status?: number } })?.response?.status === 409;
+      showToast(t(conflict ? 'tenants.deleteChildrenFirst' : 'tenants.failedDeleteTenant'), 'error');
     } finally {
       setDeletingId(null);
     }
@@ -278,31 +279,9 @@ export default function Tenants() {
                 {t('tenants.add')}
               </button>
               <button onClick={() => handleEditTenant(tenant)} className="btn-secondary text-sm">{t('common.edit')}</button>
-              {confirmDeleteId === tenant.id ? (
-                <div className="flex items-center space-x-2">
-                  <span className="text-xs text-gray-500">{t('tenants.delete')}</span>
-                  <button
-                    onClick={() => handleDeleteTenant(tenant.id)}
-                    disabled={deletingId === tenant.id}
-                    className="text-red-600 hover:text-red-700 text-sm"
-                  >
-                    {deletingId === tenant.id ? t('tenants.deleting') : t('common.yes')}
-                  </button>
-                  <button
-                    onClick={() => setConfirmDeleteId(null)}
-                    className="text-gray-500 hover:text-gray-700 text-sm"
-                  >
-                    No
-                  </button>
-                </div>
-              ) : (
-                <button
-                  onClick={() => setConfirmDeleteId(tenant.id)}
-                  className="text-red-600 hover:text-red-700 text-sm"
-                >
-                  {t('common.delete')}
-                </button>
-              )}
+              <button onClick={() => { setTypedName(''); setTenantToDelete(tenant); }} className="text-red-600 hover:text-red-700 text-sm">
+                {t('common.delete')}
+              </button>
             </div>
           </div>
         </div>
@@ -512,6 +491,27 @@ export default function Tenants() {
             </form>
             </ComponentTabs>
           </div>
+        </div>
+      )}
+
+      {tenantToDelete && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+          <form role="dialog" aria-modal="true" aria-labelledby="delete-tenant-title" className="bg-white rounded-lg p-6 max-w-md w-full space-y-3"
+            onSubmit={(e) => { e.preventDefault(); void handleDeleteTenant(tenantToDelete.id); }}>
+            <h2 id="delete-tenant-title" className="text-xl font-bold">{t('tenants.deleteTitle', { name: tenantToDelete.name })}</h2>
+            <p>{t('tenants.deleteWarning')}</p>
+            <label className="block text-sm">
+              {t('tenants.deleteType', { name: tenantToDelete.name })}
+              <input className="input w-full" value={typedName} onChange={(e) => setTypedName(e.target.value)} autoComplete="off" autoFocus />
+            </label>
+            <div className="flex justify-end space-x-2">
+              <button type="button" onClick={() => setTenantToDelete(null)} className="btn-secondary">{t('common.cancel')}</button>
+              <button type="submit" disabled={typedName.trim() !== tenantToDelete.name.trim() || deletingId === tenantToDelete.id}
+                className="px-4 py-2 rounded-md bg-red-600 text-white disabled:opacity-50">
+                {deletingId === tenantToDelete.id ? t('tenants.deleting') : t('common.delete')}
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>

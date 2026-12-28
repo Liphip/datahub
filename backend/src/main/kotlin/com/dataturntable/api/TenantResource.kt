@@ -67,6 +67,9 @@ class TenantResource {
     @Inject
     lateinit var grafanaSyncService: GrafanaSyncService
 
+    @Inject
+    lateinit var tenantRemoval: com.dataturntable.service.TenantRemovalService
+
     /**
      * Retrieves or enumerates the requested state.
      */
@@ -917,15 +920,20 @@ class TenantResource {
                     return Response.status(400).entity(mapOf("error" to "Cannot delete the last root tenant")).build()
                 }
             }
-            tenant.id?.let { grafanaSyncService.queueTenantDeletion(it, tenant.name) }
-            em.remove(tenant)
+            // They would become root tenants.
+            val children = em.createQuery("SELECT COUNT(t) FROM Tenant t WHERE t.parent.id = :id", java.lang.Long::class.java).setParameter("id", tenantId).singleResult
+            if (children.toLong() > 0) {
+                return Response.status(409).entity(mapOf("error" to "Delete the sub-tenants first")).build()
+            }
+            val name = tenant.name
+            val accounts = tenantRemoval.remove(tenant)
             audit.record(
                 actorId = user.id,
                 tenantId = tenantId,
                 action = "identity.tenant.deleted",
                 resourceType = "tenant",
                 resourceId = tenantId.toString(),
-                metadata = mapOf("outcome" to "succeeded")
+                metadata = mapOf("outcome" to "succeeded", "name" to name, "accountsDeleted" to accounts)
             )
             Response.noContent().build()
         } else {

@@ -80,3 +80,10 @@ database structure; an older backup is restored with its release and upgraded fr
 | Docker Compose | Backup, restore while running, and the shell script on 2026-12-28, with TimescaleDB. `BackupRestoreTest` repeats it on PostgreSQL in CI, including lost tenant roles and a damaged file. Only with small databases |
 | Kubernetes, single node (`docker/k8s`) | Prepared for S3 storage (keys `backup-s3-*` of the secret `dataturntable-secrets`), **never run on a cluster** |
 | Kubernetes, HA (`docker/k8s-ha`) | The database accounts there may not create databases, so the restore does not work. Use the backups of CloudNativePG; not set up |
+
+## Deleted tenants
+
+Deleting a tenant removes its configuration, run history and the accounts that belong to no other tenant at once, and its
+pipeline data about ten minutes later. It is still in older backups: delete manual backups made before, and keep scheduled ones
+for 30 days at most when a deletion must be complete by then. The audit trail keeps the names of users and actions until its
+retention ends (`DATATURNTABLE_RETENTION_AUDIT_EVENTS_DAYS`).

@@ -263,6 +263,7 @@ class MembershipResource {
         val membershipTenantName = membership.tenant?.name
         val membershipUserId = membership.authUser?.id
         val membershipUserEmail = membership.authUser?.email
+        membership.authUser?.memberships?.remove(membership)
         membership.delete()
         membership.authUser?.let { it.authorizationVersion++ }
         if (membershipId != null) {

@@ -2,11 +2,10 @@
 
 ## Was gesichert wird
 
-Alle dauerhaften Daten liegen in zwei PostgreSQL-Datenbanken: der Metadaten-Datenbank (Mandanten,
-Benutzer, Pipelines, Konnektoren, Secrets, Metadatenobjekte, Audit-Events) und der
-Pipeline-Daten-Datenbank (Messwerte und weitere von Pipelines geschriebene Tabellen). Mehr braucht
-kein eigenes Backup: Es gibt keinen Dateispeicher (STR-08), und Kafka-/Grafana-Zustand laesst sich
-neu aufbauen.
+Ein Backup enthaelt die Plattform-Datenbank (Mandanten, Benutzer, Pipelines, Konnektoren, Secrets, Metadatenobjekte,
+Audit-Events), die Pipeline-Daten (Messwerte und weitere von Pipelines geschriebene Tabellen) und die Dashboards,
+die Benutzer angelegt haben. Nicht enthalten sind der Schluessel und die Passwoerter der Installation: Bewahren Sie
+`docker/.env` und `secrets/keys/` getrennt auf.
 
 Systemadministratoren erstellen, planen und spielen Sicherungen unter **System** ein. Einrichtung des Ziels,
 Wiederherstellung auf einem neuen Server und Aktualisierung: siehe die Seite *Backup and Restore* im Entwicklerbereich.

@@ -1459,7 +1459,11 @@
     "createTenant": "Mandant erstellen",
     "tenantName2": "Mandantenname",
     "noParentRootTenant": "— kein übergeordneter Mandant (Wurzel) —",
-    "quotaReadOnly": "Nur Systemadministratoren können diese Grenzen ändern."
+    "quotaReadOnly": "Nur Systemadministratoren können diese Grenzen ändern.",
+    "deleteTitle": "{{name}} löschen",
+    "deleteWarning": "Pipelines, Konnektoren, API-Schlüssel, Laufhistorie und alle gespeicherten Daten dieses Mandanten werden gelöscht, ebenso die Konten, die zu keinem anderen Mandanten gehören. Das lässt sich nicht rückgängig machen.",
+    "deleteType": "Zur Bestätigung {{name}} eingeben",
+    "deleteChildrenFirst": "Löschen Sie zuerst die untergeordneten Mandanten."
   },
   "errors": {
     "generic": "Ein Fehler ist aufgetreten",

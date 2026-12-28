@@ -907,7 +907,7 @@ Change against version 1.1: **=** unchanged, **~** wording changed (idea kept), 
 | DAT-07 | ~ | Follows PIP-14. | Done |
 | DAT-10 | + | Model-artifact exception to STR-08 (owner request 2026-09-28). | Done |
 | DAT-08 | = | | Open |
-| DAT-09 | + | Tenant offboarding and GDPR erasure. | Open |
+| DAT-09 | + | Tenant offboarding and GDPR erasure. | Partial (deleting a tenant removes its configuration, runs and accounts at once and its pipeline data ten minutes later, audited. The audit trail stays until its retention ends; backups hold the data until they are removed; no deletion of single people from stored readings) |
 | INT-01 | ~ | SimpleJSON endpoint replaced by a permission-checked Grafana data source. | Done (`GrafanaDataResource`, plugin `dataturntable-datasource`: tables, calculations per interval, series per label, filters, variables; permissions are checked for every query) |
 | INT-02 | = | | Open |
 | INT-03 | = | | Partial (MQTT v3.1.1 client only) |
