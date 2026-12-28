@@ -1,0 +1,7 @@
+{{- if .Values.ingress.enabled }}
+Open https://{{ .Values.domain }}/setup once all pods are ready:
+  kubectl -n {{ .Release.Namespace }} get pods
+
+The setup code for the first administrator:
+  kubectl -n {{ .Release.Namespace }} get secret dataturntable-secrets -o jsonpath='{.data.setup-code}' | base64 -d
+{{- end }}

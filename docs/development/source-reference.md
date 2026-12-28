@@ -157,7 +157,7 @@ reference; add a new route there in the same change as its handler.
 | `execution/ExecutionService.kt`, `ExecutionContracts.kt`, `ExecutionStateMachine.kt` | Execution requests, limits and results, the state machine (PIP-18), and dispatch to the selected backend. |
 | `execution/ExecutionBackendConfig.kt`, `ExecutionCapacityService.kt` | Backend selection per deployment and capacity reservation across replicas. |
 | `execution/DockerExecutionBackend.kt` | Docker backend (single node). |
-| `execution/KubernetesJobExecutionBackend.kt`, `KubernetesExecutionReconciler.kt` | Kubernetes Job backend (no Docker socket) and reconciliation after submitter loss. |
+| `engine/KubernetesModulePods.kt`, `KubernetesPodProcess.kt`, `execution/KubernetesExecutionBackend.kt` | Modules as pods, attached over the Kubernetes API (no Docker socket). |
 
 ## Security and configuration
 

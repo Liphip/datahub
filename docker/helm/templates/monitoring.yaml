@@ -1,0 +1,272 @@
+{{- $ns := .Release.Namespace }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prometheus
+  labels:
+    {{- include "dt.labels" . | nindent 4 }}
+data:
+  prometheus.yml: |
+    global:
+      scrape_interval: 15s
+      evaluation_interval: 15s
+    scrape_configs:
+      # Every pod with the annotation prometheus.io/scrape. The jobs have the names the dashboards ask for.
+      - job_name: pods
+        kubernetes_sd_configs:
+          - role: pod
+            namespaces: {names: [{{ $ns }}]}
+        relabel_configs:
+          - {source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_scrape], action: keep, regex: "true"}
+          - {source_labels: [__meta_kubernetes_pod_phase], action: keep, regex: Running}
+          - {source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_path], target_label: __metrics_path__, regex: (.+)}
+          - source_labels: [__meta_kubernetes_pod_ip, __meta_kubernetes_pod_annotation_prometheus_io_port]
+            separator: ":"
+            target_label: __address__
+          - {source_labels: [__meta_kubernetes_pod_label_component], target_label: job, replacement: dataturntable-$1}
+          - {source_labels: [__meta_kubernetes_pod_label_component], target_label: job, regex: nginx, replacement: dataturntable-gateway-nginx}
+          - {source_labels: [__meta_kubernetes_pod_label_component], target_label: job, regex: frontend, replacement: dataturntable-frontend-nginx}
+          - {source_labels: [__meta_kubernetes_pod_label_component], target_label: job, regex: (.+)-exporter, replacement: dataturntable-$1}
+          - {source_labels: [__meta_kubernetes_pod_label_component], target_label: job, regex: postgres-exporter, replacement: dataturntable-postgresql}
+          - {source_labels: [__meta_kubernetes_pod_name], target_label: pod}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: prometheus
+  labels:
+    {{- include "dt.labels" . | nindent 4 }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: prometheus
+  labels:
+    {{- include "dt.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: prometheus
+  labels:
+    {{- include "dt.labels" . | nindent 4 }}
+subjects:
+  - kind: ServiceAccount
+    name: prometheus
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: prometheus
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: loki
+  labels:
+    {{- include "dt.labels" . | nindent 4 }}
+data:
+  loki.yml: |
+    {{- .Files.Get "files/loki.yml" | nindent 4 }}
+---
+{{- $root := . }}
+{{- range $store := list
+  (dict "name" "prometheus" "image" "prom/prometheus:v3.14.0" "port" 9090 "user" 65534 "size" .Values.storage.metrics "config" "/etc/prometheus" "data" "/prometheus" "ready" "/-/ready"
+    "args" (list "--config.file=/etc/prometheus/prometheus.yml" "--storage.tsdb.path=/prometheus" (print "--storage.tsdb.retention.time=" .Values.monitoring.retention)))
+  (dict "name" "loki" "image" "grafana/loki:3.7.8" "port" 3100 "user" 10001 "size" .Values.storage.logs "config" "/etc/loki" "data" "/loki" "ready" "/ready"
+    "args" (list "-config.file=/etc/loki/loki.yml")) }}
+{{ include "dt.volume" (list $store.name $store.size $store.name $root) }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $store.name }}
+  labels:
+    {{- include "dt.labels" $root | nindent 4 }}
+    component: {{ $store.name }}
+spec:
+  strategy: {type: Recreate}
+  selector:
+    matchLabels:
+      app: dataturntable
+      component: {{ $store.name }}
+  template:
+    metadata:
+      labels:
+        app: dataturntable
+        component: {{ $store.name }}
+      annotations:
+        checksum/config: {{ print ($root.Files.Get "files/loki.yml") $root.Chart.Version | sha256sum }}
+    spec:
+      {{- include "dt.pod" $root | nindent 6 }}
+      {{- if eq $store.name "prometheus" }}
+      serviceAccountName: prometheus
+      {{- else }}
+      automountServiceAccountToken: false
+      {{- end }}
+      securityContext: {runAsNonRoot: true, runAsUser: {{ $store.user }}, runAsGroup: {{ $store.user }}, fsGroup: {{ $store.user }}, fsGroupChangePolicy: OnRootMismatch}
+      containers:
+        - name: {{ $store.name }}
+          image: {{ $store.image }}
+          args: {{ toJson $store.args }}
+          securityContext:
+            {{- include "dt.unprivileged" $root | nindent 12 }}
+          ports:
+            - {name: http, containerPort: {{ $store.port }}}
+          volumeMounts:
+            - {name: config, mountPath: {{ $store.config }}}
+            - {name: data, mountPath: {{ $store.data }}}
+          resources: {requests: {cpu: 50m, memory: 256Mi}, limits: {memory: 1Gi}}
+          readinessProbe:
+            httpGet: {path: {{ $store.ready }}, port: http}
+      volumes:
+        - name: config
+          configMap: {name: {{ $store.name }}}
+        - name: data
+          persistentVolumeClaim: {claimName: {{ $store.name }}}
+---
+{{ include "dt.service" (list $store.name $store.port "http" $root) }}
+---
+{{- end }}
+{{- $exporters := list
+  (dict "name" "kafka-exporter" "image" "danielqsj/kafka-exporter:v1.10.0" "port" 9308 "args" (list "--kafka.server=kafka:9092"))
+  (dict "name" "postgres-exporter" "image" "quay.io/prometheuscommunity/postgres-exporter:v0.20.1" "port" 9187 "args" list) }}
+{{- range $exporter := $exporters }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $exporter.name }}
+  labels:
+    {{- include "dt.labels" $root | nindent 4 }}
+    component: {{ $exporter.name }}
+spec:
+  selector:
+    matchLabels:
+      app: dataturntable
+      component: {{ $exporter.name }}
+  template:
+    metadata:
+      labels:
+        app: dataturntable
+        component: {{ $exporter.name }}
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "{{ $exporter.port }}"
+    spec:
+      {{- include "dt.pod" $root | nindent 6 }}
+      automountServiceAccountToken: false
+      securityContext: {runAsNonRoot: true, runAsUser: 65534}
+      containers:
+        - name: exporter
+          image: {{ $exporter.image }}
+          args: {{ toJson $exporter.args }}
+          securityContext:
+            {{- include "dt.unprivileged" $root | nindent 12 }}
+            readOnlyRootFilesystem: true
+          {{- if eq $exporter.name "postgres-exporter" }}
+          env:
+            - {name: DATA_SOURCE_URI, value: "postgresql:5432/dataturntable?sslmode=disable"}
+            {{- include "dt.secretEnv" (list "DATA_SOURCE_USER" "app-db-credentials" "username") | nindent 12 }}
+            {{- include "dt.secretEnv" (list "DATA_SOURCE_PASS" "app-db-credentials" "password") | nindent 12 }}
+          {{- end }}
+          resources: {requests: {cpu: 10m, memory: 64Mi}, limits: {memory: 256Mi}}
+---
+{{- end }}
+{{- include "dt.rights" (list "alloy" . (list
+  (dict "apiGroups" (list "") "resources" (list "pods") "verbs" (list "get" "list" "watch"))
+  (dict "apiGroups" (list "") "resources" (list "pods/log") "verbs" (list "get")))) }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: alloy
+  labels:
+    {{- include "dt.labels" . | nindent 4 }}
+data:
+  logs.alloy: |
+    {{- .Files.Get "files/alloy/logs.alloy" | nindent 4 }}
+  kubernetes.alloy: |
+    {{- .Files.Get "files/alloy/kubernetes.alloy" | replace "@NAMESPACE@" $ns | nindent 4 }}
+---
+# Collects the logs of all pods except modules. After a restart it reads them again; Loki ignores repeated lines.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: alloy
+  labels:
+    {{- include "dt.labels" . | nindent 4 }}
+    component: alloy
+spec:
+  strategy: {type: Recreate}
+  selector:
+    matchLabels:
+      app: dataturntable
+      component: alloy
+  template:
+    metadata:
+      labels:
+        app: dataturntable
+        component: alloy
+      annotations:
+        checksum/config: {{ (.Files.Glob "files/alloy/*").AsConfig | sha256sum }}
+    spec:
+      {{- include "dt.pod" . | nindent 6 }}
+      serviceAccountName: alloy
+      securityContext: {runAsNonRoot: true, runAsUser: 473, runAsGroup: 473, fsGroup: 473}
+      containers:
+        - name: alloy
+          image: grafana/alloy:v1.19.2
+          args: [run, /etc/alloy, --storage.path=/var/lib/alloy/data]
+          securityContext:
+            {{- include "dt.unprivileged" . | nindent 12 }}
+          volumeMounts:
+            - {name: config, mountPath: /etc/alloy}
+            - {name: data, mountPath: /var/lib/alloy/data}
+          resources: {requests: {cpu: 25m, memory: 128Mi}, limits: {memory: 512Mi}}
+      volumes:
+        - name: config
+          configMap: {name: alloy}
+        - name: data
+          emptyDir: {}
+{{- if .Values.monitoring.nodeMetrics }}
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: node-exporter
+  labels:
+    {{- include "dt.labels" . | nindent 4 }}
+    component: node-exporter
+spec:
+  selector:
+    matchLabels:
+      app: dataturntable
+      component: node-exporter
+  template:
+    metadata:
+      labels:
+        app: dataturntable
+        component: node-exporter
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9100"
+    spec:
+      {{- include "dt.pod" . | nindent 6 }}
+      automountServiceAccountToken: false
+      securityContext: {runAsNonRoot: true, runAsUser: 65534}
+      containers:
+        - name: node-exporter
+          image: prom/node-exporter:v1.12.1
+          args: [--path.rootfs=/host]
+          securityContext:
+            {{- include "dt.unprivileged" . | nindent 12 }}
+          volumeMounts:
+            - {name: root, mountPath: /host, readOnly: true, mountPropagation: HostToContainer}
+          resources: {requests: {cpu: 10m, memory: 32Mi}, limits: {memory: 128Mi}}
+      volumes:
+        - name: root
+          hostPath: {path: /}
+{{- end }}

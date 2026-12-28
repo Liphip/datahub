@@ -1,0 +1,136 @@
+{{- if .Values.highAvailability.enabled }}
+{{- $root := . }}
+{{- /* The operators run the infrastructure; the platform finds it under the names of the single instances. */}}
+{{- range $db := list
+  (dict "name" "app-db" "alias" "postgresql" "database" "dataturntable" "secret" "app-db-credentials" "size" .Values.storage.database "instances" 3 "durability" "required")
+  (dict "name" "pipeline-db" "alias" "pipeline-postgresql" "database" "pipeline_data" "secret" "pipeline-db-credentials" "size" .Values.storage.pipelineData "instances" 3 "durability" "required")
+  (dict "name" "monitoring-db" "alias" "monitoring-postgresql" "database" "monitoring" "secret" "monitoring-db-credentials" "size" .Values.storage.grafana "instances" 2 "durability" "preferred")
+  (dict "name" "dashboard-db" "alias" "dashboard-postgresql" "database" "dashboard" "secret" "dashboard-db-credentials" "size" .Values.storage.grafana "instances" 2 "durability" "preferred") }}
+# CloudNativePG. The image has no TimescaleDB, which the platform does not need so far.
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: {{ $db.name }}
+  labels:
+    {{- include "dt.labels" $root | nindent 4 }}
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  instances: {{ $db.instances }}
+  # `required`: a commit returns once a standby has it, so a failover loses nothing. `preferred` (two
+  # instances): the same while the standby is up, but writing goes on without it.
+  postgresql:
+    synchronous: {method: any, number: 1, dataDurability: {{ $db.durability }}}
+  bootstrap:
+    initdb:
+      database: {{ $db.database }}
+      owner: {{ $db.database }}
+      secret: {name: {{ $db.secret }}}
+  storage:
+    size: {{ $db.size }}
+    {{- with $root.Values.storageClass }}
+    storageClass: {{ . }}
+    {{- end }}
+---
+{{ include "dt.alias" (list $db.alias (print $db.name "-rw") $root) }}
+---
+{{- end }}
+# Strimzi.
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaNodePool
+metadata:
+  name: dual-role
+  labels:
+    {{- include "dt.labels" . | nindent 4 }}
+    strimzi.io/cluster: kafka
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  replicas: 3
+  roles: [controller, broker]
+  storage:
+    type: jbod
+    volumes:
+      - id: 0
+        type: persistent-claim
+        size: {{ .Values.storage.kafka }}
+        kraftMetadata: shared
+        {{- with .Values.storageClass }}
+        class: {{ . }}
+        {{- end }}
+---
+apiVersion: kafka.strimzi.io/v1
+kind: Kafka
+metadata:
+  name: kafka
+  labels:
+    {{- include "dt.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  kafka:
+    version: 4.3.1
+    metadataVersion: 4.3-IV0
+    listeners:
+      - {name: plain, port: 9092, type: internal, tls: false}
+    config:
+      offsets.topic.replication.factor: 3
+      transaction.state.log.replication.factor: 3
+      transaction.state.log.min.isr: 2
+      default.replication.factor: 3
+      min.insync.replicas: 2
+      # Topics are declared below, so a typo cannot silently create one.
+      auto.create.topics.enable: false
+  entityOperator:
+    topicOperator: {}
+    userOperator: {}
+---
+{{- /* The partitions limit how many consumers work in parallel (executors x PIPELINE_CONSUMER_CONCURRENCY). They can be added later, never removed. */}}
+{{- range $topic := list
+  (dict "name" "dataturntable.pipelines.input" "partitions" 48 "retention" 604800000)
+  (dict "name" "dataturntable.pipelines.input.dlq" "partitions" 6 "retention" 2592000000) }}
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  name: {{ $topic.name }}
+  labels:
+    {{- include "dt.labels" $root | nindent 4 }}
+    strimzi.io/cluster: kafka
+spec:
+  partitions: {{ $topic.partitions }}
+  replicas: 3
+  config:
+    min.insync.replicas: 2
+    retention.ms: {{ int64 $topic.retention }}
+---
+{{- end }}
+{{ include "dt.alias" (list "kafka" "kafka-kafka-bootstrap" .) }}
+---
+# RabbitMQ Cluster Operator. The platform does not manage the users of this broker: enter the account from
+# the Secret `mqtt-default-user` as credentials of the connectors.
+apiVersion: rabbitmq.com/v1beta1
+kind: RabbitmqCluster
+metadata:
+  name: mqtt
+  labels:
+    {{- include "dt.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  replicas: 3
+  rabbitmq:
+    additionalPlugins: [rabbitmq_mqtt, rabbitmq_web_mqtt]
+    additionalConfig: |
+      mqtt.allow_anonymous = false
+      web_mqtt.ws_path = /mqtt
+      # Queued messages of persistent sessions survive the loss of a node. Must be set before the first
+      # client connects: the type of a queue cannot change later.
+      mqtt.durable_queue_type = quorum
+  persistence:
+    storage: {{ .Values.storage.mqtt }}
+    {{- with .Values.storageClass }}
+    storageClassName: {{ . }}
+    {{- end }}
+---
+{{ include "dt.alias" (list "mosquitto" "mqtt" .) }}
+{{- end }}

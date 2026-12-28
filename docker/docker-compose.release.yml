@@ -26,7 +26,7 @@ services:
   nginx:
     ports: !reset []
     volumes:
-      - ./release/nginx-client-address.conf:/etc/nginx/conf.d/client-address.conf:ro
+      - ./helm/files/nginx-client-address.conf:/etc/nginx/conf.d/client-address.conf:ro
 
   postgresql:
     ports: !reset []

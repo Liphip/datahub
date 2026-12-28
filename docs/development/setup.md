@@ -52,7 +52,7 @@ redundant (NFR-R8).
 | Loki API | http://localhost:3100 |
 
 The backend containers are not published directly; everything goes through nginx
-(`docker/nginx.conf`: `/api/internal/v1/`, `/api/v1/`, `/api/ingest/v1/`, `/monitoring`,
+(`docker/helm/files/nginx.conf`: `/api/internal/v1/`, `/api/v1/`, `/api/ingest/v1/`, `/monitoring`,
 `/dashboard`, `/docs`, `/`).
 
 ### Try the product
@@ -110,7 +110,7 @@ because private destinations are refused by default.
 | Backend, one class | `mvn test -Dquarkus.http.test-port=0 -Dtest=Energy14aExampleTest` |
 | Migrations against real PostgreSQL | `DATATURNTABLE_IT_DB_URL=jdbc:postgresql://localhost:5432/<empty db> DATATURNTABLE_IT_DB_PASSWORD=… mvn test -Dquarkus.http.test-port=0 -Dtest=PostgresMigrationBehaviorTest` |
 | Frontend | `cd frontend && npx tsc --noEmit -p . && npm run lint && npm test && npm run build` |
-| Kubernetes manifests | `kubectl kustomize docker/k8s && kubectl kustomize docker/k8s-ha` |
+| Helm chart | `helm lint docker/helm --set domain=x.example && helm template docker/helm --set domain=x.example,highAvailability.enabled=true` |
 
 Pitfalls:
 - Always pass `-Dquarkus.http.test-port=0`: a running stack or dev server holds 8080/8081.
@@ -128,10 +128,8 @@ manifest rendering, the PostgreSQL migration test, image build and scans.
 - **Compose:** Prometheus, Loki, Grafana Alloy, both Grafana instances and exporters (PostgreSQL,
   Kafka, nginx, blackbox, node, cAdvisor). Monitoring Grafana ships dashboards for status, backend,
   PostgreSQL, Kafka, edge services, infrastructure, overview and logs.
-- **Kubernetes:** `docker/k8s/monitoring/*` deploys Prometheus, Loki, Alloy (DaemonSet), Grafana,
-  Node Exporter and kube-state-metrics; backend and frontend pods carry scrape annotations.
-  Ingress hosts: `monitoring.dataturntable.example.com`, `dashboard.dataturntable.example.com`,
-  `docs.dataturntable.example.com`.
+- **Kubernetes:** the same without blackbox and cAdvisor. Prometheus finds the pods by their scrape annotations, and Alloy reads
+  their logs through the Kubernetes API.
 
 ## Database migrations
 

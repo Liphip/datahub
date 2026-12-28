@@ -69,7 +69,7 @@ database structure; an older backup is restored with its release and upgraded fr
   sources and let the pipelines finish first if a backup must contain everything.
 - The monitoring Grafana. Its dashboards come with the release; changes made there by hand are lost.
 - `docker/.env` and the keys.
-- Dashboards, in backups made before 2026-12-28 and on Kubernetes (`DATATURNTABLE_BACKUP_DASHBOARDS_*` is not set there).
+- Dashboards, in backups made before 2026-12-28.
   Restoring such a backup leaves the current dashboards as they are.
 - Everything since the last backup. There is no continuous archiving (point-in-time recovery).
 
@@ -78,8 +78,8 @@ database structure; an older backup is restored with its release and upgraded fr
 | Topology | State |
 | --- | --- |
 | Docker Compose | Backup, restore while running, and the shell script on 2026-12-28, with TimescaleDB. `BackupRestoreTest` repeats it on PostgreSQL in CI, including lost tenant roles and a damaged file. Only with small databases |
-| Kubernetes, single node (`docker/k8s`) | Prepared for S3 storage (keys `backup-s3-*` of the secret `dataturntable-secrets`), **never run on a cluster** |
-| Kubernetes, HA (`docker/k8s-ha`) | The database accounts there may not create databases, so the restore does not work. Use the backups of CloudNativePG; not set up |
+| Kubernetes | Prepared for S3 storage (`DATATURNTABLE_BACKUP_S3_*` in the Secret `dataturntable-platform`), **not tried** |
+| Kubernetes, high availability | The database accounts there may not create databases, so the restore does not work. Use the backups of CloudNativePG; not set up |
 
 ## Deleted tenants
 

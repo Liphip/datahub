@@ -8,8 +8,8 @@ per target: requirements specification, Appendix A (DEP-01, DEP-02, NFR-R1 – N
 |---|---|---|
 | Docker Compose, installation (plus `docker/docker-compose.release.yml`) | Small single-node installations: HTTPS, generated passwords, no development services. See [installation](../operations/installation.md). | None, as below. |
 | Docker Compose, development (`docker/docker-compose.dev.yml`) | Development and evaluation, with known passwords. Same service split as Kubernetes. | None: one broker, one database. Ingest survives a Kafka outage through the local spool, but not the loss of the node (NFR-R8). |
-| Kubernetes (`docker/k8s`) | Runtime roles as Deployments/StatefulSet with autoscaling; PostgreSQL, Kafka and Mosquitto as single instances. | Stateless roles scale and restart; infrastructure is single-instance. |
-| Kubernetes HA (`docker/k8s-ha`) | Overlay replacing the infrastructure with CloudNativePG, Strimzi Kafka (RF 3, min ISR 2) and a RabbitMQ MQTT cluster. See [its README](../../docker/k8s-ha/README.md). | Designed for no loss on single-node failure (NFR-R2, NFR-R7). Render-validated in CI; never run on a real cluster. |
+| Kubernetes (`docker/helm`) | Runtime roles as Deployments/StatefulSet; PostgreSQL, Kafka and Mosquitto as single instances. | Stateless roles scale and restart; infrastructure is single-instance. |
+| Kubernetes with `highAvailability.enabled` | The infrastructure runs on CloudNativePG, Strimzi Kafka (RF 3, min ISR 2) and a RabbitMQ MQTT cluster. | Designed for no loss of acknowledged records when a node fails; not tried on a cluster. |
 
 ## Images
 
@@ -51,24 +51,6 @@ docker compose -f docker/docker-compose.dev.yml down -v               # reset al
 
 ## Kubernetes
 
-```bash
-kubectl apply -k docker/k8s        # single-instance infrastructure
-kubectl apply -k docker/k8s-ha     # HA overlay (install the operators first, see its README)
-```
-
-Before applying:
-- Populate `docker/k8s/storage/secrets.yaml` (database credentials) and the
-  `dataturntable-jwt-keys` Secret (keys `signing.pem`, `public.pem`, `connector-config.key`); both ship empty. Every
-  backend workload mounts the JWT keys read-only at `/keys`.
-- Set `CONNECTOR_CONFIG_KEY` and, if connectors must reach internal systems,
-  `DATATURNTABLE_CONNECTORS_ALLOWED_NETWORKS` ([configuration reference](../development/configuration-reference.md)).
-- Replace the image placeholders with digests. CI publishes them with a ready
-  `kustomize edit set image` command (NFR-M8).
-
-Layout: `backend/` (four role workloads with autoscalers, PodDisruptionBudgets, execution RBAC
-and network policy; `ingest-edge` is a StatefulSet with a persistent volume for the spool),
-`frontend/`, `docs/`, `infra/messaging.yaml` (Kafka, Mosquitto), `storage/` (PostgreSQL,
-Secrets), `monitoring/`, `ingress/` (hosts `monitoring.`, `dashboard.`, `docs.dataturntable.example.com`).
-
-Modules on Kubernetes run as pods through the Kubernetes execution backend, never through a Docker
-socket (NFR-S3); that backend has not been run against a real cluster yet.
+One Helm chart, `docker/helm`: [installation on Kubernetes](../operations/kubernetes.md). It replaced the Kustomize files on
+2026-12-28. The files both kinds of installation share (gateway, Mosquitto, Grafana, Loki, log processing) are in `docker/helm/files`,
+because Helm reads only files inside a chart; Compose mounts them from there.

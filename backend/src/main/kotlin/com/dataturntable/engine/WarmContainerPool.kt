@@ -1,6 +1,7 @@
 package com.dataturntable.engine
 
 import com.dataturntable.config.RuntimeRoleConfig
+import com.dataturntable.execution.ExecutionLimits
 import io.micrometer.core.instrument.MeterRegistry
 import io.quarkus.runtime.ShutdownEvent
 import io.quarkus.runtime.StartupEvent
@@ -92,6 +93,9 @@ class WarmContainerPool {
     @Inject
     lateinit var dependencyCache: ModuleDependencyCache
 
+    @Inject
+    lateinit var pods: KubernetesModulePods
+
     @ConfigProperty(name = "dataturntable.docker.module.base-image", defaultValue = "python:3.14.7-slim-trixie")
     lateinit var baseImage: String
 
@@ -146,6 +150,13 @@ class WarmContainerPool {
             LOG.infof("WarmContainerPool startup skipped for runtime role %s", runtimeRoleConfig.role)
             return
         }
+        if (pods.enabled) {
+            if (allowNetwork) LOG.warn("dataturntable.docker.allow-network has no effect on Kubernetes: modules never have a network there")
+            io.submit { runCatching { pods.removeLeftovers() }.onFailure { LOG.warnf("Could not look for left-over module pods: %s", it.message) }; fillAtStart() }
+        } else fillAtStart()
+    }
+
+    private fun fillAtStart() {
         if (!poolEnabled) { LOG.info("WarmContainerPool disabled"); return }
         LOG.infof("WarmContainerPool: pre-warming %d base containers", basePoolSize)
         repeat(basePoolSize) { io.submit { spawnIntoBase() } }
@@ -169,7 +180,7 @@ class WarmContainerPool {
     fun acquire(requirements: String, tenantId: UUID?): WarmContainer? {
         if (!poolEnabled) return null
         val container = takeUsed(requirements, tenantId)
-            ?: (if (requirements.isBlank()) basePool.poll() else null)?.also { it.tenantId = tenantId; ensureBasePool() }
+            ?: (if (requirements.isBlank()) basePool.poll().also { ensureBasePool() } else null)?.also { it.tenantId = tenantId }
         val outcome = if (container == null) "miss" else if (container.alive) "hit" else "dead"
         pipelineMetrics.poolAcquireCounter(outcome).increment()
         return container?.takeIf { it.alive }
@@ -244,7 +255,7 @@ class WarmContainerPool {
         ))
 
         return try {
-            val proc    = ProcessBuilder(args).start()
+            val proc    = if (pods.enabled) pods.start(name, String(Base64.getDecoder().decode(runnerB64)), podLimits(), packages) else ProcessBuilder(args).start()
             val writer  = PrintWriter(proc.outputStream, true)
             val reader  = BufferedReader(InputStreamReader(proc.inputStream))
 
@@ -270,6 +281,8 @@ class WarmContainerPool {
     }
 
     // ── Internal helpers ───────────────────────────────────────────────────────
+
+    private fun podLimits() = ExecutionLimits(cpuCores = cpuLimit.toDouble(), memoryMiB = memoryMiB(memoryLimit))
 
     /**
      * Initializes, connects, or acquires the named runtime resource.

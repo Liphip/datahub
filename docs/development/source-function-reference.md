@@ -1234,33 +1234,6 @@ The scanner recognizes declarations written on one line. When a new declaration 
 | [canTransition](../../backend/src/main/kotlin/com/dataturntable/execution/ExecutionStateMachine.kt:11) | function | Evaluates the named capability or state predicate. |
 | [isTerminal](../../backend/src/main/kotlin/com/dataturntable/execution/ExecutionStateMachine.kt:12) | function | Evaluates the named capability or state predicate. |
 
-## `backend/src/main/kotlin/com/dataturntable/execution/KubernetesExecutionReconciler.kt`
-
-| Declaration | Kind | Functionality |
-|---|---|---|
-| [KubernetesExecutionReconciler](../../backend/src/main/kotlin/com/dataturntable/execution/KubernetesExecutionReconciler.kt:20) | class | Defines the class contract used by this source unit. |
-| [onStart](../../backend/src/main/kotlin/com/dataturntable/execution/KubernetesExecutionReconciler.kt:32) | function | Initializes, connects, or acquires the named runtime resource. |
-| [onStop](../../backend/src/main/kotlin/com/dataturntable/execution/KubernetesExecutionReconciler.kt:37) | function | Implements the named behavior for this source unit. |
-| [reconcileSafely](../../backend/src/main/kotlin/com/dataturntable/execution/KubernetesExecutionReconciler.kt:39) | function | Implements the named behavior for this source unit. |
-| [reconcileActive](../../backend/src/main/kotlin/com/dataturntable/execution/KubernetesExecutionReconciler.kt:46) | function | Implements the named behavior for this source unit. |
-| [reconcile](../../backend/src/main/kotlin/com/dataturntable/execution/KubernetesExecutionReconciler.kt:59) | function | Implements the named behavior for this source unit. |
-| [reconcileObservation](../../backend/src/main/kotlin/com/dataturntable/execution/KubernetesExecutionReconciler.kt:64) | function | Implements the named behavior for this source unit. |
-| [advance](../../backend/src/main/kotlin/com/dataturntable/execution/KubernetesExecutionReconciler.kt:72) | function | Implements the named behavior for this source unit. |
-
-## `backend/src/main/kotlin/com/dataturntable/execution/KubernetesJobExecutionBackend.kt`
-
-| Declaration | Kind | Functionality |
-|---|---|---|
-| [KubernetesJobObservation](../../backend/src/main/kotlin/com/dataturntable/execution/KubernetesJobExecutionBackend.kt:14) | interface | Defines the interface contract used by this source unit. |
-| [State](../../backend/src/main/kotlin/com/dataturntable/execution/KubernetesJobExecutionBackend.kt:15) | class | Defines the class contract used by this source unit. |
-| [NotFound](../../backend/src/main/kotlin/com/dataturntable/execution/KubernetesJobExecutionBackend.kt:16) | object | Defines the object contract used by this source unit. |
-| [Unavailable](../../backend/src/main/kotlin/com/dataturntable/execution/KubernetesJobExecutionBackend.kt:17) | object | Defines the object contract used by this source unit. |
-| [KubernetesJobExecutionBackend](../../backend/src/main/kotlin/com/dataturntable/execution/KubernetesJobExecutionBackend.kt:25) | class | Defines the class contract used by this source unit. |
-| [observe](../../backend/src/main/kotlin/com/dataturntable/execution/KubernetesJobExecutionBackend.kt:67) | function | Implements the named behavior for this source unit. |
-| [jobName](../../backend/src/main/kotlin/com/dataturntable/execution/KubernetesJobExecutionBackend.kt:88) | function | Implements the named behavior for this source unit. |
-| [statusFromJob](../../backend/src/main/kotlin/com/dataturntable/execution/KubernetesJobExecutionBackend.kt:90) | function | Implements the named behavior for this source unit. |
-| [jobManifest](../../backend/src/main/kotlin/com/dataturntable/execution/KubernetesJobExecutionBackend.kt:107) | function | Implements the named behavior for this source unit. |
-
 ## `backend/src/main/kotlin/com/dataturntable/grafana/GrafanaInstanceConfig.kt`
 
 | Declaration | Kind | Functionality |
@@ -2333,18 +2306,6 @@ The scanner recognizes declarations written on one line. When a new declaration 
 | Declaration | Kind | Functionality |
 |---|---|---|
 | [ExecutionStateMachineTest](../../backend/src/test/kotlin/com/dataturntable/execution/ExecutionStateMachineTest.kt:7) | class | Defines the class contract used by this source unit. |
-
-## `backend/src/test/kotlin/com/dataturntable/execution/KubernetesExecutionReconcilerTest.kt`
-
-| Declaration | Kind | Functionality |
-|---|---|---|
-| [KubernetesExecutionReconcilerTest](../../backend/src/test/kotlin/com/dataturntable/execution/KubernetesExecutionReconcilerTest.kt:7) | class | Defines the class contract used by this source unit. |
-
-## `backend/src/test/kotlin/com/dataturntable/execution/KubernetesJobExecutionBackendTest.kt`
-
-| Declaration | Kind | Functionality |
-|---|---|---|
-| [KubernetesJobExecutionBackendTest](../../backend/src/test/kotlin/com/dataturntable/execution/KubernetesJobExecutionBackendTest.kt:10) | class | Defines the class contract used by this source unit. |
 
 ## `backend/src/test/kotlin/com/dataturntable/health/HealthCheckTest.kt`
 

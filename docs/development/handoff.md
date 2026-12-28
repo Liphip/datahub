@@ -2097,8 +2097,8 @@ password logins per account; the specification promised a limit, but there was n
 ### Broker users (CON-12)
 
 - `BrokerUserProvisioner` (control API) makes the users of the bundled Mosquitto equal to the table of broker
-  credentials, through the dynamic security plugin. `docker/mosquitto/start.sh` creates the administration account.
-  The Kubernetes ConfigMap is a copy of both files; keep them equal.
+  credentials, through the dynamic security plugin. `docker/helm/files/mosquitto/start.sh` creates the administration account.
+  Compose and the Helm chart use the same files.
 - Tenant administrators could enter any topic, `#` included, which on a shared broker means every tenant's data. They are
   limited to `tenants/{tenantId}/` now. Topics entered before stay as they are: check them once in an installation
   that existed before.
@@ -2181,3 +2181,23 @@ module execution, Grafana. Corrected, with tests:
   The list of schemas to drop is in `system_state`; nothing is derived from schemas without a tenant, because another
   installation might share the database.
 - A tenant with sub-tenants cannot be deleted. Before, they became root tenants.
+
+### Kubernetes (2026-12-28)
+
+- **`docker/helm` replaces `docker/k8s` and `docker/k8s-ha`.** Two sets of files for the same thing had drifted apart. The chart was installed on
+  a k3s cluster with one node; what ran and what did not is listed in `docs/operations/kubernetes.md`.
+- **Pipelines with modules could never have run on Kubernetes:** the executor called `docker` in a pod without Docker. The Job backend was only
+  reachable through `ExecutionService.execute`, which nothing calls; it collected no output and ignored requirements. It is gone, with its
+  reconciler. `KubernetesModulePods` starts pods, `KubernetesPodProcess` attaches to them as a `java.lang.Process`, so the warm pool, `query_fn`,
+  limits and package installs are the same code as with Docker. `/api/internal/v1/executions` still only records executions; nothing runs them.
+- Other faults of the old files, found by reading or by running: Kafka and Mosquitto had no volume; Kafka could not reach its own controller
+  port; the control API had the wrong address of the monitoring Grafana; that Grafana had no dashboards; the autoscalers would have gone to
+  their maximum because Java does not give memory back; the ingress depended on annotations of ingress-nginx, which was retired in March 2026.
+  All requests go through the gateway of the Compose installation now.
+- Shared files moved to `docker/helm/files` (Helm reads nothing outside a chart); Compose mounts them from there.
+- NetworkPolicy is not enforced by every cluster, and there is a moment after the start of a pod in which it may not be yet. Each module pod
+  therefore waits until it cannot reach the cluster API, for at most 30 seconds, and otherwise runs nothing.
+- The pool never recovered when its first containers failed to start (also with Docker). Corrected.
+- `resources.memory-limit` in gigabytes was silently read as 512 MB for modules without a warm container. Corrected.
+- Test clusters in a restricted container: k3s with `--docker`, and a runc wrapper that leaves out `oomScoreAdj`. Turn image cleanup of the
+  kubelet off (`--kubelet-arg=image-gc-high-threshold=100`), or it deletes local images.

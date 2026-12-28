@@ -107,6 +107,12 @@ development only; set explicit credentials in every other deployment.
 
 | Key / variable | Default | Meaning |
 |---|---|---|
+| `dataturntable.execution.backend` | `docker` | Where modules run: `docker`, or `kubernetes` for pods in the namespace of the platform. The Helm chart sets it |
+| `dataturntable.kubernetes.module-service-account` | `dataturntable-modules` | Account of the module pods; needs no rights, can carry pull secrets |
+| `dataturntable.kubernetes.packages-claim` | `dataturntable-module-packages` | Volume claim for installed module requirements |
+| `dataturntable.kubernetes.image-pull-policy` | `IfNotPresent` | For the image of the modules |
+| `dataturntable.kubernetes.start-timeout-seconds` | `180` | How long a module pod may take to start, including pulling its image |
+| `dataturntable.kubernetes.require-network-isolation` | `true` | Module pods run nothing while they can reach the cluster API, because then no NetworkPolicy is enforced |
 | `dataturntable.docker.module.base-image` | `python:3.14.7-slim-trixie` | Image user modules run in (`DATATURNTABLE_DOCKER_MODULE_BASE_IMAGE`). The default has only the standard library; `docker/module-runtime.Dockerfile` adds pandas, numpy and scikit-learn (MOD-06) and is what the Compose stack uses |
 | `dataturntable.docker.module.network` | `dataturntable` | Docker network for modules that are granted network access |
 | `dataturntable.docker.dependency-install.network` | `bridge` | Network of the short-lived container that installs module requirements (MOD-05). It must reach the package index; the module's own container stays without one |

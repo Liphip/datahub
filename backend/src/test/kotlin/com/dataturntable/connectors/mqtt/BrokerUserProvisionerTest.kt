@@ -21,7 +21,7 @@ import java.util.UUID
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
-/** The bundled broker as it is delivered (`docker/mosquitto`), without anonymous access (CON-12). */
+/** The bundled broker as it is delivered (`docker/helm/files/mosquitto`), without anonymous access (CON-12). */
 class BrokerUserProvisionerTest {
     private class Broker : GenericContainer<Broker>("eclipse-mosquitto:2.0.22") {
         val url get() = "mqtt://$host:${getMappedPort(1883)}"
@@ -30,7 +30,7 @@ class BrokerUserProvisionerTest {
 
     private fun broker() = Broker().withExposedPorts(1883).withEnv("MQTT_ADMIN_PASSWORD", "admin-pw").withCommand("/bin/sh", "/mosquitto/start.sh").apply {
         listOf("mosquitto.conf" to "config/mosquitto.conf", "start.sh" to "start.sh").forEach { (from, to) ->
-            withCopyFileToContainer(MountableFile.forHostPath(Path.of("../docker/mosquitto/$from")), "/mosquitto/$to")
+            withCopyFileToContainer(MountableFile.forHostPath(Path.of("../docker/helm/files/mosquitto/$from")), "/mosquitto/$to")
         }
         start()
     }

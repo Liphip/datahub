@@ -610,7 +610,7 @@ Permissions are additive; an auth user may hold role assignments in multiple ten
 | ID | Requirement |
 | -- | ----------- |
 | DEP-01 | The platform shall be deployable on a single node using Docker Compose (development and small production). |
-| DEP-02 | The platform shall be deployable on Kubernetes using Kustomize, with single-instance infrastructure or a high-availability overlay based on FOSS operators (CloudNativePG, Strimzi, RabbitMQ Cluster Operator). |
+| DEP-02 | The platform shall be deployable on Kubernetes, with single-instance infrastructure or a high-availability variant based on FOSS operators (CloudNativePG, Strimzi, RabbitMQ Cluster Operator). |
 | DEP-03 | A single Helm chart shall install the complete platform including its bundled components and operators. |
 | DEP-04 | All module containers shall be individually updatable without restarting the core platform. |
 | DEP-05 | The platform shall support rolling updates for the core backend with zero downtime. |
@@ -650,7 +650,7 @@ Permissions are additive; an auth user may hold role assignments in multiple ten
 - Security baseline: SSRF destination policy, secret redaction, fail-closed production start, security headers (NFR-S9 – NFR-S12)
 - Prometheus metrics, structured logging
 - Single-node Docker Compose
-- Prepared, not a release blocker (decision of 2026-12-28): Kubernetes (single-instance and HA), single Helm chart, reproducible 1B/day benchmark on Kubernetes. Nothing in this group has run on a cluster yet
+- Prepared, not a release blocker (decision of 2026-12-28): Kubernetes (single-instance and HA), single Helm chart, reproducible 1B/day benchmark on Kubernetes. The Helm chart has run on a test cluster with one node; high availability and the benchmark have not
 
 ### MVP milestones
 
@@ -742,9 +742,9 @@ Change against version 1.1: **=** unchanged, **~** wording changed (idea kept), 
 | PIP-18 | + | Former FR-011. | Done (state machine incl. cancel and retry) |
 | MOD-01 | = | | Done |
 | MOD-02 | ~ | Seven module types instead of four. | Done |
-| MOD-03 | ~ | Pods on Kubernetes; long-running workers instead of one container per message (NFR-P5). | Partial (Docker only) |
+| MOD-03 | ~ | Pods on Kubernetes; long-running workers instead of one container per message (NFR-P5). | Done (warm containers; on Kubernetes pods, `KubernetesModulePods`, run on a test cluster) |
 | MOD-04 | ~ | Full quota list (former FR-014). | Done (Docker backend) |
-| MOD-05 | ~ | Requirements are installed once per distinct set by a separate container (network, but no module code, data or secrets; wheels only by default) into a read-only volume mounted into the network-less module container. | Done (Docker backend) |
+| MOD-05 | ~ | Requirements are installed once per distinct set by a separate container (network, but no module code, data or secrets; wheels only by default) into a read-only volume mounted into the network-less module container. | Done (on Kubernetes a separate pod installs them; no egress per module there) |
 | MOD-06 | = | | Done for Compose (`docker/module-runtime.Dockerfile`); PyTorch and xgboost as module requirements; Kubernetes manifests still use the plain image |
 | MOD-07 | = | | Done on the Docker backend; `query_fn` is not available on the Kubernetes backend |
 | MOD-08 – MOD-11 | = | | Done |
@@ -872,7 +872,7 @@ Change against version 1.1: **=** unchanged, **~** wording changed (idea kept), 
 | NFR-R11 | + | Former NFR-017. | Partial (drill done with the Compose topology; not on Kubernetes, no schedule) |
 | NFR-S1 | = | | Open |
 | NFR-S2 | ~ | Client-side SHA-256 pre-hashing dropped: over TLS it adds no protection (the hash becomes the password). BCrypt storage kept; minimum length added. | Done |
-| NFR-S3 | ~ | Hostile-by-default (former NFR-002). | Partial (Docker backend hardened and tested with hostile modules; requirements installed outside the module container; Kubernetes backend never run on a cluster) |
+| NFR-S3 | ~ | Hostile-by-default (former NFR-002). | Partial (Docker backend hardened and tested with hostile modules; requirements installed outside the module container. On Kubernetes a module pod was checked on a test cluster: no network, no token, read-only; it refuses to run without an enforced NetworkPolicy. The number of processes is limited only per node there) |
 | NFR-S4 | = | | Done |
 | NFR-S5 | ~ | Detailed in AUD. | Partial (see AUD-01) |
 | NFR-S6 | = | | Open |
@@ -915,8 +915,8 @@ Change against version 1.1: **=** unchanged, **~** wording changed (idea kept), 
 | INT-06 | ~ | OIDC in MVP; LDAP/AD via the identity provider. | Open |
 | INT-07 | - | Lakehouse access for external tools. | Withdrawn |
 | DEP-01 | = | | Done (development stack, and an installation with HTTPS and generated passwords: `docs/operations/installation.md`) |
-| DEP-02 | ~ | HA overlay with FOSS operators. | Partial (manifests render in CI; never deployed to a cluster) |
-| DEP-03 | ~ | Moved to MVP; bundles all components. | Open |
+| DEP-02 | ~ | HA overlay with FOSS operators. | Partial (single-instance variant ran on a test cluster with one node, including modules; high availability only checked against the schemas of the operators) |
+| DEP-03 | ~ | Moved to MVP; bundles all components. | Partial (`docker/helm` replaces the Kustomize files; the three operators for high availability are installed separately) |
 | DEP-04 – DEP-06 | = | | Partial |
 | DEP-07 | = | | Open |
 | DEP-08 | + | Swarm removed. | Done |

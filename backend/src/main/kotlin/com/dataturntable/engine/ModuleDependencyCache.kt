@@ -1,6 +1,7 @@
 package com.dataturntable.engine
 
 import jakarta.enterprise.context.ApplicationScoped
+import jakarta.inject.Inject
 import org.eclipse.microprofile.config.inject.ConfigProperty
 import org.jboss.logging.Logger
 import java.nio.charset.StandardCharsets
@@ -27,6 +28,9 @@ import java.util.concurrent.TimeUnit
  * and two installers racing for the same volume (two executor threads, or two replicas on one
  * Docker daemon) cannot leave a half-written directory behind — the second rename fails and is
  * discarded.
+ *
+ * On Kubernetes the same happens with pods ([KubernetesModulePods]): a "volume" is then a directory of
+ * one shared volume claim, and a module's pod mounts only its own directory.
  */
 @ApplicationScoped
 class ModuleDependencyCache {
@@ -53,6 +57,9 @@ class ModuleDependencyCache {
 
     @ConfigProperty(name = "dataturntable.docker.dependency-install.timeout-seconds", defaultValue = "600")
     var timeoutSeconds: Long = 600
+
+    @Inject
+    lateinit var pods: KubernetesModulePods
 
     /** Volumes known to be complete, so a run does not start an extra container to check. */
     private val ready = ConcurrentHashMap.newKeySet<String>()
@@ -83,14 +90,19 @@ class ModuleDependencyCache {
         if (volume in ready) return volume
         synchronized(locks.computeIfAbsent(volume) { Any() }) {
             if (volume in ready) return volume
-            if (isComplete(volume)) {
+            if (!pods.enabled && isComplete(volume)) {
                 ready += volume
                 return volume
             }
             log.infof("Installing module requirements into %s: %s", volume, lines.joinToString(", ").take(200))
             val startedAt = System.currentTimeMillis()
-            docker(prepareArgs(volume), 60)
-            val install = docker(installArgs(volume, lines), timeoutSeconds)
+            val install = if (pods.enabled) {
+                // The installer itself leaves a complete directory alone, so there is nothing to check first.
+                finish(pods.install(volume, lines, installEnvironment(), timeoutSeconds), timeoutSeconds)
+            } else {
+                docker(prepareArgs(volume), 60)
+                docker(installArgs(volume, lines), timeoutSeconds)
+            }
             if (install.exitCode != 0) {
                 throw ModuleExecutionException(
                     message = "Installing module requirements failed (exit ${install.exitCode}); see stderr",
@@ -99,7 +111,7 @@ class ModuleDependencyCache {
                     exitCode = install.exitCode,
                 )
             }
-            if (!isComplete(volume)) throw ModuleExecutionException("Installing module requirements left $volume incomplete")
+            if (!pods.enabled && !isComplete(volume)) throw ModuleExecutionException("Installing module requirements left $volume incomplete")
             log.infof("Module requirements installed into %s in %d ms", volume, System.currentTimeMillis() - startedAt)
             ready += volume
             return volume
@@ -131,14 +143,16 @@ class ModuleDependencyCache {
             "--pids-limit", "256", "--tmpfs", "/tmp:size=1024m", "-e", "HOME=/tmp", "-e", "TMPDIR=/tmp",
             "-v", "$volume:/pkgs",
             "-e", envArg("DT_REQUIREMENTS", requirements.joinToString("\n")),
-            "-e", "DT_ONLY_BINARY=${if (allowSourceBuilds) "0" else "1"}",
         )
-        indexUrl.filter { it.isNotBlank() }.ifPresent { args += listOf("-e", envArg("PIP_INDEX_URL", it)) }
-        proxy.filter { it.isNotBlank() }.ifPresent {
-            args += listOf("-e", envArg("HTTPS_PROXY", it), "-e", envArg("HTTP_PROXY", it))
-        }
+        installEnvironment().forEach { (key, value) -> args += listOf("-e", envArg(key, value)) }
         args += listOf(baseImage, "python3", "-c", "import base64;exec(base64.b64decode('$INSTALLER_B64').decode())")
         return args
+    }
+
+    private fun installEnvironment(): Map<String, String> = buildMap {
+        put("DT_ONLY_BINARY", if (allowSourceBuilds) "0" else "1")
+        indexUrl.filter { it.isNotBlank() }.ifPresent { put("PIP_INDEX_URL", it) }
+        proxy.filter { it.isNotBlank() }.ifPresent { put("HTTPS_PROXY", it); put("HTTP_PROXY", it) }
     }
 
     private fun isComplete(volume: String): Boolean =
@@ -147,8 +161,9 @@ class ModuleDependencyCache {
 
     private data class Result(val exitCode: Int, val stdout: String, val stderr: String)
 
-    private fun docker(args: List<String>, timeoutSeconds: Long): Result {
-        val process = ProcessBuilder(args).start()
+    private fun docker(args: List<String>, timeoutSeconds: Long): Result = finish(ProcessBuilder(args).start(), timeoutSeconds)
+
+    private fun finish(process: Process, timeoutSeconds: Long): Result {
         val stdout = StringBuilder()
         val stderr = StringBuilder()
         val readers = listOf(process.inputStream to stdout, process.errorStream to stderr).map { (stream, sink) ->

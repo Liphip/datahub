@@ -11,7 +11,7 @@ import java.util.UUID
 class ExecutionService {
     @PersistenceContext lateinit var em: EntityManager
     @Inject lateinit var dockerBackend: DockerExecutionBackend
-    @Inject lateinit var kubernetesBackend: KubernetesJobExecutionBackend
+    @Inject lateinit var kubernetesBackend: KubernetesExecutionBackend
     @Inject lateinit var capacity: ExecutionCapacityService
 
     fun submit(tenantId: UUID, moduleVersionId: UUID, environment: ExecutionEnvironment, correlationId: String?): Execution {
@@ -25,12 +25,8 @@ class ExecutionService {
     fun execute(request: ExecutionRequest): ExecutionResult {
         val backend = backendFor(request.environment)
             ?: return ExecutionResult(request.executionId, ExecutionStatus.FAILED, errorMessage = "Unsupported execution backend: ${request.environment.backend}")
-        if (backend.name != kubernetesBackend.name) {
-            capacity.reserve(request.executionId, request.tenantId, request.moduleVersionId, request.environment, request.correlationId)
-            capacity.transition(request.executionId, ExecutionStatus.RUNNING)
-        } else {
-            capacity.reserve(request.executionId, request.tenantId, request.moduleVersionId, request.environment, request.correlationId)
-        }
+        capacity.reserve(request.executionId, request.tenantId, request.moduleVersionId, request.environment, request.correlationId)
+        capacity.transition(request.executionId, ExecutionStatus.RUNNING)
         val result = try {
             backend.submit(request)
         } catch (e: Exception) {

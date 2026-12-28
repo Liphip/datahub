@@ -34,6 +34,19 @@ internal fun envArg(key: String, value: String): String {
     return "$key=$safeValue"
 }
 
+/** A memory limit in Docker's notation (`512m`, `2g`, bytes without a unit) in MiB. */
+internal fun memoryMiB(limit: String): Int {
+    val text = limit.trim().lowercase().removeSuffix("b")
+    val number = text.trimEnd('k', 'm', 'g').toLongOrNull()
+    val mebibytes = when (text.lastOrNull()) { 'k' -> number?.div(1024); 'm' -> number; 'g' -> number?.times(1024); else -> number?.div(1024 * 1024) }
+    return requireNotNull(mebibytes?.toInt()) { "dataturntable.docker.resources.memory-limit is not a memory size: $limit" }
+}
+
+/** 137 (or -9 for a child process) is a kill, which the platform itself reports as a timeout. */
+internal fun exitMessage(exitCode: Int): String =
+    if (exitCode == 137 || exitCode == -9) "The module was stopped, most likely because it needed more memory than its limit allows"
+    else "Container exited with code $exitCode"
+
 /**
  * Defines the class `ModuleExecutionOutput`, the contract implemented by this source unit.
  */
@@ -114,7 +127,10 @@ class DockerService {
 
     @Inject
     lateinit var dependencyCache: ModuleDependencyCache
-    
+
+    @Inject
+    lateinit var pods: KubernetesModulePods
+
     @ConfigProperty(name = "dataturntable.docker.module.base-image", defaultValue = "python:3.14.7-slim-trixie")
     lateinit var baseImage: String
     
@@ -261,7 +277,7 @@ class DockerService {
 
         if (exitCode != 0) {
             throw ModuleExecutionException(
-                message  = "Container exited with code $exitCode",
+                message  = exitMessage(exitCode),
                 stdout   = stdout,
                 stderr   = stderr,
                 exitCode = exitCode,
@@ -393,15 +409,15 @@ class DockerService {
         // module's container has no network by default, so they come pre-installed from
         // ModuleDependencyCache's volume (MOD-05).
         dockerArgs.addAll(listOf("--network", networkMode(limits)))
-        dependencyCache.ensure(requirements)?.let { dockerArgs.addAll(dependencyCache.mountArgs(it)) }
+        val packages = dependencyCache.ensure(requirements)
+        packages?.let { dockerArgs.addAll(dependencyCache.mountArgs(it)) }
 
         dockerArgs.addAll(sandboxArguments(limits))
 
         dockerArgs.addAll(listOf(baseImage, "python3", "-c", WarmContainerPool.decodeAndRun(MODULE_BOOTSTRAP)))
         
         return try {
-            val processBuilder = ProcessBuilder(dockerArgs)
-            val process = processBuilder.start()
+            val process = if (pods.enabled) pods.start(containerName, MODULE_BOOTSTRAP, limits, packages) else ProcessBuilder(dockerArgs).start()
             val stdin = process.outputStream.bufferedWriter()
 
             val stdoutBuilder = StringBuilder()
@@ -457,7 +473,7 @@ class DockerService {
 
             if (exitCode != 0) {
                 throw ModuleExecutionException(
-                    message = "Container exited with code $exitCode",
+                    message = exitMessage(exitCode),
                     stdout = stdout,
                     stderr = stderr,
                     exitCode = exitCode
@@ -504,7 +520,7 @@ class DockerService {
     private fun configuredLimits() = ExecutionLimits(
         timeoutSeconds = timeoutSeconds,
         cpuCores = cpuLimit.toDoubleOrNull() ?: 1.0,
-        memoryMiB = memoryLimit.trim().removeSuffix("m").removeSuffix("M").toIntOrNull() ?: 512,
+        memoryMiB = memoryMiB(memoryLimit),
         maxPids = pidsLimit,
         maxOutputBytes = maxOutputBytes,
         allowNetwork = allowNetwork
@@ -783,6 +799,7 @@ class DockerService {
      * Implements `cleanupContainer` for this source unit.
      */
     private fun cleanupContainer(containerName: String) {
+        if (pods.enabled) return // KubernetesPodProcess deletes its pod itself
         try {
             val process = ProcessBuilder("docker", "rm", "-f", containerName)
                 .redirectErrorStream(true)

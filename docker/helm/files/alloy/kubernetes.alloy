@@ -1,0 +1,37 @@
+discovery.kubernetes "pods" {
+  role = "pod"
+  namespaces {
+    names = ["@NAMESPACE@"]
+  }
+}
+
+discovery.relabel "pods" {
+  targets = discovery.kubernetes.pods.targets
+
+  // The output of a module is data of a tenant. The executor logs what users may see of it.
+  rule {
+    source_labels = ["__meta_kubernetes_pod_label_component"]
+    regex         = "alloy|module-.*"
+    action        = "drop"
+  }
+
+  // The names of the labels are those of a Compose installation, for which the dashboards are made.
+  rule {
+    source_labels = ["__meta_kubernetes_pod_label_component"]
+    target_label  = "compose_service"
+  }
+  rule {
+    source_labels = ["__meta_kubernetes_namespace"]
+    target_label  = "compose_project"
+  }
+  rule {
+    source_labels = ["__meta_kubernetes_pod_name"]
+    target_label  = "container"
+  }
+}
+
+// Through the Kubernetes API, so no access to the files of the nodes is needed.
+loki.source.kubernetes "pods" {
+  targets    = discovery.relabel.pods.output
+  forward_to = [loki.process.router.receiver]
+}

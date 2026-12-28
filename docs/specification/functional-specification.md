@@ -419,7 +419,7 @@ def load_model_fn(name: str, version: int | None = None):
 
 *Implementation note:* `query_fn` needs neither network nor credentials in the container: the module
 writes the query to its stdout, the platform runs it under the tenant's database role and answers on
-stdin. It works on the Docker backend; the Kubernetes backend refuses it. `save_model_fn`/`load_model_fn`
+stdin, with Docker and on Kubernetes. `save_model_fn`/`load_model_fn`
 are implemented (MOD-15, MOD-17); `load_model_fn(name, version=...)` with an explicit version
 raises inside the module — only the version preloaded at the start of the execution is available
 (MOD-16).
@@ -984,7 +984,7 @@ Users of every level build their own dashboards in the bundled Grafana, embedded
 - Data access goes through a bundled data source plugin that queries the platform's query API with the logged-in user's identity, so dashboards obey the same fine-grained, time-bounded permissions (INT-01).
 - A second Grafana instance holds system monitoring (Prometheus, Loki), visible only to holders of `system.monitoring:read` (OPS-04).
 
-*Implementation note:* the plugin (`docker/k8s/monitoring/grafana-plugin`) sends every query through Grafana's server, which adds the tenant's token and the name of the user; the public API checks the permission of that user for every query. Members of a tenant are at most editors in Grafana: administrators could add data sources to anything Grafana can reach. Grafana's own alerting is off; alerts are rules of the platform.
+*Implementation note:* the plugin (`docker/helm/files/grafana-plugin`) sends every query through Grafana's server, which adds the tenant's token and the name of the user; the public API checks the permission of that user for every query. Members of a tenant are at most editors in Grafana: administrators could add data sources to anything Grafana can reach. Grafana's own alerting is off; alerts are rules of the platform.
 
 ### 12.7 Data Visualisation (Built-in)
 
@@ -1340,15 +1340,14 @@ This stack is a **development and evaluation topology, not an HA one** (NFR-R8).
 
 ### 17.2 Kubernetes
 
-```text
-docker/k8s/        — application + single-instance infrastructure (kubectl apply -k docker/k8s)
-docker/k8s-ha/     — overlay: CloudNativePG clusters, Strimzi Kafka, RabbitMQ MQTT cluster;
-                     the single-node service names stay as DNS aliases (kubectl apply -k docker/k8s-ha)
-```
+One Helm chart (`docker/helm`) installs the platform with its bundled components (DEP-02, DEP-03; guide:
+`docs/operations/kubernetes.md`). With `highAvailability.enabled` the infrastructure consists of CloudNativePG clusters, Strimzi Kafka and
+a RabbitMQ MQTT cluster, whose services keep the names of the single instances as DNS aliases. The operators are installed separately:
+their resource types must exist before Helm can create resources of these types.
 
-Database credentials are one basic-auth Secret per database, used by both the single-instance PostgreSQL and the CloudNativePG bootstrap. Stateless backend roles and the frontend have HorizontalPodAutoscalers. Module containers run as pods managed by the backend (target; today via the Docker CLI, which requires a Docker daemon).
-
-Target: a single Helm chart installs the platform with its bundled components and operators (DEP-03).
+All requests enter through the same nginx gateway as with Compose, so any ingress controller works. Modules run as pods that the
+executor starts and talks to over standard input and output (MOD-03). They have no network; each checks that before it runs (NFR-S3).
+Requirements are installed by a separate pod into a volume that module pods mount read-only (MOD-05).
 
 ### 17.3 Port Map (Single Node, Development)
 

@@ -1,0 +1,114 @@
+# Installation: docs/operations/kubernetes.md. Passwords and keys are not values of this chart;
+# scripts/install-kubernetes.sh creates them once as Secrets in the namespace.
+
+# Name under which users open the platform. Required.
+domain: ""
+
+ingress:
+  enabled: true
+  # Any ingress controller works: the chart needs no annotations of a particular one.
+  className: ""
+  annotations: {}
+  tls:
+    # Secret with the certificate of the domain.
+    secretName: dataturntable-tls
+    # A cert-manager ClusterIssuer that writes this Secret. Empty: you provide the Secret.
+    clusterIssuer: ""
+
+images:
+  # Prefer a digest (`digest: sha256:...`) over a tag for real use.
+  backend: {repository: dataturntable/backend, tag: latest, digest: ""}
+  frontend: {repository: dataturntable/frontend, tag: latest, digest: ""}
+  docs: {repository: dataturntable/docs, tag: latest, digest: ""}
+  # Container in which the modules of the users run.
+  moduleRuntime: {repository: dataturntable/module-runtime, tag: latest, digest: ""}
+  pullPolicy: IfNotPresent
+  # Names of Secrets for a private registry.
+  pullSecrets: []
+
+# Storage class of all volumes; empty: the default class of the cluster.
+storageClass: ""
+
+# Three copies of databases, message bus and MQTT broker. Needs the operators CloudNativePG, Strimzi and
+# RabbitMQ Cluster Operator in the cluster, and at least three nodes to be worth it.
+highAvailability:
+  enabled: false
+
+# Scales by CPU use between replicas and maxReplicas. Needs metrics-server in the cluster.
+autoscaling:
+  enabled: false
+
+controlApi:
+  replicas: 2
+  maxReplicas: 10
+  resources: {requests: {cpu: 250m, memory: 768Mi}, limits: {memory: 1536Mi}}
+publicApi:
+  replicas: 2
+  maxReplicas: 20
+  resources: {requests: {cpu: 250m, memory: 768Mi}, limits: {memory: 1536Mi}}
+ingestEdge:
+  replicas: 2
+  maxReplicas: 20
+  # Holds records while the message bus does not take any.
+  spoolSize: 10Gi
+  resources: {requests: {cpu: 250m, memory: 768Mi}, limits: {memory: 1536Mi}}
+pipelineExecutor:
+  replicas: 2
+  maxReplicas: 20
+  resources: {requests: {cpu: 500m, memory: 1Gi}, limits: {memory: 2Gi}}
+gateway:
+  replicas: 2
+frontend:
+  replicas: 2
+
+# Settings of the platform by the name of their environment variable (docs/development/configuration-reference.md), for example
+# DATATURNTABLE_OIDC_ISSUER. Confidential ones belong in the Secret `dataturntable-platform`, which all
+# parts of the platform read in the same way, for example the DATATURNTABLE_BACKUP_S3_* of the backups.
+platform: {}
+
+# Further volumes of all backend containers: files of the file connectors at /data/files (with several
+# replicas a volume that many nodes can mount) or JDBC drivers at /opt/dataturntable/jdbc-drivers.
+extraVolumes: []
+extraVolumeMounts: []
+
+modules:
+  # Limits of one module.
+  cpu: "1.0"
+  memory: 512m
+  # Module pods that each executor keeps ready.
+  warmPods: 3
+  # Needs a network plugin that enforces NetworkPolicy. If false, modules also run in clusters without
+  # one and then have access to the network, including the databases of the platform.
+  requireNetworkIsolation: true
+  # Python packages that modules ask for, installed once and mounted read-only.
+  packages:
+    size: 20Gi
+    # ReadWriteOnce ties all modules with packages to one node. With several nodes use a storage class
+    # that supports ReadWriteMany.
+    accessMode: ReadWriteOnce
+    storageClass: ""
+    # Another package index. If its address is private, also allow it in `egress`.
+    indexUrl: ""
+    # Where installations may connect to, as egress rules of a NetworkPolicy. Empty: DNS, and ports 80
+    # and 443 outside private networks.
+    egress: []
+
+mqtt:
+  # Also reachable at wss://<domain>/mqtt. LoadBalancer or NodePort opens port 1883, which is not
+  # encrypted: only for devices in a trusted network.
+  serviceType: ClusterIP
+
+storage:
+  database: 20Gi
+  pipelineData: 100Gi
+  grafana: 5Gi
+  kafka: 50Gi
+  mqtt: 5Gi
+  metrics: 20Gi
+  logs: 20Gi
+
+monitoring:
+  # How long metrics are kept.
+  retention: 30d
+  # Load and disks of the nodes. Reads their file systems, which shared clusters often do not allow.
+  nodeMetrics: true

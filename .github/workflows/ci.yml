@@ -89,15 +89,16 @@ jobs:
         run: npx --yes @redocly/cli lint backend/target/generated-openapi/openapi.yaml --config=.redocly.yaml
 
   kubernetes-manifests:
-    name: Kubernetes overlay rendering
+    name: Helm chart
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: azure/setup-kubectl@v4
-      - name: Render base Kubernetes bundle
-        run: kubectl kustomize docker/k8s > /dev/null
-      - name: Render HA Kubernetes overlay
-        run: kubectl kustomize docker/k8s-ha > /dev/null
+      - name: Lint
+        run: helm lint docker/helm --strict --set domain=data.example.com
+      - name: Render with single-instance infrastructure
+        run: helm template docker/helm --set domain=data.example.com > /dev/null
+      - name: Render with high availability
+        run: helm template docker/helm --set domain=data.example.com,highAvailability.enabled=true,autoscaling.enabled=true > /dev/null
 
   container-build-scan-sbom:
     name: Build container images, scan for vulnerabilities, generate SBOMs
@@ -109,10 +110,8 @@ jobs:
     # push packages) it also pushes both images to GitHub Container Registry using the built-in
     # `GITHUB_TOKEN` — no external registry credential needs to be configured for this — captures
     # the real pushed digest, and commits nothing, but writes it into a downloadable artifact
-    # (`image-digests-<sha>`) alongside a ready-to-run `kustomize edit set image` command so a
-    # deploy step can consume it. See docker/k8s/kustomization.yaml's own comment for the other
-    # half of this: its `images:` transformer still names the `:latest` placeholder tag until a
-    # real deploy pipeline actually runs that command against a real cluster target.
+    # (`image-digests-<sha>`) as values for the Helm chart (docker/helm), whose
+    # defaults name the `:latest` tag as a placeholder.
     outputs:
       backend-digest: ${{ steps.push-backend.outputs.digest }}
       frontend-digest: ${{ steps.push-frontend.outputs.digest }}
@@ -210,7 +209,7 @@ jobs:
           push: true
           tags: ghcr.io/${{ github.repository }}/frontend:${{ github.sha }}
 
-      - name: Write image digests and kustomize command
+      - name: Write image digests
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
           mkdir -p image-digests
@@ -220,13 +219,11 @@ jobs:
           backend:  ghcr.io/${{ github.repository }}/backend@${{ steps.push-backend.outputs.digest }}
           frontend: ghcr.io/${{ github.repository }}/frontend@${{ steps.push-frontend.outputs.digest }}
 
-          To apply these to the Kubernetes manifests before a real deploy:
+          As values for the Helm chart (docker/helm):
 
-              kustomize edit set image \\
-                dataturntable/backend=ghcr.io/${{ github.repository }}/backend@${{ steps.push-backend.outputs.digest }} \\
-                dataturntable/frontend=ghcr.io/${{ github.repository }}/frontend@${{ steps.push-frontend.outputs.digest }}
-
-          (run from docker/k8s/, or docker/k8s-ha/ for the HA overlay)
+              images:
+                backend: {repository: ghcr.io/${{ github.repository }}/backend, digest: "${{ steps.push-backend.outputs.digest }}"}
+                frontend: {repository: ghcr.io/${{ github.repository }}/frontend, digest: "${{ steps.push-frontend.outputs.digest }}"}
           EOF
           cat image-digests/README.md
 
@@ -277,7 +274,7 @@ jobs:
       run:
         working-directory: backend
     services:
-      # Must match the major version shipped in docker/docker-compose.dev.yml and docker/k8s
+      # Must match the major version shipped in docker/docker-compose.dev.yml and docker/helm
       # (postgres:18.6-alpine3.24 / timescale/timescaledb:2.30.1-pg18); a different major version
       # here would validate migrations against a database nothing actually deploys to.
       postgres:

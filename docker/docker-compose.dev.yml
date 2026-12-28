@@ -63,8 +63,8 @@ services:
       - "127.0.0.1:1883:1883"
       - "127.0.0.1:9001:9001"
     volumes:
-      - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
-      - ./mosquitto/start.sh:/mosquitto/start.sh:ro
+      - ./helm/files/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./helm/files/mosquitto/start.sh:/mosquitto/start.sh:ro
       - mosquitto-data:/mosquitto/data
       - mosquitto-logs:/mosquitto/log
     healthcheck:
@@ -429,7 +429,7 @@ services:
     ports:
       - "80:80"
     volumes:
-      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./helm/files/nginx.conf:/etc/nginx/conf.d/default.conf:ro
     # Restarted with them, because it looks up their addresses only when it starts.
     depends_on:
       control-api:
@@ -497,7 +497,7 @@ services:
     ports:
       - "127.0.0.1:3100:3100"
     volumes:
-      - ./monitoring/loki/loki.yml:/etc/loki/loki.yml:ro
+      - ./helm/files/loki.yml:/etc/loki/loki.yml:ro
       - loki-data:/loki
 
   alloy:
@@ -506,9 +506,11 @@ services:
     environment:
       NO_PROXY: "localhost,127.0.0.1,::1,backend,control-api,public-api,ingest-edge,pipeline-executor,loki,prometheus,grafana,dashboard-grafana,dashboard,monitoring,nginx,frontend,docs,postgresql,kafka,mosquitto,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,${NO_PROXY:-}"
     container_name: dataturntable-alloy
-    command: run /etc/alloy/config.alloy --storage.path=/var/lib/alloy/data
+    command: run /etc/alloy --storage.path=/var/lib/alloy/data
     volumes:
-      - ./monitoring/alloy/alloy-docker.hcl:/etc/alloy/config.alloy:ro
+      - ./monitoring/alloy/docker.alloy:/etc/alloy/docker.alloy:ro
+      # In place of the configuration in the image, which would be read as well.
+      - ./helm/files/alloy/logs.alloy:/etc/alloy/config.alloy:ro
       - alloy-data:/var/lib/alloy/data
       - /var/run/docker.sock:/var/run/docker.sock:ro
     depends_on:
@@ -547,8 +549,8 @@ services:
       GF_DATABASE_PASSWORD: ${DT_MONITORING_DB_PASSWORD:-monitoring}
     volumes:
       - grafana-data:/var/lib/grafana
-      - ./monitoring/grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
-      - ./monitoring/grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./helm/files/grafana/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./helm/files/grafana/dashboards:/etc/grafana/provisioning/dashboards:ro
     depends_on:
       monitoring-postgresql:
         condition: service_healthy
@@ -591,7 +593,7 @@ services:
       GF_DATABASE_PASSWORD: ${DT_DASHBOARD_DB_PASSWORD:-dashboard}
     volumes:
       - dashboard-grafana-data:/var/lib/grafana
-      - ./k8s/monitoring/grafana-plugin:/var/lib/grafana/plugins/dataturntable-datasource:ro
+      - ./helm/files/grafana-plugin:/var/lib/grafana/plugins/dataturntable-datasource:ro
     depends_on:
       dashboard-postgresql:
         condition: service_healthy

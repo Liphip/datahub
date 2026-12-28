@@ -1,0 +1,139 @@
+# The only way in, with the same configuration as in a Compose installation.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: gateway
+  labels:
+    {{- include "dt.labels" . | nindent 4 }}
+data:
+  default.conf: |
+    {{- .Files.Get "files/nginx.conf" | nindent 4 }}
+  client-address.conf: |
+    {{- .Files.Get "files/nginx-client-address.conf" | nindent 4 }}
+---
+{{- $root := . }}
+{{- range $web := list
+  (dict "name" "nginx" "image" "nginx:1.30.6-alpine3.24" "replicas" .Values.gateway.replicas "path" "/health" "status" true)
+  (dict "name" "frontend" "image" (include "dt.image" .Values.images.frontend) "replicas" .Values.frontend.replicas "path" "/health" "status" true)
+  (dict "name" "docs" "image" (include "dt.image" .Values.images.docs) "replicas" 1 "path" "/" "status" false) }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $web.name }}
+  labels:
+    {{- include "dt.labels" $root | nindent 4 }}
+    component: {{ $web.name }}
+spec:
+  replicas: {{ $web.replicas }}
+  strategy:
+    rollingUpdate: {maxUnavailable: 0, maxSurge: 1}
+  selector:
+    matchLabels:
+      app: dataturntable
+      component: {{ $web.name }}
+  template:
+    metadata:
+      labels:
+        app: dataturntable
+        component: {{ $web.name }}
+      annotations:
+        {{- if eq $web.name "nginx" }}
+        checksum/config: {{ print ($root.Files.Get "files/nginx.conf") ($root.Files.Get "files/nginx-client-address.conf") | sha256sum }}
+        {{- end }}
+        {{- if $web.status }}
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9113"
+        {{- end }}
+    spec:
+      {{- include "dt.pod" $root | nindent 6 }}
+      automountServiceAccountToken: false
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: dataturntable
+              component: {{ $web.name }}
+      containers:
+        - name: {{ $web.name }}
+          image: {{ $web.image }}
+          imagePullPolicy: {{ $root.Values.images.pullPolicy }}
+          securityContext: {allowPrivilegeEscalation: false}
+          ports:
+            - {name: http, containerPort: 80}
+          readinessProbe:
+            httpGet: {path: {{ $web.path }}, port: http}
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: {path: {{ $web.path }}, port: http}
+            initialDelaySeconds: 10
+          lifecycle:
+            preStop: {sleep: {seconds: 5}}
+          resources: {requests: {cpu: 50m, memory: 64Mi}, limits: {memory: 256Mi}}
+          {{- if eq $web.name "nginx" }}
+          volumeMounts:
+            - {name: config, mountPath: /etc/nginx/conf.d}
+          {{- end }}
+        {{- if $web.status }}
+        - name: exporter
+          image: nginx/nginx-prometheus-exporter:1.5.3
+          args: ["--nginx.scrape-uri=http://127.0.0.1:8081/nginx_status", "--web.listen-address=:9113"]
+          securityContext:
+            {{- include "dt.unprivileged" $root | nindent 12 }}
+          resources: {requests: {cpu: 10m, memory: 32Mi}, limits: {memory: 128Mi}}
+        {{- end }}
+      {{- if eq $web.name "nginx" }}
+      volumes:
+        - name: config
+          configMap: {name: gateway}
+      {{- end }}
+---
+{{ include "dt.service" (list $web.name 80 "http" $root) }}
+---
+{{- end }}
+{{- if .Values.ingress.enabled }}
+{{- $domain := required "Set `domain` to the name under which users open the platform" .Values.domain }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: dataturntable
+  labels:
+    {{- include "dt.labels" . | nindent 4 }}
+  annotations:
+    {{- with .Values.ingress.tls.clusterIssuer }}
+    cert-manager.io/cluster-issuer: {{ . }}
+    {{- end }}
+    {{- with .Values.ingress.annotations }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  {{- with .Values.ingress.className }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  tls:
+    - hosts: [{{ $domain }}]
+      secretName: {{ .Values.ingress.tls.secretName }}
+  rules:
+    - host: {{ $domain }}
+      http:
+        paths:
+          # MQTT over WebSocket, for devices outside the own network.
+          - path: /mqtt
+            pathType: Exact
+            backend:
+              service:
+                {{- if .Values.highAvailability.enabled }}
+                name: mqtt
+                port: {number: 15675}
+                {{- else }}
+                name: mosquitto
+                port: {number: 9001}
+                {{- end }}
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: nginx
+                port: {number: 80}
+{{- end }}

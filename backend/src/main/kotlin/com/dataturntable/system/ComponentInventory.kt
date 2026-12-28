@@ -4,18 +4,7 @@ import com.dataturntable.json.JsonObjectMappers
 import com.fasterxml.jackson.databind.JsonNode
 import jakarta.enterprise.context.ApplicationScoped
 import java.net.InetAddress
-import java.net.URI
-import java.net.http.HttpClient
-import java.net.http.HttpRequest
-import java.net.http.HttpResponse
-import java.nio.file.Files
-import java.nio.file.Path
-import java.security.KeyStore
-import java.security.cert.CertificateFactory
-import java.time.Duration
 import java.util.concurrent.TimeUnit
-import javax.net.ssl.SSLContext
-import javax.net.ssl.TrustManagerFactory
 
 /** The bundled components as the container platform sees them: Docker Compose or Kubernetes (OPS-01). */
 @ApplicationScoped
@@ -28,7 +17,7 @@ class ComponentInventory {
     private val json = JsonObjectMappers.create()
 
     fun read(): Inventory {
-        val kubernetes = System.getenv("KUBERNETES_SERVICE_HOST") != null
+        val kubernetes = KubernetesApi.available
         val platform = if (kubernetes) "Kubernetes" else "Docker Compose"
         return try {
             Inventory(platform, (if (kubernetes) kubernetes() else compose()).sortedBy { it.name }, null)
@@ -76,24 +65,10 @@ class ComponentInventory {
 
     // ── Kubernetes ───────────────────────────────────────────────────────────
 
-    /** Needs a service account that may list workloads (`docker/k8s/backend/control-rbac.yaml`). */
+    /** Needs a service account that may list workloads (`docker/helm/templates/backend.yaml`). */
     private fun kubernetes(): List<Component> {
-        val account = Path.of("/var/run/secrets/kubernetes.io/serviceaccount")
-        val token = Files.readString(account.resolve("token")).trim()
-        val namespace = Files.readString(account.resolve("namespace")).trim()
-        val store = KeyStore.getInstance(KeyStore.getDefaultType()).apply {
-            load(null, null)
-            Files.newInputStream(account.resolve("ca.crt")).use { CertificateFactory.getInstance("X.509").generateCertificates(it) }.forEachIndexed { i, certificate -> setCertificateEntry("ca$i", certificate) }
-        }
-        val trust = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm()).apply { init(store) }
-        val client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).sslContext(SSLContext.getInstance("TLS").apply { init(null, trust.trustManagers, null) }).build()
-        return client.use {
-            listOf("deployments", "statefulsets", "daemonsets").flatMap { kind ->
-                val request = HttpRequest.newBuilder(URI.create("https://kubernetes.default.svc/apis/apps/v1/namespaces/$namespace/$kind")).timeout(Duration.ofSeconds(10)).header("Authorization", "Bearer $token").build()
-                val response = client.send(request, HttpResponse.BodyHandlers.ofString())
-                check(response.statusCode() == 200) { "Kubernetes answered ${response.statusCode()} for $kind" }
-                fromKubernetes(json.readTree(response.body()))
-            }
+        return listOf("deployments", "statefulsets", "daemonsets").flatMap { kind ->
+            fromKubernetes(KubernetesApi.request("GET", "/apis/apps/v1/namespaces/${KubernetesApi.namespace}/$kind") ?: error("Kubernetes does not know $kind"))
         }
     }
 

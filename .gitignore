@@ -22,6 +22,7 @@ frontend/tsconfig.tsbuildinfo
 !scripts/dev/
 !scripts/dev/generate-dev-keys.sh
 !scripts/install.sh
+!scripts/install-kubernetes.sh
 
 # Throwaway development JWT keypair written by scripts/dev/generate-dev-keys.sh. These are
 # generated locally and must never be committed - a repository-bundled signing key is a security

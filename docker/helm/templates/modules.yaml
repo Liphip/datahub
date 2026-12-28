@@ -1,0 +1,54 @@
+# Account of the pods that run modules and install their packages. It has no rights.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: dataturntable-modules
+  labels:
+    {{- include "dt.labels" . | nindent 4 }}
+automountServiceAccountToken: false
+{{- include "dt.pullSecrets" . }}
+---
+{{ include "dt.volume" (list "dataturntable-module-packages" .Values.modules.packages.size "module-packages" . .Values.modules.packages.accessMode .Values.modules.packages.storageClass) }}
+---
+# A module reaches nothing and nobody. KubernetesModulePods sets the labels, and its pods check that this holds.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: module-execution
+  labels:
+    {{- include "dt.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app: dataturntable
+      component: module-execution
+  policyTypes: [Ingress, Egress]
+---
+# Installing packages runs none of the module's code, and reaches the package index only.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: module-dependency-install
+  labels:
+    {{- include "dt.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app: dataturntable
+      component: module-dependency-install
+  policyTypes: [Ingress, Egress]
+  egress:
+    {{- if .Values.modules.packages.egress }}
+    {{- toYaml .Values.modules.packages.egress | nindent 4 }}
+    {{- else }}
+    - ports:
+        - {port: 53, protocol: UDP}
+        - {port: 53, protocol: TCP}
+    - ports:
+        - {port: 443, protocol: TCP}
+        - {port: 80, protocol: TCP}
+      to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 100.64.0.0/10]
+    {{- end }}

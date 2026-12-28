@@ -1,0 +1,155 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-datasources
+  labels:
+    {{- include "dt.labels" . | nindent 4 }}
+data:
+  {{- (.Files.Glob "files/grafana/datasources/*").AsConfig | nindent 2 }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboards
+  labels:
+    {{- include "dt.labels" . | nindent 4 }}
+data:
+  {{- (.Files.Glob "files/grafana/dashboards/*.yml").AsConfig | nindent 2 }}
+  {{- (.Files.Glob "files/grafana/dashboards/json/*.json").AsConfig | nindent 2 }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: dashboard-grafana-plugin
+  labels:
+    {{- include "dt.labels" . | nindent 4 }}
+data:
+  {{- (.Files.Glob "files/grafana-plugin/*").AsConfig | nindent 2 }}
+---
+{{- $root := . }}
+{{- range $grafana := list
+  (dict "name" "grafana" "path" "monitoring" "database" "monitoring" "secret" "monitoring-db-credentials")
+  (dict "name" "dashboard-grafana" "path" "dashboard" "database" "dashboard" "secret" "dashboard-db-credentials") }}
+{{- $dashboards := eq $grafana.name "dashboard-grafana" }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $grafana.name }}
+  labels:
+    {{- include "dt.labels" $root | nindent 4 }}
+    component: {{ $grafana.name }}
+spec:
+  selector:
+    matchLabels:
+      app: dataturntable
+      component: {{ $grafana.name }}
+  template:
+    metadata:
+      labels:
+        app: dataturntable
+        component: {{ $grafana.name }}
+      annotations:
+        checksum/config: {{ (ternary ($root.Files.Glob "files/grafana-plugin/*") ($root.Files.Glob "files/grafana/**") $dashboards).AsConfig | sha256sum }}
+    spec:
+      {{- include "dt.pod" $root | nindent 6 }}
+      automountServiceAccountToken: false
+      securityContext: {runAsNonRoot: true, runAsUser: 472, runAsGroup: 0, fsGroup: 472}
+      containers:
+        - name: grafana
+          image: grafana/grafana:13.2.2
+          securityContext:
+            {{- include "dt.unprivileged" $root | nindent 12 }}
+          ports:
+            - {name: http, containerPort: 3000}
+          env:
+            - {name: GF_SECURITY_ADMIN_USER, value: admin}
+            {{- include "dt.secretEnv" (list "GF_SECURITY_ADMIN_PASSWORD" "dataturntable-secrets" "grafana-password") | nindent 12 }}
+            {{- include "dt.secretEnv" (list "GF_SECURITY_SECRET_KEY" "dataturntable-secrets" "grafana-secret-key") | nindent 12 }}
+            # Signed in by the gateway. Whoever reaches this pod can name any user, hence the NetworkPolicy below.
+            - {name: GF_AUTH_PROXY_ENABLED, value: "true"}
+            - {name: GF_AUTH_PROXY_HEADER_NAME, value: X-Component-User}
+            - {name: GF_AUTH_PROXY_AUTO_SIGN_UP, value: "false"}
+            - {name: GF_AUTH_DISABLE_SIGNOUT_MENU, value: "true"}
+            - {name: GF_USERS_ALLOW_SIGN_UP, value: "false"}
+            - {name: GF_SECURITY_ALLOW_EMBEDDING, value: "true"}
+            - {name: GF_SECURITY_COOKIE_SECURE, value: "true"}
+            - {name: GF_SECURITY_DISABLE_GRAVATAR, value: "true"}
+            - {name: GF_SNAPSHOTS_EXTERNAL_ENABLED, value: "false"}
+            - {name: GF_ANALYTICS_REPORTING_ENABLED, value: "false"}
+            - {name: GF_ANALYTICS_CHECK_FOR_UPDATES, value: "false"}
+            - {name: GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES, value: "false"}
+            - {name: GF_NEWS_NEWS_FEED_ENABLED, value: "false"}
+            - {name: GF_PLUGINS_PREINSTALL_DISABLED, value: "true"}
+            - {name: GF_SERVER_ROOT_URL, value: "https://{{ $root.Values.domain }}/{{ $grafana.path }}/"}
+            - {name: GF_SERVER_SERVE_FROM_SUB_PATH, value: "true"}
+            {{- if $dashboards }}
+            # The data source of the platform. It needs the name of the user with every query (INT-01).
+            - {name: GF_PLUGINS_ALLOW_LOADING_UNSIGNED_PLUGINS, value: dataturntable-datasource}
+            - {name: GF_DATAPROXY_SEND_USER_HEADER, value: "true"}
+            - {name: GF_UNIFIED_ALERTING_ENABLED, value: "false"}
+            {{- end }}
+            - {name: GF_DATABASE_TYPE, value: postgres}
+            - {name: GF_DATABASE_HOST, value: "{{ $grafana.database }}-postgresql:5432"}
+            - {name: GF_DATABASE_NAME, value: {{ $grafana.database }}}
+            {{- include "dt.secretEnv" (list "GF_DATABASE_USER" $grafana.secret "username") | nindent 12 }}
+            {{- include "dt.secretEnv" (list "GF_DATABASE_PASSWORD" $grafana.secret "password") | nindent 12 }}
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/grafana}
+            {{- if $dashboards }}
+            - {name: plugin, mountPath: /var/lib/grafana/plugins/dataturntable-datasource}
+            {{- else }}
+            - {name: datasources, mountPath: /etc/grafana/provisioning/datasources}
+            - {name: dashboards, mountPath: /etc/grafana/provisioning/dashboards}
+            {{- end }}
+          resources: {requests: {cpu: 50m, memory: 256Mi}, limits: {memory: 1Gi}}
+          startupProbe:
+            httpGet: {path: /{{ $grafana.path }}/api/health, port: http}
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: {path: /{{ $grafana.path }}/api/health, port: http}
+          livenessProbe:
+            httpGet: {path: /{{ $grafana.path }}/api/health, port: http}
+            timeoutSeconds: 5
+      volumes:
+        # Everything worth keeping is in the database.
+        - name: data
+          emptyDir: {}
+        {{- if $dashboards }}
+        - name: plugin
+          configMap: {name: dashboard-grafana-plugin}
+        {{- else }}
+        - name: datasources
+          configMap: {name: grafana-datasources}
+        - name: dashboards
+          configMap:
+            name: grafana-dashboards
+            items:
+              - {key: dashboard.yml, path: dashboard.yml}
+              {{- range $path, $_ := $root.Files.Glob "files/grafana/dashboards/json/*.json" }}
+              - {key: {{ base $path }}, path: json/{{ base $path }}}
+              {{- end }}
+        {{- end }}
+---
+{{ include "dt.service" (list $grafana.name 3000 "http" $root) }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $grafana.name }}
+  labels:
+    {{- include "dt.labels" $root | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app: dataturntable
+      component: {{ $grafana.name }}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: {matchLabels: {app: dataturntable, component: nginx}}
+        - podSelector: {matchLabels: {app: dataturntable, component: control-api}}
+      ports:
+        - {port: http, protocol: TCP}
+---
+{{- end }}
